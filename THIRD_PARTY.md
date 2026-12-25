@@ -9,9 +9,12 @@ Bundled in this repository:
 - `src/archive/pkg`: compiled from Rust, with `flate2`, `miniz_oxide` and
   `wasm-bindgen` in it, each under MIT or Apache 2.0.
 
-Installed by npm, under their own licences: `@napi-rs/canvas`, `opentype.js`,
-`tsx`, `webgpu` (MIT), `clipper2-js` (Boost), `earcut` (ISC), `manifold-3d`
-(Apache 2.0).
+- `dist/cli/main.mjs` and `manifold.wasm`: with `opentype.js` (MIT), `clipper2-js`
+  (Boost), `earcut` (ISC) and `manifold-3d` (Apache 2.0) in them, their licences in
+  `dist/cli/LICENSES.txt`.
+
+Downloaded on the first run, under their own licences: `@napi-rs/canvas` (MIT) and,
+where there is none, Node.js (MIT).
 
 Used over the network while a building is modelled:
 

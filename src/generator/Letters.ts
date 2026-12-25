@@ -24,12 +24,15 @@ export interface Glyph {
   advance: number;
 }
 
+/** The bundled bold face, its file. */
+export const fontFile = new URL("./fonts/LiberationSans-Bold.ttf", import.meta.url);
+
 let loading: Promise<Font> | undefined;
 
 /** The bundled bold face, read once. */
 export function loadFont(): Promise<Font> {
   loading ??= (async () => {
-    const b = await readFile(new URL("./fonts/LiberationSans-Bold.ttf", import.meta.url));
+    const b = await readFile(fontFile);
     const bytes = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
     return opentype.parse(bytes);
   })();

@@ -58,8 +58,8 @@ export interface ModellingEnvironment {
   imaging: Imaging;
   /** A tile of the imagery from above by its address (`FromAbove.ts`): the network's unless given. */
   aboveTile?: TileFetch;
-  /** The page's renderer, null without WebGPU. */
-  renderer(): Promise<ModelRenderer | null>;
+  /** What the model is drawn by. */
+  renderer(): Promise<ModelRenderer>;
   detail: Detail;
   /** Told after a tool changed the model the page shows. */
   changed(): void;
@@ -76,8 +76,6 @@ const fileName = (name: string) => name.replace(/[^\p{L}\p{N}_-]+/gu, "_");
 const farther = [15, 14, 13] as const;
 /** What a part's `zoom` is, as the tools say it. */
 const partZoom = "the first zoom of the map this part is in: 13 the body with grouped windows, large volumes and roof, 14 distinctive facade rhythms, 15 entrances and relief, 16 only seen from close by";
-
-const noGpu = "The model cannot be drawn: no graphics device was found on this machine. On Linux install a Vulkan driver (mesa-vulkan-drivers draws without a graphics card).";
 
 export const definitions: ToolDefinition[] = [
   { name: "get_task", description: "Start here. The brief, facade checklist, photos, palette, b.windowRow, four zooms and outstanding comparisons.", inputSchema: { type: "object", properties: {} } },
@@ -172,9 +170,8 @@ export class ModellingTools {
     return await chosenLighting(this.env.files, this.env.folder) ?? windowProfileOf(this.env.source.name, this.env.source.buildings);
   }
 
-  private async drawing(built: Built, rooms = false, storeys = measuredStoreys(storeysOf(this.env.source.buildings), built.glb), night?: WindowProfile): Promise<Drawing | null> {
+  private async drawing(built: Built, rooms = false, storeys = measuredStoreys(storeysOf(this.env.source.buildings), built.glb), night?: WindowProfile): Promise<Drawing> {
     const renderer = await this.env.renderer();
-    if (!renderer) return null;
     const id = night === undefined ? undefined : pieceId(this.env.folder);
     return { imaging: this.env.imaging, renderer, mesh: meshFromGlb(built.glb, this.env.palette, id, rooms, storeys), night };
   }
@@ -310,7 +307,6 @@ export class ModellingTools {
   /** A place of the model from close by, beside the same place cut out of the photo that shows it best. */
   private async shown(built: Built, bounds: { lo: [number, number, number]; hi: [number, number, number] }, wall: WallInfo, preferred: readonly number[], closer = 1, rooms = false): Promise<{ words: string; image?: Content }> {
     const d = await this.drawing(built, rooms);
-    if (!d) return { words: noGpu };
     const model = await closeUp(d, bounds, wall, closer);
     const found = bestPhoto(this.env.photos, bounds, wall, preferred);
     const photo = found ? await this.picture(found.photo.id, "full") : null;
@@ -530,7 +526,6 @@ export class ModellingTools {
         const built = await this.current(work);
         if (!built) return [text(`Nothing built yet: set_part first.${this.left(work)}`)];
         const d = await this.drawing(built);
-        if (!d) return [text(noGpu)];
         const photo = await this.picture(p.id, "view");
         if (!photo) throw new Error(`Photo ${p.id} could not be read.`);
         const view = await fromPhoto(d, p);
@@ -565,7 +560,6 @@ export class ModellingTools {
         const pictures = [];
         for (const turn of [25, 205]) {
           const picture = await this.zoomsBeside([finest, built], turn, night);
-          if (!picture) return [text(`${words}\n${noGpu}${this.left(work)}`)];
           pictures.push(jpeg(picture));
         }
         const lighting = night === undefined ? "" : ` Night preview with "${night}" lighting.`;
@@ -609,9 +603,7 @@ export class ModellingTools {
         // it, the next accepts it.
         if (work.reviewed !== work.clock) {
           const review = await this.review(finest);
-          if (!review) return [text("Not accepted: " + noGpu)];
           const beside = await this.zoomsBeside([16, 15, 14, 13].map((z) => models.get(z as ModelZoom)!), 45);
-          if (!beside) return [text("Not accepted: " + noGpu)];
           review.push(beside);
           work.reviewed = work.clock;
           await this.save();
@@ -639,29 +631,27 @@ export class ModellingTools {
     }
   }
 
-  /** The zooms' models given, the closest first, from one place beside each other, those that are empty left out; null without a renderer. */
-  private async zoomsBeside(models: readonly (Built | null)[], turn: number, night?: WindowProfile): Promise<Uint8Array | null> {
+  /** The zooms' models given, the closest first, from one place beside each other, those that are empty left out. */
+  private async zoomsBeside(models: readonly (Built | null)[], turn: number, night?: WindowProfile): Promise<Uint8Array> {
     const there = models.filter((b): b is Built => b !== null && b.triangles > 0);
     const storeys = measuredStoreys(storeysOf(this.env.source.buildings), there[0]?.glb);
-    const first = there[0] && (await this.drawing(there[0], false, storeys, night));
-    if (!first) return null;
-    const bearing = there[0]!.walls.reduce((a, w) => (w.length > a.length ? w : a)).bearing + turn;
+    if (!there[0]) throw new Error("No zoom of the model has a solid to show.");
+    const first = await this.drawing(there[0], false, storeys, night);
+    const bearing = there[0].walls.reduce((a, w) => (w.length > a.length ? w : a)).bearing + turn;
     // The finest one's box for all, so they are of one size. The mesh is in the view's axes (east, up, south): back to east, north, up.
     const [lo, hi] = [first.mesh.lo, first.mesh.hi];
     const l = [lo[0], -hi[2], lo[1]], h = [hi[0], -lo[2], hi[1]];
     const views = [await overview(first, l, h, bearing)];
     for (const built of there.slice(1)) {
       const d = await this.drawing(built, false, storeys, night);
-      if (!d) return null;
       views.push(await overview(d, l, h, bearing));
     }
     return await beside(this.env.imaging, views, 560);
   }
 
-  /** The finest model from its four corners, two pictures of two views each; null without a renderer. */
-  private async review(built: Built): Promise<Uint8Array[] | null> {
+  /** The finest model from its four corners, two pictures of two views each. */
+  private async review(built: Built): Promise<Uint8Array[]> {
     const d = await this.drawing(built);
-    if (!d) return null;
     const longest = built.walls.reduce((a, w) => (w.length > a.length ? w : a));
     const [lo, hi] = [d.mesh.lo, d.mesh.hi];
     const east = (v: readonly number[]) => [v[0]!, -v[2]!, v[1]!];

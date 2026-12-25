@@ -1,7 +1,9 @@
 // The pictures under Node: decoded, drawn on and encoded by Skia
 // (`@napi-rs/canvas`), behind the tools' own interface (`imaging/Images.ts`).
 
-import { Canvas, createCanvas, ImageData, loadImage, type Image } from "@napi-rs/canvas";
+import { fileURLToPath } from "node:url";
+import { Canvas, createCanvas, GlobalFonts, ImageData, loadImage, type Image } from "@napi-rs/canvas";
+import { fontFile } from "../generator/Letters.ts";
 import type { Context2D, Imaging, Picture, Surface } from "../imaging/Images.ts";
 
 class Drawn implements Picture {
@@ -43,6 +45,8 @@ class CanvasSurface implements Surface {
 }
 
 export function nodeImaging(): Imaging {
+  // A bare system, as in a container, has no fonts, and the walls' numbers would not be drawn at all.
+  if (GlobalFonts.families.length === 0) GlobalFonts.registerFromPath(fileURLToPath(fontFile), "sans-serif");
   return {
     async decode(bytes) {
       try {

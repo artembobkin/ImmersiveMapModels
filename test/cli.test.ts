@@ -21,6 +21,9 @@ describe("a command line", () => {
     expect(read.command).toBe("set_part");
     expect(read.args).toEqual({ name: "body", code: "b.block({})" });
     expect(read.options.get("building")).toBe("way/1");
+    await writeFile(file, '\uFEFF{"photo": 3}');
+    expect((await readLine(["view_photo", "--args", file])).args).toEqual({ photo: 3 });
+    await expect(readLine(["view_photo", "{photo: 3}"])).rejects.toThrow("--args");
     await expect(readLine(["plan", "[1]"])).rejects.toThrow("one JSON object");
     await expect(readLine(["plan", "--wrong", "1"])).rejects.toThrow("No option");
   });

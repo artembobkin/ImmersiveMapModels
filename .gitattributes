@@ -1,0 +1,8 @@
+# The same files on every system: Git on Windows would change the ends of the
+# lines, and a shell script with those does not run.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.wasm binary
+*.ttf binary
+*.bin binary
+dist/** -diff linguist-generated

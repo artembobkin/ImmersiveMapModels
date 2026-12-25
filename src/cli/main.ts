@@ -2,7 +2,7 @@
 //
 //   immersive start --key KEY [--building way/123 --at lat,lon] [--site https://...]
 //   immersive find '{"at": [lat, lon], "name": "..."}'
-//   immersive <command> ['{"json": "arguments"}'] [--file code=part.js]
+//   immersive <command> ['{"json": "arguments"}'] [--args arguments.json] [--file code=part.js]
 //
 // The words of an answer are printed, its pictures written to files whose
 // paths are printed. Everything of a building is in its folder under `work/`,
@@ -33,21 +33,32 @@ interface Asking {
   options: Map<string, string>;
 }
 
-/** The command line read: the command, its arguments as JSON, a long one out of a file (`--file code=part.js`), and the command's own options. */
+/** Arguments as JSON, an object. A shell of Windows takes the quotes out of what is given on its line, so the way round that is said. */
+function argumentsOf(json: string): Record<string, unknown> {
+  let given: unknown;
+  try {
+    given = JSON.parse(json.replace(/^\uFEFF/, ""));
+  } catch (e) {
+    throw new Error(`The arguments are not JSON as they came here: ${json.slice(0, 200)}\nIf the shell took their quotes away, write them to a file and give it: --args arguments.json`, { cause: e });
+  }
+  if (!given || typeof given !== "object" || Array.isArray(given)) throw new Error("The arguments are one JSON object.");
+  return given as Record<string, unknown>;
+}
+
+/** The command line read: the command, its arguments as JSON or a file of it (`--args`), a long one out of a file (`--file code=part.js`), and the command's own options. */
 export async function readLine(line: readonly string[]): Promise<Asking> {
   const [command = "help", ...rest] = line, options = new Map<string, string>();
   let args: Record<string, unknown> = {};
   for (let i = 0; i < rest.length; i++) {
     const word = rest[i]!;
     if (!word.startsWith("--")) {
-      const given: unknown = JSON.parse(word);
-      if (!given || typeof given !== "object" || Array.isArray(given)) throw new Error("The arguments are one JSON object.");
-      args = { ...args, ...given };
+      args = { ...args, ...argumentsOf(word) };
       continue;
     }
     const value = rest[++i];
     if (value === undefined) throw new Error(`${word} needs a value.`);
-    if (word === "--file") {
+    if (word === "--args") args = { ...args, ...argumentsOf(await readFile(value, "utf8")) };
+    else if (word === "--file") {
       const m = /^(\w+)=(.+)$/.exec(value);
       if (!m) throw new Error("--file is an argument's name and the file it is read from: --file code=part.js");
       args[m[1]!] = await readFile(m[2]!, "utf8");
@@ -74,6 +85,7 @@ function help(): string {
     + "use_photos\n  After finish_references: set the imported photos about the building, to model it from. Again after any later import.\n  Arguments: none\n\n"
     + `${lines.join("\n\n")}\n\nupload\n  Send the accepted model to the map again, if sending it after finish failed.\n  Arguments: none\n\n`
     + "Arguments are one JSON object: immersive view_photo '{\"photo\": 3}'. A long text comes from a file: immersive set_part '{\"name\": \"body\", \"zoom\": 13}' --file code=body.js\n"
+    + "Where the shell spoils the quotes (cmd, PowerShell), the arguments come from a file too: immersive view_photo --args arguments.json\n"
     + "With several buildings begun here, name one: --building way-123.";
 }
 
@@ -194,6 +206,6 @@ export async function main(line: readonly string[]): Promise<void> {
     const cause = e instanceof Error && e.cause instanceof Error ? ` (${e.cause.message})` : "";
     console.error(`${e instanceof Error ? e.message : String(e)}${cause}`);
   }
-  // The graphics device holds the process open.
+  // A connection kept alive would hold the process open.
   process.exit(ok ? 0 : 1);
 }

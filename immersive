@@ -1,0 +1,79 @@
+#!/bin/sh
+# The generator's command on macOS and Linux, and in Git Bash on Windows.
+# Runs with the computer's own Node when it is new enough; otherwise Node is
+# downloaded once into `.immersive/` here, checked, and nothing is installed.
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+list="$here/bin/node.txt"
+version=$(head -n 1 "$list" | tr -d '\r')
+own="$here/.immersive/node-$version"
+
+say() { echo "immersive: $*" >&2; }
+fail() { say "$@"; exit 1; }
+enough() { "$1" "$here/bin/enough.cjs" >/dev/null 2>&1; }
+
+get_node() {
+  case $(uname -s) in
+    Darwin) system=darwin ;;
+    Linux) system=linux ;;
+    *) fail "Node.js 22.21 or newer is needed and cannot be fetched for $(uname -s): install it from https://nodejs.org" ;;
+  esac
+  case $(uname -m) in
+    x86_64 | amd64) cpu=x64 ;;
+    arm64 | aarch64) cpu=arm64 ;;
+    armv7l | armv8l) cpu=armv7l ;;
+    *) fail "there is no ready Node.js for the processor $(uname -m): install Node.js 22.21 or newer yourself" ;;
+  esac
+  if [ "$system" = linux ]; then
+    # A 64-bit kernel can have a 32-bit system on it, as on a Raspberry Pi.
+    [ "$cpu" = arm64 ] && [ "$(getconf LONG_BIT 2>/dev/null)" = 32 ] && cpu=armv7l
+    for musl in /lib/ld-musl-*; do
+      [ -e "$musl" ] && fail "this Linux (musl, such as Alpine) needs its own Node.js 22.21 or newer: apk add nodejs"
+    done
+  fi
+  # The smaller archive, where it can be opened.
+  kind=tar.gz
+  if [ "$system" = darwin ] || command -v xz >/dev/null 2>&1; then kind=tar.xz; fi
+  sum=$(tr -d '\r' < "$list" | sed -n "s/^$system-$cpu\.$kind //p")
+  [ -n "$sum" ] || fail "there is no ready Node.js for $system-$cpu: install Node.js 22.21 or newer yourself"
+  name="node-$version-$system-$cpu"
+  url="${NODEJS_ORG_MIRROR:-https://nodejs.org/dist}/$version/$name.$kind"
+  mkdir -p "$here/.immersive" || fail "cannot write into $here"
+  part=$(mktemp -d "$here/.immersive/part.XXXXXX") || fail "cannot write into $here/.immersive"
+  trap 'rm -rf "$part"' EXIT
+  trap 'exit 1' INT TERM
+  say "the first run: downloading Node.js $version ($url), 25 to 55 MB, once"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 3 --connect-timeout 30 -o "$part/node" "$url"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$part/node" "$url"
+  else
+    fail "neither curl nor wget is here to download Node.js with: install one of them, or Node.js 22.21 or newer"
+  fi || fail "Node.js could not be downloaded from $url. Allow the network to nodejs.org and registry.npmjs.org, or install Node.js 22.21 or newer"
+  if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$part/node")
+  elif command -v shasum >/dev/null 2>&1; then got=$(shasum -a 256 "$part/node")
+  else got=$(openssl dgst -sha256 -r "$part/node"); fi
+  [ "${got%% *}" = "$sum" ] || fail "the downloaded Node.js is not the one expected (its SHA-256 differs): run the command again"
+  (cd "$part" && tar -xf node "$name/bin/node" "$name/LICENSE") || fail "the downloaded Node.js could not be unpacked"
+  enough "$part/$name/bin/node" || fail "the downloaded Node.js does not run on this system (it needs macOS 11 or glibc 2.28): $("$part/$name/bin/node" -v 2>&1 | head -n 3)"
+  # Another command may have put it there meanwhile.
+  [ -d "$own" ] || mv "$part/$name" "$own" 2>/dev/null
+  [ -x "$own/bin/node" ] || fail "cannot write into $here/.immersive"
+  rm -rf "$part"
+  trap - EXIT INT TERM
+}
+
+case $(uname -s) in
+  MINGW* | MSYS* | CYGWIN*) mine="$own/node.exe" ;;
+  *) mine="$own/bin/node" ;;
+esac
+if [ -x "$mine" ]; then node=$mine
+elif command -v node >/dev/null 2>&1 && enough node; then node=node
+else
+  case $mine in
+    *.exe) powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/bin/get-node.ps1")" || exit 1 ;;
+    *) get_node ;;
+  esac
+  node=$mine
+fi
+exec "$node" "$here/bin/immersive.mjs" "$@"

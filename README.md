@@ -18,9 +18,20 @@ Photos are searched through the site: its own archive first, then the open and
 street photo services. Only for a side none of them shows does the agent search
 the web itself.
 
-It needs Node.js 22.21 or newer, git and a graphics card (Metal, Vulkan or
-Direct3D 12). On Linux without one, install a software Vulkan driver, such as
-Mesa's `mesa-vulkan-drivers`.
+It runs on Windows 10 and 11, macOS 11 and newer, and Linux (glibc 2.28 and
+newer), on x64 and ARM, and needs neither a graphics card nor anything installed:
+
+```sh
+git clone https://github.com/artembobkin/ImmersiveMapModels.git
+cd ImmersiveMapModels
+./immersive help        # .\immersive.cmd in PowerShell and cmd
+```
+
+The first command takes the computer's own Node.js when it is 22.21 or newer, and
+otherwise downloads one into `.immersive/`; it also downloads Skia, which draws the
+pictures. Both are checked by their hashes, and deleting the folder removes them.
+Without git, download the repository as a ZIP. A bare Linux needs `curl` or `wget`,
+and Alpine its own Node.js: `apk add nodejs`.
 
 What an agent has to know is in [AGENTS.md](AGENTS.md). Everything of a building
 is in `work/`, which you can delete once its model is on the map.
@@ -31,6 +42,11 @@ is in `work/`, which you can delete once its model is on the map.
 npm install
 npm run typecheck
 npm test
+npm run build      # src/ into dist/, which ./immersive runs: commit both
+npm run smoke      # a building from beginning to end, on a site of the test's own
 ```
+
+`IMMERSIVE_SOURCE=1 ./immersive ...` runs `src/` without building it. CI does the
+smoke test on clean Windows, macOS and Linux with no Node.js on them.
 
 MIT. The parts made by others are listed in [THIRD_PARTY.md](THIRD_PARTY.md).

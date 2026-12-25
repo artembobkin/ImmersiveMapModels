@@ -1,0 +1,128 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # What is downloaded on the first run and the systems themselves change without a commit here.
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      # A Vulkan driver without a card, to hold the processor's renders to.
+      - run: sudo apt-get update -q && sudo apt-get install -qy mesa-vulkan-drivers libvulkan1
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+        env: { NEED_GPU: 1 }
+      - name: dist/ is what src/ builds
+        run: |
+          npm run build
+          git add -A dist
+          git diff --cached --exit-code --stat -- dist || { echo "::error::dist/ is not of this src/: npm run build, and commit it"; exit 1; }
+
+  # A clone on a computer with no Node, no npm and no graphics driver.
+  computer:
+    name: ${{ matrix.on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm, macos-14, macos-15, macos-15-intel, macos-26, windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: macOS and Linux
+        if: runner.os != 'Windows'
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          # The system's own programs, whatever Node stands among them left out.
+          for d in /usr/bin /bin /usr/sbin /sbin; do for f in "$d"/*; do case ${f##*/} in node|nodejs|npm|npx) ;; *) ln -sf "$f" "$RUNNER_TEMP/bin/" ;; esac; done; done
+          export PATH="$RUNNER_TEMP/bin"
+          if command -v node; then echo "Node is still here"; exit 1; fi
+          ./immersive help | grep -q render_view
+          ./.immersive/node-*/bin/node test/smoke.mjs shown
+      - name: Windows, cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\WindowsPowerShell\v1.0"
+          where node && exit /b 1
+          call immersive.cmd help > help.txt || exit /b 1
+          findstr render_view help.txt > nul || exit /b 1
+          for /d %%d in (.immersive\node-*) do "%%d\node.exe" test\smoke.mjs shown || exit /b 1
+      - name: Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Remove-Item -Recurse -Force .immersive
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          if (-not ((.\immersive.cmd help) -match 'render_view')) { exit 1 }
+          if (-not ((./immersive help) -match 'render_view')) { exit 1 }
+      - name: PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force .immersive
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          if (-not ((.\immersive.cmd help) -match 'render_view')) { exit 1 }
+          if (-not ((./immersive help) -match 'render_view')) { exit 1 }
+      - name: Git Bash
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          rm -rf .immersive
+          export PATH="/usr/bin:/bin:/c/Windows/System32:/c/Windows/System32/WindowsPowerShell/v1.0"
+          if command -v node; then exit 1; fi
+          ./immersive help | grep -q render_view
+          # The JSON comes through as it was written: it is the key that is missing.
+          ./immersive find '{"at": [48.87, 2.29], "name": "a b"}' 2>&1 | grep "Give the key"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ matrix.on }}", path: shown, if-no-files-found: ignore }
+
+  # Bare systems, as an agent's container has them: no fonts either.
+  container:
+    name: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "debian:12-slim", get: "apt-get update -q && apt-get install -qy curl ca-certificates" }
+          - { image: "debian:13-slim", get: "apt-get update -q && apt-get install -qy wget ca-certificates" }
+          - { image: "ubuntu:20.04", get: "apt-get update -q && apt-get install -qy curl ca-certificates" }
+          - { image: "ubuntu:26.04", get: "apt-get update -q && apt-get install -qy curl ca-certificates" }
+          - { image: "fedora:latest", get: "true" }
+          - { image: "rockylinux:9", get: "true" }
+          - { image: "archlinux:latest", get: "true" }
+          - { image: "alpine:latest", get: "apk add nodejs" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: In ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/from:ro" -v "$RUNNER_TEMP/shown:/shown" ${{ matrix.image }} sh -ec '
+            ${{ matrix.get }}
+            cp -r /from /models && cd /models
+            ./immersive help | grep -q render_view
+            node=$(ls .immersive/node-*/bin/node 2>/dev/null || command -v node)
+            $node test/smoke.mjs /shown'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ strategy.job-index }}-container", path: "${{ runner.temp }}/shown", if-no-files-found: ignore }

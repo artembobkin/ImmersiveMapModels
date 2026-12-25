@@ -14,7 +14,7 @@ export interface Environment {
   files: Files;
   imaging: Imaging;
   /** The GPU renderer, null without one. */
-  renderer(): Promise<ModelRenderer | null>;
+  renderer(): Promise<ModelRenderer>;
   photos: PhotoStore;
   /** A tile's OSM cut as the site gives it. */
   tileCut(tile: TileKey): Promise<FeatureCollection | null>;
