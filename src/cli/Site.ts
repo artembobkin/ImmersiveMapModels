@@ -1,0 +1,75 @@
+// The site as the generator knows it: whose models the map has, the map's data
+// of a tile, and the finished model sent to the public map.
+
+import { modelFile, modelZooms } from "../archive/ModelZooms.ts";
+import { pieceFiles } from "../archive/Pieces.ts";
+import type { LandmarkEntry } from "../landmarks/LandmarkFolders.ts";
+import { tileName, type TileKey } from "../map/TileGrid.ts";
+import type { FeatureCollection } from "../osm/TileOsm.ts";
+import type { Files } from "../project/Files.ts";
+import type { FoundReferences, SavedFound } from "../tools/FoundStore.ts";
+import { decided, savedKey } from "../tools/FoundStore.ts";
+import { readJSON, writeJSON } from "../project/Files.ts";
+import { generatorApi } from "./Host.ts";
+
+async function said(r: Response): Promise<string> {
+  const body = await r.text().catch(() => "");
+  try {
+    const { error } = JSON.parse(body) as { error?: unknown };
+    if (typeof error === "string") return error;
+  } catch {
+    // Not JSON: its status says enough.
+  }
+  return `the site answered ${r.status}`;
+}
+
+/** Whose models the map has of these buildings: "yours", which this key may replace, or another's; one with none is left out. */
+export async function modelled(buildings: readonly string[]): Promise<Record<string, "yours" | "other">> {
+  if (buildings.length === 0) return {};
+  const r = await fetch(`${generatorApi}modelled?osm=${buildings.join(",")}`);
+  if (!r.ok) throw new Error(await said(r));
+  return (await r.json()) as Record<string, "yours" | "other">;
+}
+
+export async function tileCut(tile: TileKey): Promise<FeatureCollection | null> {
+  const r = await fetch(`${generatorApi}osm/tiles/${tileName(tile)}`);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`Reading the map's data of ${tileName(tile)}: ${await said(r)}`);
+  return (await r.json()) as FeatureCollection;
+}
+
+/** The files a model is sent with: its documents, a mesh for each zoom, and the pieces the map is put together from. */
+export const modelFiles: readonly string[] = [
+  "recipe.json", "generated.json", "materials.json", "signs.json", "credits.json",
+  ...modelZooms.map(modelFile),
+  ...modelZooms.filter((z) => z !== 16).map((z) => modelFile(z).replace(/glb$/, "materials.json")),
+  ...Object.values(pieceFiles),
+];
+
+/** The model sent to the public map in one request. Answers the page of the map that shows it. */
+export async function upload(files: Files, entry: LandmarkEntry, osm: string): Promise<string> {
+  const form = new FormData();
+  form.set("building", osm);
+  form.set("tile", tileName(entry.tile));
+  for (const name of modelFiles) {
+    const bytes = await files.read(entry.folder + name);
+    if (!bytes) throw new Error(`The model has no ${name}: call finish until it accepts the model.`);
+    form.set(name, new Blob([bytes as Uint8Array<ArrayBuffer>]), name);
+  }
+  const r = await fetch(`${generatorApi}models`, { method: "POST", body: form, signal: AbortSignal.timeout(300_000) });
+  if (!r.ok) throw new Error(await said(r));
+  return ((await r.json()) as { map: string }).map;
+}
+
+/** What was decided of the photos found, kept in the building's folder. */
+export function foundOnDisk(files: Files): FoundReferences {
+  const path = "references/lists/decided.json", load = async () => (await readJSON<SavedFound[]>(files, path)) ?? [];
+  return {
+    load,
+    async save(saves) {
+      const byKey = new Map((await load()).map((r) => [savedKey(r.source, r.id), r]));
+      for (const s of saves) byKey.set(savedKey(s.source, s.id), decided(byKey.get(savedKey(s.source, s.id)), s));
+      await writeJSON(files, path, [...byKey.values()]);
+    },
+  };
+}

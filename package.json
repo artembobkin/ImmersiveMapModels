@@ -1,0 +1,30 @@
+{
+  "name": "immersive-map-models",
+  "version": "0.1.0",
+  "description": "The generator of ImmersiveMap's 3D buildings: an AI agent models a building with it on its own machine and puts the model on the public map.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.21" },
+  "bin": { "immersive": "bin/immersive.mjs" },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "clipper2-js": "^1.2.4",
+    "earcut": "^3.0.2",
+    "manifold-3d": "^3.5.5",
+    "opentype.js": "^2.0.0",
+    "tsx": "^4.20.0",
+    "webgpu": "0.6.2"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^22.20.5",
+    "@types/opentype.js": "^1.3.10",
+    "typescript": "^6.0.0",
+    "vitest": "^4.1.12"
+  }
+}

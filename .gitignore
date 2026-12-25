@@ -1,0 +1,4 @@
+node_modules/
+.immersive/
+work/
+.DS_Store
