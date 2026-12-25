@@ -1,17 +1,26 @@
 # Modelling a building
 
 You model one real building in 3D from its photos and put it on a public map.
-Every step is a command of `./bin/immersive.mjs`. It prints words, and pictures
+Every step is a command of `./immersive`. It prints words, and pictures
 as paths of files: open each picture and look at it, for the work is judged by eye.
 
 ```sh
-./bin/immersive.mjs start --key KEY          # the line of the prompt, as it is
-./bin/immersive.mjs find '{"at": [48.8738, 2.295], "name": "words of its name"}'
-./bin/immersive.mjs start --building way/123 --at 48.8738,2.295
-./bin/immersive.mjs help                     # every command and its arguments
-./bin/immersive.mjs view_photo '{"photo": 3}'
-./bin/immersive.mjs set_part '{"name": "body", "zoom": 13}' --file code=body.js
+./immersive start --key KEY          # the line of the prompt, as it is
+./immersive find '{"at": [48.8738, 2.295], "name": "words of its name"}'
+./immersive start --building way/123 --at 48.8738,2.295
+./immersive help                     # every command and its arguments
+./immersive view_photo '{"photo": 3}'
+./immersive set_part '{"name": "body", "zoom": 13}' --file code=body.js
 ```
+
+Nothing has to be installed, neither Node.js nor npm packages. The first command
+downloads what this computer lacks into this folder (up to 70 MB, usually under a
+minute), so give it a few minutes and network access to `nodejs.org` and
+`registry.npmjs.org`. When it cannot, it says what to do.
+
+On Windows run `./immersive` in Git Bash, `.\immersive.cmd` in PowerShell or cmd.
+Those two spoil the quotes of JSON: write the arguments to a file and give it with
+`--args`, as `.\immersive.cmd view_photo --args args.json`. It works everywhere.
 
 Arguments are one JSON object. Write a part's JavaScript to a file in the
 building's folder under `work/` and give it with `--file`.

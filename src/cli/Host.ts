@@ -1,9 +1,6 @@
-// What the tools take from a browser, given to them under Node: the GPU
-// (`webgpu`), and `fetch`, by which a path of the site's own
-// (`/api/internal/...`) goes to the generator's API there with the person's
-// key. The key goes to that API alone, never to another address.
-
-import { create, globals } from "webgpu";
+// What the tools take from a browser, given to them under Node: `fetch`, by
+// which a path of the site's own (`/api/internal/...`) goes to the
+// generator's API there with the person's key. The key goes to that API alone, never to another address.
 
 export interface SiteAccess {
   /** The site's address, no slash at its end. */
@@ -30,8 +27,7 @@ const agent = "model-generator/1.0";
 const longest = 60_000;
 
 export function host(access: () => SiteAccess): void {
-  Object.assign(globalThis, globals);
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { gpu: create([]), userAgent: agent, language: "en" } });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent: agent, language: "en" } });
   Object.defineProperty(globalThis, "location", { configurable: true, get: () => ({ origin: access().site, href: `${access().site}/` }) });
   const network = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {

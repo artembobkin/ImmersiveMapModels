@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Runs the generator's command (`src/cli/main.ts`), its TypeScript read as it
-// is. Behind a proxy it runs in a second process: Node reads the proxy's
-// address (HTTPS_PROXY) only when told to as it starts.
+// Runs the generator's command: the built one (`dist/`, made of `src/` by
+// `npm run build`), or with IMMERSIVE_SOURCE=1 the TypeScript as it is.
+// Behind a proxy it runs in a second process: Node reads the proxy's address
+// (HTTPS_PROXY) only when told to as it starts.
 
 import { spawnSync } from "node:child_process";
-import { register } from "tsx/esm/api";
+import { canvasReady } from "./canvas.mjs";
 
 const { env } = process;
 if ((env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy) && !env.NODE_USE_ENV_PROXY) {
@@ -14,6 +15,13 @@ if ((env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy) && 
   });
   process.exit(status ?? 1);
 }
-register();
-const { main } = await import("../src/cli/main.ts");
+try {
+  await canvasReady();
+} catch (e) {
+  const cause = e.cause instanceof Error ? ` (${e.cause.message})` : "";
+  console.error(`immersive: ${e.message}${cause}`);
+  process.exit(1);
+}
+if (env.IMMERSIVE_SOURCE) (await import("tsx/esm/api")).register();
+const { main } = await import(env.IMMERSIVE_SOURCE ? "../src/cli/main.ts" : "../dist/cli/main.mjs");
 await main(process.argv.slice(2));

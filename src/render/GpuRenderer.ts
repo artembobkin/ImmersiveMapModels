@@ -3,7 +3,8 @@
 // lit pass): first the sun's depth into a shadow map, then the ground and
 // the model in its colours, an even ambient light, a little more from
 // above, the sun on what faces it and its shadow, four samples a pixel,
-// the model's back faces culled as the engine culls them.
+// the model's back faces culled as the engine culls them. The tools draw by
+// `SoftwareRenderer`, which is held to this one by its test.
 
 import { shadowSize, shadowStrength, sun, sunMatrix, type Mat4 } from "./Camera.ts";
 import { readTexture } from "./Gpu.ts";
@@ -272,13 +273,13 @@ fn drawnWall(i: Out, shade: vec3f, width: vec2f) -> vec3f {
 
 const stride = 52;
 const uniformFloats = 48;
-function sky(darkness: number, modelAlpha = false): GPUColor {
+export function sky(darkness: number, modelAlpha = false): { r: number; g: number; b: number; a: number } {
   return { r: 0.8 - 0.68 * darkness, g: 0.85 - 0.68 * darkness, b: 0.9 - 0.63 * darkness * darkness, a: modelAlpha ? 0 : 1 };
 }
 
 
 /** What the walls are multiplied by at the darkest, as in the engines' style files. */
-const nightTint = [0.2, 0.21, 0.27];
+export const nightTint = [0.2, 0.21, 0.27];
 
 export class GpuRenderer implements ModelRenderer {
   readonly layout: GPUBindGroupLayout;
