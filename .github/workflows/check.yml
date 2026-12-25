@@ -21,8 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       # A Vulkan driver without a card, to hold the processor's renders to.
       - run: sudo apt-get update -q && sudo apt-get install -qy mesa-vulkan-drivers libvulkan1
@@ -42,11 +42,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        on: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm, macos-14, macos-15, macos-15-intel, macos-26, windows-2022, windows-2025, windows-11-arm]
+        on: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, macos-26, windows-2022, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.on }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: macOS and Linux
         if: runner.os != 'Windows'
         run: |
@@ -92,7 +92,7 @@ jobs:
           ./immersive help | grep -q render_view
           # The JSON comes through as it was written: it is the key that is missing.
           ./immersive find '{"at": [48.87, 2.29], "name": "a b"}' 2>&1 | grep "Give the key"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: "pictures-${{ matrix.on }}", path: shown, if-no-files-found: ignore }
 
@@ -114,7 +114,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: In ${{ matrix.image }}
         run: |
           docker run --rm -v "$PWD:/from:ro" -v "$RUNNER_TEMP/shown:/shown" ${{ matrix.image }} sh -ec '
@@ -123,6 +123,6 @@ jobs:
             ./immersive help | grep -q render_view
             node=$(ls .immersive/node-*/bin/node 2>/dev/null || command -v node)
             $node test/smoke.mjs /shown'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with: { name: "pictures-${{ strategy.job-index }}-container", path: "${{ runner.temp }}/shown", if-no-files-found: ignore }

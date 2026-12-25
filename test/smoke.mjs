@@ -6,10 +6,9 @@
 //   node test/smoke.mjs [folder for the pictures]
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -52,7 +51,12 @@ async function run(command, args, ...more) {
   let words = "";
   child.stdout.on("data", (d) => (words += d));
   child.stderr.on("data", (d) => (words += d));
+  const late = setTimeout(() => {
+    words += "\nIt took over three minutes.";
+    child.kill();
+  }, 180_000);
   const status = await new Promise((done, fail) => child.on("error", fail).on("close", done));
+  clearTimeout(late);
   console.log(`${command}: ${status}, ${((Date.now() - from) / 1000).toFixed(1)} s`);
   return { status, words };
 }
@@ -78,12 +82,13 @@ try {
   assert.match(wrong.words, /--args/);
 
   // A photo from each side, as an import leaves them.
-  const { createCanvas } = createRequire(join(here, "dist", "cli", "main.mjs"))("@napi-rs/canvas");
-  const folder = join(here, "work", "way-7"), drawn = createCanvas(600, 800), pen = drawn.getContext("2d");
-  pen.fillStyle = "#88aacc";
-  pen.fillRect(0, 0, 600, 800);
-  pen.fillStyle = "#ccbb99";
-  pen.fillRect(100, 250, 400, 400);
+  const folder = join(here, "work", "way-7");
+  // Drawn by a process of its own: Windows deletes no library that is loaded.
+  const drawn = execFileSync(process.execPath, ["-e", `
+    const { createCanvas } = require("@napi-rs/canvas"), canvas = createCanvas(600, 800), pen = canvas.getContext("2d");
+    pen.fillStyle = "#88aacc"; pen.fillRect(0, 0, 600, 800);
+    pen.fillStyle = "#ccbb99"; pen.fillRect(100, 250, 400, 400);
+    process.stdout.write(canvas.toBuffer("image/jpeg").toString("base64"));`], { cwd: join(here, "dist", "cli"), encoding: "utf8" });
   await mkdir(join(folder, "photos"), { recursive: true });
   const photos = [0, 90, 180, 270].map((heading, i) => {
     const a = ((270 - heading) * Math.PI) / 360, h = (heading * Math.PI) / 180, far = 45;
@@ -94,7 +99,7 @@ try {
     };
   });
   await writeFile(join(folder, "photos", "photos.json"), JSON.stringify({ photos }));
-  for (const { pose } of photos) for (const size of ["view", "full"]) await writeFile(join(folder, "photos", `${pose.id}.${size}`), await drawn.encode("jpeg"));
+  for (const { pose } of photos) for (const size of ["view", "full"]) await writeFile(join(folder, "photos", `${pose.id}.${size}`), Buffer.from(drawn, "base64"));
   const search = join(folder, "references", "way-7.json");
   await writeFile(search, JSON.stringify({ ...JSON.parse(await readFile(search, "utf8")), done: true, archive: true, checked: [1, 2, 3, 4], imported: Object.fromEntries(photos.map((p) => [`street:${p.sourceId}`, p.pose.id])) }));
 
