@@ -23,8 +23,8 @@ export const mapStyle = stylised + "Work facade by facade, including narrow ends
   + "Do not thin the input, inflate the count or add back omitted windows. "
   + "For framed curtain walls give b.prism the measured spacing and mullion width once. Keep landmark axes and unique features. Never paste glass boxes over a wall: the panels of b.form lie in it.";
 
-export const farBands = "At zooms 13 and 14 keep recognisable window groups and piers. Use the same glass sheets for curtain walls at every zoom. The map draws the storeys and mullions. "
-  + "Remove thin stripes and narrow gaps between rows of glass to avoid shimmering from afar. Never drop all windows on a glazed facade.";
+export const farBands = "The facade is the same at every zoom: the same storeys, columns and piers, given once. The map draws the windows from afar and filters them, so never merge, "
+  + "thin or enlarge them for zooms 13 and 14. Use the same glass sheets for curtain walls at every zoom, whose storeys and mullions the map draws. Never drop all windows on a glazed facade.";
 
 export const noBareWalls = "No wall is left bare, a courtyard's and a back one too, at zooms 14, 15 and 16. Give a wall no photo shows the windows of the walls that are seen, "
   + "in the same rows and rhythm and plainer. Where a photo shows a blank wall, draw what breaks it up: pilasters, panels, niches, a band of another colour in pieces.";

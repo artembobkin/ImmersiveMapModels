@@ -65,9 +65,10 @@ const places = (values: number[], gap: number): number => [...values].sort((a, b
 export function bandGrid(t0: number, t1: number, z0: number, z1: number, windows: readonly WindowAt[], seed: number): { grid: DrawnWall["grid"]; window: number } {
   const width = Math.min(t1 - t0, median(windows.map((w) => w.t1 - w.t0))), height = Math.min(z1 - z0, median(windows.map((w) => w.z1 - w.z0)));
   const columns = places(windows.map((w) => (w.t0 + w.t1) / 2), 0.25), rows = places(windows.map((w) => (w.z0 + w.z1) / 2), 0.25);
-  // A cell is the step from one window to the next. A band of one column or row is a little more than its window.
-  const along = columns > 1 ? Math.max((t1 - t0 - width) / (columns - 1), width / (15 / 16)) : width / (15 / 16);
-  const up = rows > 1 ? Math.max((z1 - z0 - height) / (rows - 1), height / 0.9) : height / 0.9;
+  // A cell is the step from one window to the next, however narrow the wall between them: a wider one would lose
+  // a storey of a tall wall. A band of one column or row is a little more than its window.
+  const along = columns > 1 ? Math.max((t1 - t0 - width) / (columns - 1), width) : width / (15 / 16);
+  const up = rows > 1 ? Math.max((z1 - z0 - height) / (rows - 1), height) : height / 0.9;
   const window = windowByte(width / along, height / up, windows.filter((w) => w.arched).length * 2 > windows.length);
   // The first window's middle is the middle of the first cell.
   const start = (size: number, step: number): number => 0.5 - size / 2 / step;

@@ -29,8 +29,8 @@ import type { Uplight } from "../render/Uplight.ts";
 import { darkestFoot } from "../render/Gradient.ts";
 import { form, lattice, type FormKit } from "./Forms.ts";
 import { GlassRooms, saidRoom, type Said } from "./GlassRooms.ts";
-import { pierGap, softCorners, windowRow } from "./FacadeStyle.ts";
-import { bandGrid, bayGrid, maxCells, storeyOf, storeysOf, windowByte, type DrawnWall } from "../render/DrawnWalls.ts";
+import { softCorners, windowRow } from "./FacadeStyle.ts";
+import { bandGrid, bayGrid, maxCells, storeyOf, storeysOf, windowByte, type DrawnWall, type WindowAt } from "../render/DrawnWalls.ts";
 
 /** A level of detail: 1 far (the silhouette), 2 middle (the facades), 3 close (everything). */
 /** The bright glass of a tower, the height in metres a solid in it has at least, and the glass a lower one is drawn in. */
@@ -87,74 +87,79 @@ function loose(v: unknown, what: string): Loose {
 
 /** How far a far level's band of windows stands off its wall: enough not to flicker with it. */
 const bandOff = 0.025;
-/** The widest pier between two windows of a storey that a far level's band runs over, to begin with. */
-const bandGap = 4;
 
 /** A far level's strip of glass on a wall: from t0 to t1 along it, z0 to z1 up. */
 interface Band { edge: number; t0: number; t1: number; z0: number; z1: number; colour?: string; arched?: boolean }
 
-/** Keep the footprint and the total glass area of a very long regular
- * row. Replacing every floor with a single stripe loses the whole rhythm
- * of a house. Never bridge an entrance, a different floor or a long pier. */
-function spacedRuns(single: Band[], stride: number, minimum: number, maxPitch = Infinity): Band[] {
-  const sorted = [...single].sort((a, b) => a.edge - b.edge || a.z0 - b.z0 || a.t0 - b.t0);
-  const out: Band[] = [];
-  for (let i = 0; i < sorted.length;) {
-    const first = sorted[i]!;
-    let end = i + 1;
-    const width = first.t1 - first.t0;
-    const pitch = (sorted[end]?.t0 ?? first.t0) - first.t0;
-    while (end < sorted.length) {
-      const q = sorted[end]!;
-      if (q.edge !== first.edge || q.colour !== first.colour || q.z0 !== first.z0 || q.z1 !== first.z1
-        || pitch < width || pitch - width > 6 || Math.abs(q.t1 - q.t0 - width) > 0.05
-        || Math.abs(q.t0 - sorted[end - 1]!.t0 - pitch) > 0.05) break;
-      end++;
-    }
-    const count = end - i;
-    if (count < minimum || pitch > maxPitch) out.push(...sorted.slice(i, end));
-    else {
-      const n = Math.max(2, Math.floor(count / stride));
-      const step = pitch * count / n;
-      const w = Math.min(step * 0.67, width * count / n);
-      const left = first.t0 - (pitch - width) / 2;
-      for (let j = 0; j < n; j++) {
-        const s = left + (j + 0.5) * step;
-        out.push({ ...first, t0: s - w / 2, t1: s + w / 2 });
-      }
-    }
-    i = end;
-  }
-  return out;
-}
+/** The most sheets of windows a solid has at a zoom, two triangles each. At zoom 13 a whole model has 50. */
+const sheetsMost: Readonly<Record<ModelZoom, number>> = { 13: 12, 14: 80, 15: 300, 16: 300 };
+/** The widest wall between two windows one sheet runs over, in metres: over more there may be something else on it. */
+const sheetGap = 6;
+/** How far a window may stand off its sheet's even step, in metres. */
+const sheetSlack = 0.05;
 
-/** Group matching bays across consecutive floors before thinning a long
- * wall again. Leave tall storeys, interruptions and changes of colour alone. */
-function distantGroups(single: Band[], zoom: ModelZoom, limit: number): Band[] {
-  if (single.length <= limit && zoom !== 13) return single;
-  const turn = (q: Band): Band => ({ ...q, t0: q.z0, t1: q.z1, z0: q.t0, z1: q.t1 });
-  const stride = Math.max(2, Math.ceil(single.length / limit));
-  const rows = spacedRuns(single.map(turn), stride, 6, 4.5).map(turn);
-  return rows.length > limit ? spacedRuns(rows, stride, 4) : rows;
-}
-
-/** The far level's windows of a solid's walls: the windows given, placed as the walls place them, and those of one storey
- * (their heights overlapping by half) with no more than a gap between them merged into one band. The gap is `bandGap`,
- * doubled while the bands are more than `bandsMost` (sparse windows on a tall body). Doors are left out. */
-export function windowBands(r: readonly P2[], base: number, top: number, openings: readonly DoorAt[], initialGap = bandGap, zoom: ModelZoom = 14): Band[] {
-  // Two triangles per pane. At zoom 13 a whole model has 50 triangles.
-  const bandsMost = zoom === 13 ? farthestPanes : 80;
+/** The far level's windows of a solid's walls, in sheets: the map draws every window of a sheet in its place, so a
+ * facade keeps its own columns and storeys at every zoom. Windows are never left out or put together to save
+ * triangles: an even grid of them is one sheet, however many it has. Doors are left out. */
+export function windowBands(r: readonly P2[], base: number, top: number, openings: readonly DoorAt[], zoom: ModelZoom = 14): Band[] {
   const single = singleWindows(r, base, top, openings);
-  const grouped = distantGroups(single, zoom, bandsMost);
-  const merge = (gap: number): Band[] => mergedBands(grouped, gap);
-  let gap = initialGap, bands = merge(gap);
-  // Merging on would leave stripes as wide as the facade.
-  if (zoom === 13 && bands.length > bandsMost) return tallPanes(single, bandsMost);
-  while (bands.length > bandsMost && gap < 1000) {
-    gap = Math.max(0.5, gap * 2);
-    bands = merge(gap);
+  const doors = openings.filter((o) => !((o.door.sill ?? 0) > 0.01)).map((o): Band => {
+    const half = (o.door.width ?? 1.6) / 2;
+    return { edge: o.edge, t0: o.t - half, t1: o.t + half, z0: base, z1: base + (o.door.height ?? 2.4) };
+  });
+  const sheets = evenSheets(single, doors);
+  return sheets.length > sheetsMost[zoom] ? wallSheets(single, sheetsMost[zoom]) : sheets;
+}
+
+/** The windows in as few sheets as have an even step along the wall and up it, each touching its outer windows. */
+function evenSheets(single: readonly Band[], doors: readonly Band[]): Band[] {
+  type Sheet = Band & { of: Band[]; columns: number; };
+  const near = (a: number, b: number) => Math.abs(a - b) <= sheetSlack;
+  /** Joins the sheets that follow one another at an even step, from `lo` to `hi` of each, while `alike`. */
+  const joined = (sheets: Sheet[], lo: "t0" | "z0", hi: "t1" | "z1", alike: (p: Sheet, q: Sheet) => boolean): Sheet[] => {
+    const out: Sheet[] = [];
+    const left = [...sheets].sort((p, q) => p.edge - q.edge || p[lo] - q[lo]);
+    while (left.length) {
+      const first = left.shift()!;
+      let whole = first, last = first, step = 0;
+      for (let i = 0; i < left.length;) {
+        const q = left[i]!;
+        if (q.edge !== first.edge || q[lo] - last[hi] > sheetGap) break;
+        const pitch = q[lo] - last[lo];
+        if (!alike(first, q) || q[lo] < last[hi] || (step && !near(pitch, step))) { i++; continue; }
+        const box: Sheet = { ...whole, [hi]: q[hi], of: [...whole.of, ...q.of], columns: lo === "t0" ? whole.columns + 1 : whole.columns };
+        // What stands between the windows and is not of the sheet would be drawn over.
+        const own = new Set(box.of);
+        if ([...single, ...doors].some((w) => !own.has(w) && w.edge === box.edge && w.t0 < box.t1 && w.t1 > box.t0 && w.z0 < box.z1 && w.z1 > box.z0)) break;
+        step ||= pitch;
+        whole = box;
+        last = q;
+        left.splice(i, 1);
+      }
+      out.push(whole);
+    }
+    return out;
+  };
+  const same = (p: Band, q: Band) => p.colour === q.colour && p.arched === q.arched;
+  const rows = joined(single.map((w) => ({ ...w, of: [w], columns: 1 })), "t0", "t1",
+    (p, q) => same(p, q) && near(p.z0, q.z0) && near(p.z1, q.z1) && near(p.t1 - p.t0, q.t1 - q.t0));
+  return joined(rows, "z0", "z1",
+    (p, q) => same(p, q) && p.columns === q.columns && near(p.t0, q.t0) && near(p.t1, q.t1) && near(p.z1 - p.z0, q.z1 - q.z0)).map(({ of: _of, columns: _columns, ...sheet }) => sheet);
+}
+
+/** One sheet a wall and a colour of glass, those of the most glass first, where the even grids alone are more than there
+ * may be: as many columns and storeys as the wall has, at their mean step. */
+function wallSheets(single: readonly Band[], most: number): Band[] {
+  const walls = new Map<string, { area: number; box: Band }>();
+  for (const q of single) {
+    const key = `${q.edge}/${q.colour ?? ""}`, area = (q.t1 - q.t0) * (q.z1 - q.z0), w = walls.get(key);
+    if (!w) walls.set(key, { area, box: { ...q } });
+    else {
+      w.area += area;
+      w.box = { ...w.box, t0: Math.min(w.box.t0, q.t0), t1: Math.max(w.box.t1, q.t1), z0: Math.min(w.box.z0, q.z0), z1: Math.max(w.box.z1, q.z1) };
+    }
   }
-  return bands;
+  return [...walls.values()].sort((a, b) => b.area - a.area).slice(0, most).map((w) => w.box);
 }
 
 /** The windows given, each as a band of its own, placed as the walls place them. Doors are left out. */
@@ -176,62 +181,6 @@ export function singleWindows(r: readonly P2[], base: number, top: number, openi
     single.push(band);
   }
   return single;
-}
-
-/** The bands of one storey (their heights overlapping by half) with no more than `gap` between them merged into one. */
-function mergedBands(grouped: readonly Band[], gap: number): Band[] {
-  const bands = [...grouped];
-  const together = (p: Band, q: Band): boolean => {
-    if (p.edge !== q.edge || (p.colour ?? "") !== (q.colour ?? "")) return false;
-    const shared = Math.min(p.z1, q.z1) - Math.max(p.z0, q.z0);
-    return shared >= 0.5 * Math.min(p.z1 - p.z0, q.z1 - q.z0) && Math.max(p.t0, q.t0) - Math.min(p.t1, q.t1) <= gap;
-  };
-  for (let merged = true; merged;) {
-    merged = false;
-    for (let i = 0; i < bands.length && !merged; i++) {
-      for (let j = i + 1; j < bands.length; j++) {
-        const p = bands[i]!, q = bands[j]!;
-        if (!together(p, q)) continue;
-        bands[i] = { ...p, t0: Math.min(p.t0, q.t0), t1: Math.max(p.t1, q.t1), z0: Math.min(p.z0, q.z0), z1: Math.max(p.z1, q.z1) };
-        bands.splice(j, 1);
-        merged = true;
-        break;
-      }
-    }
-  }
-  return bands;
-}
-
-/** The most panes a solid has at zoom 13, 24 of the 50 triangles a model may have there. */
-const farthestPanes = 12;
-
-/**
- * A solid's glass in a few tall panes, where its storeys alone are more than there may be: each wall with glass has one,
- * those of the most glass first, and the rest go to the walls with the most of it a pane. A wall's panes run from its
- * lowest window to its highest, with piers between them, so the facade reads as glazed and not as striped.
- */
-function tallPanes(single: readonly Band[], most: number): Band[] {
-  const walls = new Map<number, { area: number; box: Band; count: number }>();
-  for (const q of single) {
-    const area = (q.t1 - q.t0) * (q.z1 - q.z0), w = walls.get(q.edge);
-    if (!w) walls.set(q.edge, { area, box: { ...q }, count: 0 });
-    else {
-      w.area += area;
-      w.box = { ...w.box, t0: Math.min(w.box.t0, q.t0), t1: Math.max(w.box.t1, q.t1), z0: Math.min(w.box.z0, q.z0), z1: Math.max(w.box.z1, q.z1) };
-    }
-  }
-  const glazed = [...walls.values()].sort((a, b) => b.area - a.area).slice(0, most);
-  for (const w of glazed) w.count = 1;
-  // No pane narrower than 3 m with its pier: it would be less than a pixel.
-  for (let left = most - glazed.length; left > 0; left--) {
-    const next = glazed.filter((w) => (w.box.t1 - w.box.t0) / (w.count + 1) >= 3).sort((a, b) => b.area / b.count - a.area / a.count)[0];
-    if (!next) break;
-    next.count++;
-  }
-  return glazed.flatMap(({ box, count }) => {
-    const step = (box.t1 - box.t0) / count, half = (step * (count === 1 ? 1 : 0.6)) / 2;
-    return Array.from({ length: count }, (_, i) => ({ ...box, t0: box.t0 + (i + 0.5) * step - half, t1: box.t0 + (i + 0.5) * step + half }));
-  });
 }
 
 /** A measured frame keeps its dimensions at every zoom. */
@@ -497,6 +446,19 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
     });
   };
 
+  /** Lays a sheet of drawn windows on a wall running from `a` along `d`, looking to `o`. It is a face of its own standing
+   * just off the wall, two triangles, not cut into the shell: drawn in the wall the sheets cost a tall building more
+   * than the far level's whole budget where bays and piers cross them. */
+  const sheet = (a: P2, d: P2, o: P2, q: Omit<WindowAt, "arched">, held: readonly WindowAt[], wall: string, glassColour: string, seed: number): void => {
+    const p = (t: number, z: number) => ({ x: a.x + d.x * t + o.x * bandOff, y: a.y + d.y * t + o.y * bandOff, z });
+    m.begin();
+    m.face([p(q.t0, q.z0), p(q.t1, q.z0), p(q.t1, q.z1), p(q.t0, q.z1)], { x: o.x, y: o.y, z: 0 }, glassColour);
+    if (held.length === 0) return;
+    const start = p(q.t0, q.z0);
+    const { grid, window } = bandGrid(q.t0, q.t1, q.z0, q.z1, held, drawn.length * 7 + seed * 13);
+    drawn.push({ box: [start.x, start.y, q.z0, Math.atan2(d.y, d.x), q.t1 - q.t0, q.z1 - q.z0], grid, window, wall, glass: glassColour });
+  };
+
   /** A closed prism of a ring whose walls have the openings cut in. */
   const prismWith = (outline: readonly P2[], base: number, top: number, c: string, cuts: Opening[], surround: boolean, frame: string | undefined, bevel: number): readonly P2[] => {
     if (!(top > base)) throw new Error(`a solid's top (${top}) must be above its base (${base})`);
@@ -510,36 +472,25 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       glass.opening(said, e.a, e.d, e.o, t, base + (door.sill ?? 0), door.width ?? 0, door.height ?? 0, openingDepth(door));
     }
     m.begin();
-    // No rows of windows: only the openings given, with or without their surrounds. The far level has them
-    // merged into bands, a storey's windows standing close together one strip of glass on the wall, the
-    // middle one draws them flush with the wall, a picture of them, and the close one cuts them in.
+    // No rows of windows: only the openings given, with or without their surrounds. The far
+    // levels have them drawn in sheets on the wall, and the close one cuts them in.
     const rows: Windows = { storeys: 0, spacing: 1, width: 1, height: 1, surround };
     if (frame) rows.colour = frame;
-    // Keep piers between spaced windows. Merge only tight groups. The two far levels' windows are drawn by
-    // the map inside their bands: the wall stays whole, a band lies over its windows, and what a band
-    // holds is said for the bake (`DrawnWalls.ts`). The bands merge as they did, so at the middle level,
-    // where no pier is run over, every window is a band of its own, two triangles. Only the close level
-    // cuts its windows. The doors of the middle level are still drawn flush.
-    const bands = level <= 2 ? windowBands(r, base, top, openings, pierGap[zoom], zoom).map((q) => ({ ...q, colour: q.colour ?? `${c}.glass` })) : [];
+    // The two far levels' windows are drawn by the map inside their sheets: the wall stays whole, a sheet
+    // lies over an even grid of windows, and what it holds is said for the bake (`DrawnWalls.ts`). Only
+    // the close level cuts its windows. The doors of the middle level are still drawn flush.
+    const bands = level <= 2 ? windowBands(r, base, top, openings, zoom).map((q) => ({ ...q, colour: q.colour ?? `${c}.glass` })) : [];
     const singles = level <= 2 ? singleWindows(r, base, top, openings) : [];
     const doors = openings.filter((o) => !((o.door.sill ?? 0) > 0.01));
     shaded(r.length !== outline.length && zoom >= 15, () =>
       walls(m, r, base, top, c, rows, level >= 3 ? openings : level === 2 ? doors : [], base, level <= 2, true));
     m.cap(r, top, true, c);
     m.cap(r, base, false, c);
-    // The bands are sheets of their own standing just off the wall, two triangles each, not cut into the shell: drawn in
-    // the wall they cost a tall building more than the far level's whole budget where bays and piers cross them.
     for (const q of bands) {
-      const e = edge(r, q.edge);
-      const p = (t: number, z: number) => ({ x: e.a.x + e.d.x * t + e.o.x * bandOff, y: e.a.y + e.d.y * t + e.o.y * bandOff, z });
-      m.begin();
-      m.face([p(q.t0, q.z0), p(q.t1, q.z0), p(q.t1, q.z1), p(q.t0, q.z1)], { x: e.o.x, y: e.o.y, z: 0 }, q.colour);
-      // The windows the band lies over: those of its wall whose middles are within it.
+      // The windows the sheet lies over: those of its wall whose middles are within it.
       const held = singles.filter((w) => w.edge === q.edge && (w.t0 + w.t1) / 2 >= q.t0 - 0.01 && (w.t0 + w.t1) / 2 <= q.t1 + 0.01 && (w.z0 + w.z1) / 2 >= q.z0 - 0.01 && (w.z0 + w.z1) / 2 <= q.z1 + 0.01);
-      if (held.length === 0) continue;
-      const start = p(q.t0, q.z0);
-      const { grid, window } = bandGrid(q.t0, q.t1, q.z0, q.z1, held, drawn.length * 7 + q.edge * 13);
-      drawn.push({ box: [start.x, start.y, q.z0, Math.atan2(e.d.y, e.d.x), q.t1 - q.t0, q.z1 - q.z0], grid, window, wall: c, glass: q.colour });
+      const e = edge(r, q.edge);
+      sheet(e.a, e.d, e.o, q, held, c, q.colour, q.edge);
     }
     return r;
   };
@@ -586,7 +537,7 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
 
   /** What `Forms.ts` works with. A pane said to be in no room is a room of its own. */
   let inRoom = false;
-  const forms: FormKit = { m, zoom, outline, colour, room: (box) => { if (!inRoom) glass.add({}, [box]); } };
+  const forms: FormKit = { m, zoom, outline, colour, sheet, room: (box) => { if (!inRoom) glass.add({}, [box]); } };
 
   const b = {
     walls: wallList,
@@ -679,7 +630,7 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
     windowRow(given: unknown) {
       const a = loose(given, "windowRow");
       const read = (k: string) => num(a[k], `windowRow: ${k}`);
-      return windowRow(read("count"), read("from"), read("to"), read("width"), read("height"), read("z"), zoom, a["literal"] === true, a["arched"] === true)
+      return windowRow(read("count"), read("from"), read("to"), read("width"), read("height"), read("z"), a["literal"] === true, a["arched"] === true)
         .map((w) => ({ ...a, ...w, kind: "window" }));
     },
 

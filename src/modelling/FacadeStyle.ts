@@ -52,34 +52,29 @@ export function softCorners<T extends DoorAt>(ring: readonly P2[], openings: T[]
   }) };
 }
 
-// Few windows and large ones, up close too. From zoom 14 on a row keeps the same half of its standard
-// count, so its windows do not jump as the person comes nearer: they are cut in instead of drawn.
-const rowShare = { 13: 3 / 8, 14: 4 / 8, 15: 4 / 8, 16: 4 / 8 };
+// Few windows and large ones, up close too. A row keeps the same half of its standard count at every
+// zoom, so the facade stays the same as the person comes nearer: from afar its windows are drawn, up
+// close they are cut in.
+const rowShare = 1 / 2;
 
-/** Piers narrower than this disappear between adjacent panes at a distance. */
-export const pierGap = { 13: 1.2, 14: 0.75, 15: 0, 16: 0 };
-
-function windowCount(count: number, span: number, width: number, ideal: number, zoom: ModelZoom): number {
-  // A short row that already read as one band must not split into two
-  // separate panes when thinning the row makes its piers wider.
-  if (zoom <= 14 && count <= 4 && span / count - width * Caricature.windowScale <= pierGap[zoom]) return 1;
+function windowCount(count: number, span: number, ideal: number): number {
   if (count <= 3 || span / count >= 8) return count;
-  // Apply the zoom fraction before rounding. A longer measured row must
+  // Apply the share before rounding. A longer measured row must
   // not lose a bay just because the count changed from even to odd.
   const close = Math.min(count, Math.max(4, ideal));
-  return Math.max(2, Math.round(close * rowShare[zoom]));
+  return Math.max(2, Math.round(close * rowShare));
 }
 
 /** One repeated run between architectural breaks. The count and dimensions
  * are measured on the photo. Space the remaining bays symmetrically and
  * leave literal groups such as a distinctive arcade alone. */
-export function windowRow(count: number, from: number, to: number, width: number, height: number, z: number, zoom: ModelZoom, literal: boolean, arched = false) {
+export function windowRow(count: number, from: number, to: number, width: number, height: number, z: number, literal: boolean, arched = false) {
   if (!Number.isInteger(count) || count < 1 || count > 1000 || !(to > from && width > 0 && height > 0)) {
     throw new Error("windowRow: give a count from 1 to 1000, from < to (edges of the run), and positive width and height");
   }
   const span = to - from;
   const ideal = Math.max(count * 0.65, span / (Caricature.windowStep * 1.15));
-  const bays = literal ? count : windowCount(count, span, width, ideal, zoom);
+  const bays = literal ? count : windowCount(count, span, ideal);
   const step = span / bays;
   // The original close layout counts pairs around an optional centre bay.
   // If the count stays the same, keep the original cuts too. Moving them
@@ -93,13 +88,12 @@ export function windowRow(count: number, from: number, to: number, width: number
     z = Math.max(0.05, z - (h - height) / 2);
     height = h;
   } else if (bays < count) {
-    // Widen the panes that stay for those that went, about the same middle. At a distance gently, so that the
-    // piers between them stay. Up close nearly to the glass there was, no wider than one and a half of its height,
+    // Widen the panes that stay for those that went, about the same middle: nearly to the glass there was, no wider than one and a half of its height,
     // and an arched one narrower than it is tall: a wide one has no room for its arch (`opening`).
     const ratio = count / bays;
     const rise = (Caricature.windowRise - 1) * Math.min(1, ratio - 1);
     const extra = Math.min(height * rise, Math.max(0, 2 * (z - 0.05)));
-    const wider = zoom >= 15 ? Math.min((height + extra) * (arched ? 0.85 : 1.5), width * ratio ** 0.75) : width * (bays === 1 ? ratio : Math.sqrt(ratio));
+    const wider = Math.min((height + extra) * (arched ? 0.85 : 1.5), width * ratio ** 0.75);
     width = Math.max(width, Math.min(step * 2 / 3, wider));
     height += extra;
     z -= extra / 2;

@@ -18,8 +18,8 @@ export type Detail = "far" | "normal" | "close";
 const details: Record<Detail, { what: string }> = {
   far: {
     what: `DETAIL: FAR. This model is seen from hundreds of metres. Keep the silhouette, window groups and main colours: the body, the large
-volumes standing out of it (stacks of bays, overhanging top floors, towers) as plain solids, the roof. Group the windows
-into large areas of glazing where individual rows would turn into thin stripes. No doors, no signs.`,
+volumes standing out of it (stacks of bays, overhanging top floors, towers) as plain solids, the roof. Give the
+windows their real storeys and columns, as up close: the map draws them. No doors, no signs.`,
   },
   normal: {
     what: `DETAIL: NORMAL. Everything a person recognises the building by, each side from its own photos: the hierarchy of
@@ -156,12 +156,12 @@ The part named "shared" runs first: put the constants and helper functions the o
       Spread ...b.windowRow(...) into a block's openings, one measured repeated group on one floor at a time.
       from and to are the run's LEFT AND RIGHT BOUNDARIES in wall metres, not the centres of its end windows.
       Give the real count, sill z, width and height from the photo once. Keep runs separate at entrances, stairs and blank piers.
-      The kit centres the group and increases detail as you come closer. In dense rows it draws FEWER AND LARGER windows,
-      at zoom 16 too, where they are cut in with their full recess: about half as many, each wider for those left out. Groups with an unchanged count keep the map's standard proportions.
+      The kit centres the group. In dense rows it draws FEWER AND LARGER windows, the same ones at every zoom, cut in with
+      their full recess at zoom 16: about half as many, each wider for those left out. Groups with an unchanged count keep the map's standard proportions.
       Leave space for surrounds. Reserve literal:true for groups whose exact count identifies the building,
       such as a distinctive arcade.
       On a 38 m wall use b.block({openings:[...b.windowRow({wall:1,from:1,to:37,z:4,count:12,width:1.5,height:2})]})
-      This one call gives 3 openings at zoom 13 and 4 at zooms 14, 15 and 16. Do not code those counts yourself.
+      This one call gives the same 4 openings at every zoom. Do not code those counts yourself.
       A window's glass belongs INSIDE the wall. Never use a stack of thin b.box, b.onWall or b.prism solids for windows.
   b.room({name, light}, () => {...})   the glass made inside is one room (WHAT IS BEHIND THE GLASS, above)
   b.bay({wall, s, width, depth, base, top, colour, openings: [...], surround, frame, roof})
@@ -284,7 +284,7 @@ own model and no other's, so all four are needed. You model zoom 16's, and say w
      where its silhouette is made of them, a crown or a spire it is known by, the main colours. A box is 10 triangles and the kit gives a block's
      glass up to 24 more here, so keep to one glazed block, give the other volumes no openings and round ones 6 to 8 sides.
   zoom 14 (under ${may[1]}): the building in its district. The body, the large volumes standing out of it (stacks of bays, overhanging
-     top floors, towers), the roof's shape, clear window groups and piers.
+     top floors, towers), the roof's shape, the same windows and piers as up close.
   zoom 15 (under ${may[2]}): the building as one of many in a street's view. The facades: windows and doors, bays with their windows,
      canopies and porches as plain solids, the plinth. No railings, steps' treads, air conditioners, lamps, small plates. Signs' boards
      only where they are large.
@@ -297,12 +297,14 @@ own model and no other's, so all four are needed. You model zoom 16's, and say w
   windows of the whole building before you build them. KEEP THE RECESSES AND MAKE THE WINDOWS FEW AND LARGE: never flat ones to save
   triangles. b.windowRow does it along a row. Where a tall or long building would still have more than some 100, make one
   opening of two or three storeys' windows, of their height together, over the whole facade alike, before its first facade is made.
-  Each part has a \`zoom\`, given with set_part, the first zoom it is in: 13 for the body, grouped windows and the large volumes, 14 for the
+  Each part has a \`zoom\`, given with set_part, the first zoom it is in: 13 for the body with its windows and the large volumes, 14 for the
   secondary masses, 15 for facade relief, 16 for what is only seen from close by (most entrances' details). Inside a part, \`b.zoom\` is the
   zoom being built and \`b.from(15, () => {...})\` runs only from that zoom on. When a zoom needs a form of its own, make it: \`if (b.zoom === 13) {...}
   else {...}\`, a plain body in place of thirty setbacks, one prism in place of a crown's ribs.
-  A block's openings follow b.level, which depends on zoom and building size. Level 1 groups windows into bands and
-  omits doors. Level 2 draws them flat on walls. Level 3 cuts them into the wall. For this building:
+  A block's openings follow b.level, which depends on zoom and building size. At levels 1 and 2
+  the map draws the same windows flat on the wall, an even grid of them costing two triangles however many it has; level 1 omits
+  doors. Level 3 cuts them into the wall. NEVER give a zoom windows of its own (no b.zoom or b.level around openings, no wide
+  openings standing for many): the facade must keep its storeys and columns from zoom 13 to 16. For this building: For this building:
   ${modelZooms.map((zoom, i) => `zoom ${zoom} is ${drawn[i]}`).join(", ")}.
   ${farBands}
   ${noBareWalls}

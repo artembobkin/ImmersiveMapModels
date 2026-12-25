@@ -75,7 +75,7 @@ const fileName = (name: string) => name.replace(/[^\p{L}\p{N}_-]+/gu, "_");
 /** The zooms with a model of their own beside the closest, 16, the nearest first. */
 const farther = [15, 14, 13] as const;
 /** What a part's `zoom` is, as the tools say it. */
-const partZoom = "the first zoom of the map this part is in: 13 the body with grouped windows, large volumes and roof, 14 distinctive facade rhythms, 15 entrances and relief, 16 only seen from close by";
+const partZoom = "the first zoom of the map this part is in: 13 the body with its windows, large volumes and roof, 14 secondary volumes, 15 entrances and relief, 16 only seen from close by";
 
 export const definitions: ToolDefinition[] = [
   { name: "get_task", description: "Start here. The brief, facade checklist, photos, palette, b.windowRow, four zooms and outstanding comparisons.", inputSchema: { type: "object", properties: {} } },

@@ -11,7 +11,7 @@ import { constrainedDelaunay } from "../generator/geometry/Triangulate.ts";
 import type { Model } from "../generator/model/Model.ts";
 import type { ModelZoom } from "../archive/ModelZooms.ts";
 import type { GlassBox } from "../render/Rooms.ts";
-import { sheetFrom } from "../render/DrawnWalls.ts";
+import { sheetFrom, type WindowAt } from "../render/DrawnWalls.ts";
 import { isWindow } from "../render/WindowLight.ts";
 
 type Loose = Record<string, unknown>;
@@ -24,6 +24,8 @@ export interface FormKit {
   colour(value: unknown, what: string): string;
   /** One pane of glass as a room of its own. */
   room(box: GlassBox): void;
+  /** Windows the map draws on a wall running from `a` along `d`, looking to `o`, in one sheet of two triangles. */
+  sheet(a: P2, d: P2, o: P2, extent: WindowAt, windows: readonly WindowAt[], wall: string, glass: string, seed: number): void;
 }
 
 /** The most sections, points round, and panels one form may have: more is no low-poly form. */
@@ -200,7 +202,12 @@ function quad(m: Model, q: Quad, colour: string): void {
   triangle(m, q[0], q[2], q[3], colour);
 }
 
-/** The panels of a face, their rows and columns made fewer until each is wide enough to be told at the zoom. */
+/** Whether a face is an upright rectangle, on which the map can draw windows. */
+const upright = ([a, b, c, d]: Quad): boolean =>
+  Math.hypot(a.x - d.x, a.y - d.y) < 0.03 && Math.hypot(b.x - c.x, b.y - c.y) < 0.03 && Math.abs(a.z - b.z) < 0.03 && Math.abs(c.z - d.z) < 0.03;
+
+/** The panels of a face. From afar windows on an upright face are drawn by the map, every one in its place, so the
+ * facade is the same at each zoom. Other panels have their rows and columns made fewer until each is wide enough. */
 function drawPanels(kit: FormKit, q: Quad, p: Panels, wall: string): void {
   const { m, zoom } = kit;
   // Measured at the face's middle: a leaning face's panels narrow with it.
@@ -224,6 +231,18 @@ function drawPanels(kit: FormKit, q: Quad, p: Panels, wall: string): void {
   };
   // No room for even one: the plain wall.
   if (wide <= 2 * p.margin[0] + 0.3 || high <= 2 * p.margin[1] + 0.3) return quad(m, q, wall);
+  const glass = p.plain ? p.paint(0, 0) : null;
+  if (zoom < 16 && !curtain && !p.cross && Math.min(...p.gap) > 0 && glass !== null && isWindow(glass) && upright(q)) {
+    const across = spans(p.columns, wide, p.margin[0], p.gap[0], p.columns), up = spans(p.rows, high, p.margin[1], p.gap[1], p.rows);
+    const foot = q[0].z, out = normalOf(q), run = unit(sub(q[1], q[0]));
+    const windows = up.flatMap(([v0, v1]) => across.map(([u0, u1]) => ({ t0: u0 * wide, t1: u1 * wide, z0: foot + v0 * high, z1: foot + v1 * high })));
+    quad(m, q, wall);
+    // The skin goes on after it: its next faces are of the same solid.
+    const solid = m.solid;
+    kit.sheet(q[0], run, out, { t0: windows[0]!.t0, t1: windows.at(-1)!.t1, z0: windows[0]!.z0, z1: windows.at(-1)!.z1 }, windows, wall, glass, Math.round(q[0].x + 3 * q[0].y));
+    m.solid = solid;
+    return;
+  }
   const us = spans(columns, wide, p.margin[0], p.gap[0], p.columns), vs = spans(rows, high, p.margin[1], p.gap[1], p.rows);
   const painted = (row: number, column: number) => p.paint(Math.min(p.rows - 1, Math.floor(((row + 0.5) * p.rows) / rows)), Math.min(p.columns - 1, Math.floor(((column + 0.5) * p.columns) / columns)));
   // Panels with no gap between them are one patch in the wall, so the wall is cut round the patch alone.
