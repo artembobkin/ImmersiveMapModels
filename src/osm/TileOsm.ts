@@ -91,6 +91,28 @@ export class TileOsm {
     return best?.name;
   }
 
+  /**
+   * Everything that is one building with this one, the outline that holds it all first, the rest as its parts: OSM maps
+   * a house as an outline and the volumes in it, and at times as buildings that stand in one another. Of two that
+   * overlap the smaller belongs to the larger once half of it is inside. Houses that only touch stay apart, and what is
+   * under the ground, a garage below a whole block, joins none.
+   */
+  group(building: OsmBuilding): OsmBuilding[] {
+    const solid = this.buildings.filter((b) => !b.point && !b.monument && !b.underground);
+    if (!solid.includes(building)) return [building];
+    const within = (b: OsmBuilding, o: OsmBuilding) => o.id !== b.id && o.area > b.area && (b.isPart ? o.contains(b.middle) : b.standsIn(o));
+    let whole = building;
+    for (;;) {
+      const over = solid.filter((o) => !o.isPart && within(whole, o)).sort((a, b) => b.area - a.area)[0];
+      if (!over) break;
+      whole = over;
+    }
+    const all = [whole];
+    // What stands in one that stands in it is of it too.
+    for (const o of all) for (const b of solid) if (!all.some((a) => a.id === b.id) && within(b, o)) all.push(b);
+    return all.map((b) => (b === whole || b.isPart ? b : new OsmBuilding(b.id, b.tags, b.polygons, true)));
+  }
+
   /** The whole building under a point: the smallest outline holding it and every part standing in that outline. */
   whole(p: Point): OsmBuilding[] {
     const outlines = this.buildings.filter((b) => !b.isPart);

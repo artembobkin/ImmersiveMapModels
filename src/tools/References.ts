@@ -49,6 +49,8 @@ export interface ReferenceTask {
   /** The building's outline, [longitude, latitude] each. */
   outline: [number, number][];
   asked: string;
+  /** All that is one building with it: its parts, and the buildings that stand in it. */
+  members?: string[];
   /** Each photo imported, by its source and its name there ("street:m:123"), and its number here. */
   imported?: Record<string, number>;
   /** The facades each imported photo shows (their keys, "north-facade"), by its name in `imported`. */
@@ -210,7 +212,7 @@ export class ReferenceTools {
     let s = this.scenes.get(key);
     if (!s) {
       if (task.outline.length < 3) throw new Error(`The task "${task.name}" has no outline: start it again.`);
-      s = sceneOf(task.building, task.outline, (tile) => this.env.tileCut(tile));
+      s = sceneOf(task.building, task.members ?? [], task.outline, (tile) => this.env.tileCut(tile));
       this.scenes.set(key, s);
       s.catch(() => this.scenes.delete(key));
     }

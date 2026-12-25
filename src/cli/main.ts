@@ -21,7 +21,7 @@ import { host, type SiteAccess } from "./Host.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
 import { foundOnDisk, modelled, tileCut, upload } from "./Site.ts";
-import { begin, building, usePhotos } from "./Task.ts";
+import { begin, building, usePhotos, wholeOf } from "./Task.ts";
 
 const publicSite = "https://immersivemap.dev";
 const work = resolve(import.meta.dirname, "../../work");
@@ -115,7 +115,7 @@ async function start(access: SiteAccess, options: ReadonlyMap<string, string>): 
   const osm = options.get("building"), at = options.get("at") === undefined ? null : place(options.get("at")!.split(",").map(Number));
   if (osm !== undefined && !/^(way|relation|node)\/\d+$/.test(osm)) throw new Error("--building is its OSM id: way/123");
   if (osm && !at) throw new Error("Say where the building is too: --at latitude,longitude, as find gives them.");
-  const whose = await modelled([osm ?? "way/1"]);
+  await modelled([osm ?? "way/1"]);
   await mkdir(work, { recursive: true });
   await writeFile(join(work, accessFile), JSON.stringify(access), { mode: 0o600 });
   await chmod(join(work, accessFile), 0o600);
@@ -124,11 +124,13 @@ async function start(access: SiteAccess, options: ReadonlyMap<string, string>): 
       + "immersive find '{\"at\": [latitude, longitude], \"name\": \"words of its name\"}'");
     return true;
   }
-  if (whose[osm] === "other") throw new Error("The map has a model of this building already, by someone else. Only its author can replace it: stop here and tell the person.");
-  const folder = join(work, referenceKey(osm));
+  // One that stands in another, or has others in it, is modelled whole.
+  const { group } = await wholeOf(environment(work), osm, at.lon, at.lat), whole = group[0]!.id, whose = Object.values(await modelled(group.map((b) => b.id)));
+  if (whose.includes("other")) throw new Error("The map has a model of this building already, by someone else. Only its author can replace it: stop here and tell the person.");
+  const folder = join(work, referenceKey(whole));
   await mkdir(folder, { recursive: true });
-  const entry = await begin(environment(folder), osm, at.lon, at.lat);
-  console.log(`"${entry.name}" (${osm}) is begun in ${folder}.${whose[osm] === "yours" ? " The map has a model of it by this person, which the new one will replace." : ""}\n`
+  const entry = await begin(environment(folder), whole, at.lon, at.lat);
+  console.log(`"${entry.name}" (${whole}) is begun in ${folder}.${whose.includes("yours") ? " The map has a model of it by this person, which the new one will replace." : ""}\n`
     + "1. Find its photos: search_references in the archive first, then in the other sources, import_references the good ones from every side, review_reference_frames, finish_references.\n"
     + "2. use_photos, then get_task, and follow it until finish accepts the model. It is then put on the public map.\n"
     + "immersive help tells every command.");

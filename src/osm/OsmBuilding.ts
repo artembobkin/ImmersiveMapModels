@@ -111,6 +111,31 @@ export class OsmBuilding {
     return this.polygons.some((rings) => rings.reduce((w, r) => w + winding(r, p), 0) !== 0);
   }
 
+  /** Whether it is below the ground. */
+  get underground(): boolean {
+    return this.tags["location"] === "underground" || (length(this.tags["layer"]) ?? 0) < 0;
+  }
+
+  /** Whether at least half of it is inside another, by points spread over it. */
+  standsIn(other: OsmBuilding): boolean {
+    const corners = (b: OsmBuilding) => b.polygons.flatMap((rings) => rings[0] ?? []), box = (points: Point[]) => {
+      const [x, y] = [points.map((p) => p.x), points.map((p) => p.y)];
+      return { w: Math.min(...x), e: Math.max(...x), s: Math.min(...y), n: Math.max(...y) };
+    };
+    const a = box(corners(this)), b = box(corners(other)), steps = 16;
+    if (a.w >= b.e || a.e <= b.w || a.s >= b.n || a.n <= b.s) return false;
+    let own = 0, shared = 0;
+    for (let i = 0; i < steps; i++) {
+      for (let j = 0; j < steps; j++) {
+        const p = { x: a.w + ((a.e - a.w) * (i + 0.5)) / steps, y: a.s + ((a.n - a.s) * (j + 0.5)) / steps };
+        if (!this.contains(p)) continue;
+        own++;
+        if (other.contains(p)) shared++;
+      }
+    }
+    return own > 0 && shared * 2 >= own;
+  }
+
   /** The middle of its outer rings' corners: where a part stands, to tell the building it belongs to. */
   get middle(): Point {
     const pts = this.polygons.flatMap((rings) => rings[0] ?? []);

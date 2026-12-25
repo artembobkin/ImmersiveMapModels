@@ -3,6 +3,7 @@
 // and whether the map has a model of it already.
 
 import { tileAt, tileName, type TileKey } from "../map/TileGrid.ts";
+import { calledOf } from "../landmarks/LandmarkMaker.ts";
 import { TileOsm, type FeatureCollection } from "../osm/TileOsm.ts";
 import { TileProjection } from "../osm/TileProjection.ts";
 
@@ -13,7 +14,7 @@ export interface Near {
   lat: number;
   /** Metres from the place to the building's middle. */
   far: number;
-  /** Metres across its outline, and its height where the data says it. */
+  /** Metres across its outline, and its height with that of all that is one with it, where the data says it. */
   across: number;
   height: number | null;
 }
@@ -40,8 +41,8 @@ export async function buildingsNear(cut: (tile: TileKey) => Promise<FeatureColle
       const [e, n] = osm.projection.lonLat(b.centroid), p = here.metres(n, e), far = Math.hypot(p.x - at.x, p.y - at.y);
       if (far > radius) continue;
       const ring = b.polygons.flatMap((r) => r[0] ?? []), size = (k: "x" | "y") => Math.max(...ring.map((c) => c[k])) - Math.min(...ring.map((c) => c[k]));
-      const called = Object.entries(b.tags).filter(([k]) => /^(name|alt_name|old_name|addr:)/.test(k)).map(([, v]) => v).join(" ").toLowerCase();
-      found.set(b.id, { osm: b.id, label: b.name ?? b.address ?? "no name", lon: e, lat: n, far, across: Math.hypot(size("x"), size("y")), height: b.height, named: words.length > 0 && words.every((w) => called.includes(w)) });
+      const group = osm.group(b), called = Object.entries(b.tags).filter(([k]) => /^(name|alt_name|old_name|addr:)/.test(k)).map(([, v]) => v).join(" ").toLowerCase();
+      found.set(b.id, { osm: b.id, label: calledOf(group) ?? "no name", lon: e, lat: n, far, across: Math.hypot(size("x"), size("y")), height: Math.max(0, ...group.map((g) => g.height ?? 0)) || null, named: words.length > 0 && words.every((w) => called.includes(w)) });
     }
   }
   return [...found.values()].sort((a, b) => Number(b.named) - Number(a.named) || a.far - b.far).slice(0, listed).map(({ named: _named, ...near }) => near);

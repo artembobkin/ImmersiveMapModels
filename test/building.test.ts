@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { DiskFiles } from "../src/cli/Disk.ts";
 import { nodeImaging } from "../src/cli/NodeImaging.ts";
+import { buildingsNear } from "../src/cli/Find.ts";
 import { foundOnDisk } from "../src/cli/Site.ts";
 import { begin, building } from "../src/cli/Task.ts";
 import { loadFont } from "../src/generator/Letters.ts";
@@ -37,6 +38,18 @@ it("is begun once, named by its name and its OSM id", async () => {
   expect(entry.folder).toBe(`tiles/${tileName(tileAt(lat, lon))}/landmarks/town-hall-way-7/`);
   expect((await begin(env, id, lon, lat)).folder).toBe(entry.folder);
   await expect(begin({ ...env, files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))) }, "way/8", lon, lat)).rejects.toThrow("no building way/8");
+});
+
+it("is begun whole when a building that stands in it is named, as tall as its tallest part", async () => {
+  const square = (osm: string, half: number, properties: object) => ({ type: "Feature", id: osm, properties, geometry: { type: "Polygon", coordinates: [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => [lon + x! * half, lat + y! * half])] } });
+  const block = { type: "FeatureCollection", features: [square("way/7", 2e-4, { building: "yes" }), square("way/8", 1e-4, { building: "yes", name: "Block" }), square("way/9", 5e-5, { "building:part": "yes", height: "80" })] } as unknown as FeatureCollection;
+  const env = { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => block } as unknown as Environment;
+  const entry = await begin(env, "way/8", lon, lat);
+  expect(entry.folder).toContain("/block-way-7/");
+  const { buildings } = (await readJSON<{ buildings: { osm: string; part: boolean }[] }>(env.files, `${entry.folder}landmark.json`))!;
+  expect(buildings.map((b) => [b.osm, b.part])).toEqual([["way/7", false], ["way/8", true], ["way/9", true]]);
+  expect(await readJSON(env.files, "references/way-7.json")).toMatchObject({ building: "way/7", top: 80, members: ["way/8", "way/9"] });
+  expect((await buildingsNear(async () => block, lat, lon, 100)).map((b) => [b.osm, b.height]).sort()).toEqual([["way/7", 80], ["way/8", 80]]);
 });
 
 it("refuses a tool it does not have, in words", async () => {

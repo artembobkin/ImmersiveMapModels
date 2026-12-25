@@ -25,10 +25,14 @@ async function said(r: Response): Promise<string> {
 
 /** Whose models the map has of these buildings: "yours", which this key may replace, or another's; one with none is left out. */
 export async function modelled(buildings: readonly string[]): Promise<Record<string, "yours" | "other">> {
-  if (buildings.length === 0) return {};
-  const r = await fetch(`${generatorApi}modelled?osm=${buildings.join(",")}`);
-  if (!r.ok) throw new Error(await said(r));
-  return (await r.json()) as Record<string, "yours" | "other">;
+  const out: Record<string, "yours" | "other"> = {};
+  // The site takes a hundred at once.
+  for (let i = 0; i < buildings.length; i += 100) {
+    const r = await fetch(`${generatorApi}modelled?osm=${buildings.slice(i, i + 100).join(",")}`);
+    if (!r.ok) throw new Error(await said(r));
+    Object.assign(out, await r.json());
+  }
+  return out;
 }
 
 export async function tileCut(tile: TileKey): Promise<FeatureCollection | null> {

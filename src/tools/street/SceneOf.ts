@@ -22,9 +22,9 @@ const tagsOf = (f: Feature) => Object.fromEntries(Object.entries(f.properties ??
 
 /**
  * The scene of a building from the OSM of the tiles round it: the building (its parts standing in it too) and its
- * height, and the other buildings within `reach` metres. `outline` stands in when the tiles do not have it.
+ * height, `members` being all that is one with it, and the other buildings within `reach` metres. `outline` stands in when the tiles do not have it.
  */
-export async function sceneOf(building: string, outline: LonLatRing, cut: (tile: TileKey) => Promise<FeatureCollection | null>, reach = 550): Promise<StreetScene> {
+export async function sceneOf(building: string, members: readonly string[], outline: LonLatRing, cut: (tile: TileKey) => Promise<FeatureCollection | null>, reach = 550): Promise<StreetScene> {
   const lons = outline.map((p) => p[0]), lats = outline.map((p) => p[1]);
   const lon = (Math.min(...lons) + Math.max(...lons)) / 2, lat = (Math.min(...lats) + Math.max(...lats)) / 2;
   const dLat = reach / 110_574, dLon = reach / (111_320 * Math.cos((lat * Math.PI) / 180));
@@ -53,7 +53,7 @@ export async function sceneOf(building: string, outline: LonLatRing, cut: (tile:
       own = rings;
       ownTags = tags;
       if (height !== null) top = Math.max(top ?? 0, height);
-    } else if (part) parts.push({ rings, height });
+    } else if (part || members.includes(id)) parts.push({ rings, height });
     else if (rings.some(near)) others.push(...rings);
   }
   if (own.length === 0) own = [outline];

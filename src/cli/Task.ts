@@ -4,7 +4,7 @@
 
 import { LandmarkSource } from "../generator/LandmarkSource.ts";
 import { listLandmarks, landmarkOf, type LandmarkEntry } from "../landmarks/LandmarkFolders.ts";
-import { landmarkName, withParts } from "../landmarks/LandmarkMaker.ts";
+import { landmarkName } from "../landmarks/LandmarkMaker.ts";
 import { slug } from "../landmarks/Slug.ts";
 import { tileAt, tileName, type TileKey } from "../map/TileGrid.ts";
 import { buildingPhotos } from "../modelling/Photos.ts";
@@ -56,11 +56,18 @@ export function folderName(name: string, osmId: string): string {
   return `${slug(name, new Set()).slice(0, 80)}-${kind}-${id}`;
 }
 
+/** A building with all that is one with it (`TileOsm.group`), its outline first, in the tile the outline's middle is in: one named by a building that stands in another is that other. */
+export async function wholeOf(env: Environment, osmId: string, lon: number, lat: number): Promise<{ osm: TileOsm; group: OsmBuilding[] }> {
+  const { osm, building: named } = await home(env, osmId, tileAt(lat, lon)), whole = osm.group(named)[0]!;
+  const at = whole.id === named.id ? { osm, building: named } : await home(env, whole.id, osm.projection.tile);
+  return { osm: at.osm, group: at.osm.group(at.building) };
+}
+
 /** The work on a building begun; one begun before is gone on with. */
 export async function begin(env: Environment, osmId: string, lon: number, lat: number): Promise<LandmarkEntry> {
   const before = await building(env);
   if (before) return before;
-  const { osm, building: it } = await home(env, osmId, tileAt(lat, lon));
+  const { osm, group } = await wholeOf(env, osmId, lon, lat), it = group[0]!;
   const { files } = env, tile = osm.projection.tile, at = `tiles/${tileName(tile)}/`;
   const ring = it.polygons[0]?.[0];
   if (!ring || ring.length < 3) throw new Error(`The map's data has no outline of ${osmId}.`);
@@ -70,10 +77,10 @@ export async function begin(env: Environment, osmId: string, lon: number, lat: n
   if (!colours) throw new Error(`No palette ${palette}.`);
   await files.write(`config/palettes/${palette}.json`, Palette.writeFile(colours));
   await files.write(`${at}palette.json`, Palette.writeTileFile(palette));
-  const name = landmarkName(osm, it, []), id = folderName(name, osmId);
-  const { landmark, footprint } = landmarkOf(id, name, withParts(osm, it, () => false), osm.projection);
-  const search: ReferenceTask = { building: osmId, name, outline: ring.map((p) => osm.projection.lonLat(p)), top: it.height ?? 20, asked: new Date().toISOString(), done: false };
-  await writeJSON(files, referencePath(referenceKey(osmId)), search);
+  const name = landmarkName(osm, it, [], group), id = folderName(name, it.id);
+  const { landmark, footprint } = landmarkOf(id, name, group, osm.projection);
+  const search: ReferenceTask = { building: it.id, name, outline: ring.map((p) => osm.projection.lonLat(p)), members: group.slice(1).map((b) => b.id), top: Math.max(0, ...group.map((b) => b.height ?? 0)) || 20, asked: new Date().toISOString(), done: false };
+  await writeJSON(files, referencePath(referenceKey(it.id)), search);
   await writeJSON(files, `${at}landmarks/${id}/footprint.geojson`, footprint);
   await writeJSON(files, `${at}landmarks/${id}/landmark.json`, landmark);
   return (await building(env))!;
