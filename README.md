@@ -4,8 +4,9 @@ The generator of ImmersiveMap's 3D buildings. An AI agent runs it on your
 machine: it finds photos of a building, models the building in JavaScript, looks
 at its own model beside the photos, and puts it on the public map.
 
-1. Open [the map](https://immersivemap.dev/map/), press **Model a building** and
-   copy the prompt. Click a building first if you want it named in the prompt.
+1. Open [the map](https://immersivemap.dev/map/), press **I want to
+   model a building** and copy the prompt. Choose the building on the map first if
+   you want it named in the prompt.
 2. Paste the prompt to your agent, and tell it what to model if you clicked none.
 3. The agent answers with the address of the model on the map.
 
