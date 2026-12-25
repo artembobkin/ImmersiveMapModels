@@ -91,7 +91,7 @@ jobs:
           if command -v node; then exit 1; fi
           ./immersive help | grep -q render_view
           # The JSON comes through as it was written: it is the key that is missing.
-          ./immersive find '{"at": [48.87, 2.29], "name": "a b"}' 2>&1 | grep "Give the key"
+          (./immersive find '{"at": [48.87, 2.29], "name": "a b"}' 2>&1 || true) | grep "Give the key"
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: "pictures-${{ matrix.on }}", path: shown, if-no-files-found: ignore }
