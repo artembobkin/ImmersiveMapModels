@@ -6,7 +6,7 @@
 import { creaseDegrees } from "../generator/Smooth.ts";
 import { sheetStorey, type Storeys } from "../render/DrawnWalls.ts";
 import type { WindowProfile } from "../render/WindowProfile.ts";
-import type { Palette } from "../palette/Palette.ts";
+import { Palette } from "../palette/Palette.ts";
 import { skyGlassFrom, type WallInfo } from "./Kit.ts";
 import type { BuildingPhoto } from "./Views.ts";
 import { kitLevel, modelZooms } from "../archive/ModelZooms.ts";
@@ -68,7 +68,8 @@ export function brief(of: BriefOf): string {
   const shots = of.photos.map((p) => `  photo ${p.id}: shows ${p.walls.map((i) => `the ${of.walls[i]?.side ?? "?"} side`).join(" and ") || (p.lens === "aerial" ? "the roof from straight above" : "the surroundings")}`
     + (p.lens === "aerial" ? `, and the roof, from the air (its place is surveyed: trust its proportions; what is pixelated in it was masked at its source)` : `, taken from x ${p.eye[0]}, y ${p.eye[1]} (${p.lens.replace("_", " ")} lens)`)
     + (p.placed ? " [placed by you]" : p.doubt ? ` [SIDE NOT SURE: ${p.doubt}]` : "")).join("\n");
-  const colours = of.palette.landmark.map((c) => `${c[0]} ${c[1]}`).join(", ");
+  const named = (glass: boolean) => of.palette.landmark.filter((c) => Palette.isGlass(c[0]) === glass).map((c) => `${c[0]} ${c[1]}`).join(", ");
+  const colours = named(false), tints = named(true);
   return `You model one real building in 3D for a city map, as true to its photos as you can, by writing JavaScript.
 There is no recipe: you place every solid yourself. The solids are built by the map's own generator (windows and doors are cut
 into the walls, with reveals, sills and glass) and united into one shell. Only the palette is fixed.
@@ -78,15 +79,23 @@ ${glazing ? `The map draws curtain walls with ${glass}. Window lighting is "${gl
 ${walls}
 On a wall, a place is (s, z): s metres along it from its LEFT end as you face it from outside, z metres up from the ground.
 
-THE PALETTE, the only colours there are, by name: ${colours}, and lm_glass, lm_sky_glass for glass walls.
-Choose for each material the nearest: cream or sand brick is lm_cream, red brick lm_red, grey stone or concrete lm_stone,
-brown or honey wood lm_ochre, dark metal lm_dark. Glass in windows is drawn by the generator itself, pale.
+THE PALETTE, the colours there are, by name.
+  Walls, metals and roofs: ${colours}.
+  Glass walls: lm_glass, lm_sky_glass, ${tints}.
+Take each material from the photos by its COLOUR, in daylight and not in shade or sunset, and choose the nearest: the name only says what
+it is usually of. A bronze, copper, gold, green or dark tower must be so on the map: never fall back to grey or blue when a nearer one is here.
+COLOUR MATTERS AS MUCH AS FORM. Measure the main wall, the glass and each strong accent with photo_colour, in two or three daylight photos,
+before the first part. When a photo plainly shows a colour the palette has none near to, never ignore it and never take the wrong
+one: make it with add_colour, and paint with the name it answers. The light of a photo is not the material's: glass mirroring a blue sky is not
+blue, a wall at sunset is not orange. Use the palette's own wherever one is near.
+COMBINE FEW: one main colour, one or two for the trim and the base, one glass, and one strong accent at most, small. Keep the
+building's own contrast, light trim on dark walls or dark on light. Glass in windows is drawn by the generator itself, pale.
 GLASS, one on a building, so that its glazing reads as one: a glazed balcony or loggia, a glazed stair or bay on a house with
 windows is windows too (openings, standing close they read as one band of glass), or a solid in lm_glass, the map's quiet
 grey-blue glass. lm_sky_glass, the bright blue, is the wall of an all-glass tower alone, ${skyGlassFrom} m high or more: never on
 small things beside windows, where it reads as blue plates stuck on the house (the kit draws a lower solid in lm_glass).
 A colour of the palette named lm_glass_<tint> is TINTED GLASS, a glass wall as the other two are (b.prism's \`frame\`, a block's
-glazing): choose the tower's own tint by its photos, teal, green, bronze, silver, navy or dark, not the same blue for every tower.
+glazing): choose the tower's own tint by its photos, bronze, copper, gold, teal, green, silver, grey, navy or dark, not the same blue for every tower.
 
 WHAT IS BEHIND THE GLASS. In the evening and by night the map lights windows up, and it is the glass itself that glows, so the map
 must know which glass is ONE ROOM: a balcony with three of its seven sashes lit is wrong, it is lit as a whole or dark as a whole.

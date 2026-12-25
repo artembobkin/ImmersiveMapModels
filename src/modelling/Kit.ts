@@ -388,7 +388,7 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
   let foot = 1;
 
   const colour = (c: unknown, what: string): string => {
-    if (typeof c !== "string" || !names.has(c)) throw new Error(`${what}: the colour ${JSON.stringify(c)} is not in the map's palette. Use one of: ${[...names].join(", ")}`);
+    if (typeof c !== "string" || !names.has(c)) throw new Error(`${what}: the colour ${JSON.stringify(c)} is not in the map's palette. Use one of: ${[...names].join(", ")}. When a photo shows one that none of them is near to, measure it with photo_colour and make it with add_colour`);
     return c;
   };
   /**

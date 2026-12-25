@@ -3,7 +3,7 @@
 // call's answer is words and pictures. A refusal is a result with `isError`,
 // which the agent reads.
 
-import { tilePalette } from "../palette/TilePalette.ts";
+import { keptPalette } from "../palette/SitePalette.ts";
 import { LandmarkSource } from "../generator/LandmarkSource.ts";
 import type { LandmarkEntry } from "../landmarks/LandmarkFolders.ts";
 import type { Detail } from "../modelling/Brief.ts";
@@ -52,7 +52,7 @@ export class AgentTools {
     const kept = await readJSON<PhotosFile>(files, `${entry.folder}photos.json`);
     if (!kept?.photos.length) throw new Error("The building has no photos to model it from yet: search_references, import_references the good ones, review_reference_frames, finish_references, then use_photos.");
     return new ModellingTools({
-      files, folder: entry.folder, source, palette: await tilePalette(files, 15, entry.tile.x, entry.tile.y), imaging,
+      files, folder: entry.folder, source, palette: await keptPalette(files, env.paletteAt, source.centre[1], source.centre[0]), imaging,
       photos: kept.photos, photo: (id, size) => env.photos.picture(id, size), renderer: () => env.renderer(),
       evidence: (osm, ring, photos) => this.references.evidence(osm, source.centre, ring, photos),
       aboveTile: fetchTile, detail: kept.detail ?? "close", changed: () => {},

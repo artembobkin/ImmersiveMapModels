@@ -5,8 +5,7 @@
 // A face takes its panel's colour when its own material names no colour of
 // the palette (a model not generated from a recipe).
 
-import type { Palette } from "../palette/Palette.ts";
-import { rgb } from "../palette/Palette.ts";
+import { Palette, rgb } from "../palette/Palette.ts";
 
 /** Glass in the models' atlases: blue and teal greys, all painted lm_glass. */
 const glass: [number, number, number][] = [
@@ -69,7 +68,8 @@ export function family(palette: Palette, colour: readonly [number, number, numbe
   let best = "";
   let bestD = Infinity;
   const choices: [[number, number, number], string][] = [
-    ...palette.landmark.map((c) => [rgb(c[1]), c[0]] as [[number, number, number], string]),
+    // A brown wall is no bronze glass, which would light up at night.
+    ...palette.landmark.filter((c) => !Palette.isGlass(c[0])).map((c) => [rgb(c[1]), c[0]] as [[number, number, number], string]),
     ...glass.map((g) => [g, "lm_glass"] as [[number, number, number], string]),
   ];
   for (const [c, name] of choices) {

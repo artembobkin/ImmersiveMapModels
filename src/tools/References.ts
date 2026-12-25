@@ -125,13 +125,15 @@ export const referenceTools: ToolDefinition[] = [
   { name: "view_reference", description: "Preview a search result by name (a1, s3, f12), framed in red where its pose puts the building. Use import_references to save useful photos.",
     inputSchema: { type: "object", properties: { photo: { type: "string" } }, required: ["photo"] } },
   { name: "import_references", description: "Import the photos given (their names from the searches: a1, s3, f12) into the building's folder here, to model it from. "
+    + "Each search numbers a source's photos anew: name them as the last search of that source did, and check the titles in the answer. "
     + "A photo without a pose (a shared photo whose camera's place is unknown) needs the facade it shows in `facades` (its name to a facade: {\"f12\": \"south-facade\"}), which places its camera before that facade. A photo imported before is not imported again, but its sides are counted (give its facade too when it has no pose).",
     inputSchema: { type: "object", properties: { photos: { type: "array", items: { type: "string" } }, facades: { type: "object", additionalProperties: { type: "string" } } }, required: ["photos"] } },
   { name: "import_own_photos", description: "The last way, for the sides no source has a photo of: photos you found on the web yourself. Refused while such a side has not been searched in every source. "
     + "Each of `photos`: `page` the https address of the page it is on, `picture` the https address of the picture itself, or `file` its path in the building's folder when you saved it there, `facade` the side it shows, `author` and `license` as its page says them (leave out what it does not say). "
     + "They are looked at to model from and stay on this machine: only their page, author and licence go with the model. Look at each one first: it must show this very building as it stands today.",
     inputSchema: { type: "object", properties: { photos: { type: "array", maxItems: importAtOnce, items: { type: "object", properties: { page: { type: "string" }, picture: { type: "string" }, file: { type: "string" }, facade: { type: "string" }, author: { type: "string" }, license: { type: "string" } }, required: ["page", "facade"] } } }, required: ["photos"] } },
-  { name: "reject_references", description: "Say the photos given (their names from the searches: a1, s3, f12) will not do, with why in a few words (another building, blurred, the inside, a wrong pose): a later search lists them as rejected and they need not be judged again.",
+  { name: "reject_references", description: "Say the photos given (their names from the searches: a1, s3, f12) will not do, with why in a few words (another building, blurred, the inside, a wrong pose): a later search lists them as rejected and they need not be judged again. "
+    + "One imported by mistake is taken out so, by its number on the sheets of review_reference_frames (#3): then finish_references and use_photos again.",
     inputSchema: { type: "object", properties: { photos: { type: "array", items: { type: "string" } }, why: { type: "string" } }, required: ["photos", "why"] } },
   { name: "review_reference_frames", description: "The imported photos as the modelling will get them: each with its frame in red, the rest dimmed (the modelling blacks it out, so a frame must hold the whole building and little else). "
     + "A sheet of six at once (`page` for the next), the shared ones first: they say best what it looks like. `photo` (its number on the sheet, #123) shows that one large under a grid of the photo's fractions, a line each tenth, to read points off for set_reference_frame.",
@@ -516,7 +518,10 @@ export class ReferenceTools {
       await writeJSON(this.env.files, referencePath(key), task);
     }
     const done: string[] = [], failed: string[] = [...refused];
-    const nameOf = (source: PhotoSource, id: string) => [...(this.found.get(key)?.values() ?? [])].find((f) => f.source === source && f.id === id)?.key ?? id;
+    const nameOf = (source: PhotoSource, id: string) => {
+      const f = [...(this.found.get(key)?.values() ?? [])].find((f) => f.source === source && f.id === id);
+      return f ? `${f.key}${f.title ? ` "${f.title}"` : ""}` : id;
+    };
     for (const [source, batch] of bySource) {
       for (let i = 0; i < batch.ids.length; i += importAtOnce) {
         const ids = batch.ids.slice(i, i + importAtOnce);
@@ -581,20 +586,30 @@ export class ReferenceTools {
     const given = Array.isArray(args["photos"]) ? args["photos"] : [];
     if (given.length === 0) throw new Error("reject_references: give `photos`, their names from the searches (a1, s3, f12), and `why`.");
     const why = typeof args["why"] === "string" ? args["why"].trim().slice(0, 300) : "";
-    const saves: FoundSave[] = [], named: string[] = [], kept: string[] = [];
+    const saves: FoundSave[] = [], named: string[] = [];
+    let out = 0;
     for (const g of given) {
-      const f = this.shown(key, g);
-      // One imported for this task stays: rejecting it here would not take it out of the person's photos.
-      if ((task.imported ?? {})[importedName(f.source, f.id)]) {
-        kept.push(f.key);
-        continue;
+      // An imported one by its number, any other by its name in the searches.
+      const number = String(g ?? "").trim().startsWith("#") ? this.importedPhoto(task, g) : null;
+      const f = number === null ? this.shown(key, g) : null;
+      const name = f ? importedName(f.source, f.id) : Object.entries(task.imported ?? {}).find(([, id]) => id === number)![0];
+      const id = task.imported?.[name];
+      if (id !== undefined) {
+        delete task.imported![name];
+        delete task.shows?.[name];
+        delete task.frames?.[String(id)];
+        task.checked = (task.checked ?? []).filter((n) => n !== id);
+        task.done = false;
+        out += 1;
       }
-      saves.push({ source: f.source, id: f.id, verdict: "rejected", ...(why ? { why } : {}) });
-      named.push(f.key);
+      const source = f?.source ?? sourceOf(name);
+      if (source !== "web") saves.push({ source, id: f?.id ?? name.slice(source.length + 1), verdict: "rejected", ...(why ? { why } : {}) });
+      named.push(f?.key ?? `#${id}`);
     }
+    if (out) await writeJSON(this.env.files, referencePath(key), task);
     await this.keep(saves);
-    return [text(`${named.length ? `Rejected: ${named.join(", ")}${why ? ` (${why})` : ""}. A later search of "${task.name}" lists them so.` : "Nothing rejected."}`
-      + (kept.length ? ` ${kept.join(", ")} ${kept.length === 1 ? "is" : "are"} imported for this task and stay${kept.length === 1 ? "s" : ""}.` : ""))];
+    return [text(`Rejected: ${named.join(", ")}${why ? ` (${why})` : ""}. A later search of "${task.name}" lists them so.`
+      + (out ? ` ${out} of them ${out === 1 ? "was" : "were"} imported and ${out === 1 ? "is" : "are"} taken out: finish_references and use_photos again. ${this.coverage(task, await this.scene(key, task))}` : ""))];
   }
 
   /** The imported photos' frames as worked out from their poses now, by their ids on the site; a photo whose pose the site does not give is left out. */

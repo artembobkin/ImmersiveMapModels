@@ -6,12 +6,14 @@ import { loadFont } from "../src/generator/Letters.ts";
 import { loadManifold } from "../src/generator/model/Union.ts";
 import { assemble } from "../src/modelling/Assemble.ts";
 import { Palette } from "../src/palette/Palette.ts";
+import colours from "./palette.json" with { type: "json" };
 import { lookCamera, viewProjection, type V3 } from "../src/render/Camera.ts";
 import { GpuRenderer } from "../src/render/GpuRenderer.ts";
 import { meshFromGlb, type Mesh } from "../src/render/ModelMesh.ts";
 import { SoftwareRenderer } from "../src/render/SoftwareRenderer.ts";
 import { windowProfiles, type WindowProfile } from "../src/render/WindowProfile.ts";
 
+const palette = Palette.from(colours);
 const centre = [12.4, 41.9] as const;
 /** A place in metres from the centre, as the map has it. */
 const place = ([x, y]: readonly number[]) => [centre[0] + x! / (Math.cos((centre[1] * Math.PI) / 180) * 111_320), centre[1] + y! / 110_574];
@@ -20,8 +22,8 @@ const landmark = { name: "Hall", centre, buildings: [{ osm: "way/7", part: false
 async function model(zoom: 13 | 14 | 16): Promise<Mesh> {
   const source = new LandmarkSource(landmark);
   const code = `b.block({ base: 0, top: 20, colour: 'lm_cream', openings: [0, 1, 2, 3].flatMap((wall) => [4, 8, 12, 16].flatMap((z) => b.windowRow({ wall, from: 1, to: 23, z, count: 7, width: 1.6, height: 2.2 }))) });`;
-  const { glb } = await assemble({ wasm: await loadManifold(), font: await loadFont(), source, palette: Palette.standard }, [{ name: "body", zoom: 13, code }], zoom);
-  return meshFromGlb(glb, Palette.standard, "hall", false, { levels: 5 });
+  const { glb } = await assemble({ wasm: await loadManifold(), font: await loadFont(), source, palette }, [{ name: "body", zoom: 13, code }], zoom);
+  return meshFromGlb(glb, palette, "hall", false, { levels: 5 });
 }
 
 const views: [string, V3, number, number, number][] = [

@@ -17,13 +17,14 @@ const root = resolve(import.meta.dirname, ".."), windows = process.platform === 
 const place = await mkdtemp(join(tmpdir(), "immersive ")), here = join(place, "models");
 const lon = 12.4, lat = 41.9, id = "way/7", side = 1.5e-4, tall = 15;
 
-const sent = [];
+const sent = [], colours = JSON.parse(await readFile(join(root, "test", "palette.json"), "utf8"));
 const site = createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://localhost"), chunks = [];
   const answer = (status, body) => response.writeHead(status, { "Content-Type": "application/json", Connection: "close" }).end(JSON.stringify(body));
   request.on("data", (c) => chunks.push(c)).on("end", () => {
     if (request.headers.authorization !== "Bearer smoke") answer(401, { error: "no key" });
     else if (pathname === "/api/generator/modelled") answer(200, {});
+    else if (pathname === "/api/generator/palette") answer(200, colours);
     else if (pathname.startsWith("/api/generator/osm/tiles/")) {
       const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => [lon + x * side, lat + y * side]);
       answer(200, { type: "FeatureCollection", features: [{ type: "Feature", id, properties: { building: "yes", name: "Town hall", height: String(tall) }, geometry: { type: "Polygon", coordinates: [ring] } }] });
@@ -106,8 +107,11 @@ try {
   await ok("use_photos", null, /4 photos/);
   await ok("get_task", null, /Town hall/);
   await ok("view_above", null);
+  // The photo's wall is a colour of the palette's. A bright one is not, and is made.
+  await ok("photo_colour", { photo: 1, box: [0.3, 0.4, 0.7, 0.7] }, /is #C[0-9A-F]B[0-9A-F]9[0-9A-F]/);
+  await ok("add_colour", { name: "orange_panel", colour: "#C8602E", photo: 1 }, /lm_own_orange_panel #C8602E is made/);
   const code = join(place, "body.js");
-  await writeFile(code, `b.block({ base: 0, top: ${tall}, colour: 'lm_cream', openings: [0, 1, 2, 3].flatMap((wall) => [2, 6, 10].flatMap((z) => b.windowRow({ wall, from: 1, to: 23, z, count: 6, width: 1.6, height: 2.2 }))) });`);
+  await writeFile(code, `b.block({ base: 0, top: ${tall}, colour: 'lm_own_orange_panel', openings: [0, 1, 2, 3].flatMap((wall) => [2, 6, 10].flatMap((z) => b.windowRow({ wall, from: 1, to: 23, z, count: 6, width: 1.6, height: 2.2 }))) });`);
   await ok("set_part", { name: "body", zoom: 13 }, /PICTURE/, "--file", `code=${code}`);
   for (const photo of [1, 2, 3, 4]) {
     await ok("view_photo", { photo }, /PICTURE/);
@@ -120,6 +124,7 @@ try {
   assert.ok(sent[0].length > 10_000 && sent[0].includes("glTF"), "the model sent is empty");
   const shown = join(folder, "shown"), pictures = await readdir(shown);
   assert.ok(pictures.length >= 14, `only ${pictures.length} pictures`);
+  assert.ok(sent[0].includes("lm_own_orange_panel"), "the building's own colour is not in the model sent");
   if (process.argv[2]) await cp(shown, resolve(process.argv[2]), { recursive: true });
   console.log(`All of it works on ${process.platform} ${process.arch}: ${pictures.length} pictures, a model of ${Math.round(sent[0].length / 1024)} KB sent.`);
 } finally {

@@ -17,6 +17,7 @@ import type { ManifoldToplevel } from "manifold-3d";
 import type { LandmarkSource } from "../generator/LandmarkSource.ts";
 import { loadFont } from "../generator/Letters.ts";
 import { loadManifold } from "../generator/model/Union.ts";
+import { medianColour, nearest, ownColour, ownMost, sameWithin } from "../palette/OwnColours.ts";
 import type { Palette } from "../palette/Palette.ts";
 import { readJSON, writeJSON, type Files } from "../project/Files.ts";
 import { storeysOf } from "../render/DrawnWalls.ts";
@@ -82,6 +83,10 @@ export const definitions: ToolDefinition[] = [
   { name: "view_photo", description: "One photo of the building, by its id, and a plan of where it is said to have been taken: the building from above with its walls numbered, the houses and streets round it, the camera and what its lens saw.", inputSchema: { type: "object", properties: { photo: { type: "integer" } }, required: ["photo"] } },
   { name: "zoom_photo", description: "A part of a photo enlarged, from the full-size original: `box` is [left, top, right, bottom] as fractions of the photo (0 to 1). To count panes, see a sign's colour or what stands by a door.",
     inputSchema: { type: "object", properties: { photo: { type: "integer" }, box: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 } }, required: ["photo", "box"] } },
+  { name: "photo_colour", description: "Measure a material's colour in a photo: the middle colour of `box` ([left, top, right, bottom], fractions of the photo), and the palette's nearest to it. Take a small box of the one material, in daylight, with no sky mirrored in it, no deep shade and no sunset, and measure it in two or three photos. Set glass to true for a glass wall.",
+    inputSchema: { type: "object", properties: { photo: { type: "integer" }, box: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 }, glass: { type: "boolean" } }, required: ["photo", "box"] } },
+  { name: "add_colour", description: "Make a colour of this building's own, when a photo plainly shows one the palette has none near to. Measure it with photo_colour first. `name` is a short word (copper_panel), `colour` #RRGGBB, `photo` the photo that shows it, `glass` true for a glass wall. It answers the name to use in the parts, lm_own_<name> or lm_glass_own_<name>. The same name given again changes the colour. At most " + ownMost + ".",
+    inputSchema: { type: "object", properties: { name: { type: "string" }, colour: { type: "string" }, photo: { type: "integer" }, glass: { type: "boolean" } }, required: ["name", "colour", "photo"] } },
   { name: "flat_photo", description: "A wall laid flat out of a photo that looks at it from the side: the wall as seen from straight before it, its windows square, on a grid of the wall's own metres (s along it from its left end, z up from the ground). To read off where the windows and doors stand and how large they are. `wall`: the wall, when it is not the one the photo faces most.",
     inputSchema: { type: "object", properties: { photo: { type: "integer" }, wall: { type: "integer" } }, required: ["photo"] } },
   { name: "place_photo", description: "Say which side a photo really shows, when what you see in it (the houses and the street round the building, the same windows, door or sign as in another photo) does not fit the side it is said to show: `walls` is the wall it faces, or two walls that meet at the corner it looks at, the one faced most first. The photo is given whole from then on.",
@@ -130,6 +135,11 @@ export class ModellingTools {
     }
   }
 
+  /** The site's palette of the place with the building's own colours. */
+  private get palette(): Palette {
+    return this.env.palette.with(this.work?.colours ?? []);
+  }
+
   private get ids(): number[] {
     return this.env.photos.map((p) => p.id);
   }
@@ -149,6 +159,15 @@ export class ModellingTools {
     if (this.work) await writeJSON(this.env.files, `${this.env.folder}work.json`, this.work);
   }
 
+  /** A photo's part by its `box`, from the full-size original. */
+  private async partOf(args: Args): Promise<{ p: BuildingPhoto; box: number[]; part: Picture }> {
+    const p = this.photoOf(args["photo"]), box = args["box"];
+    if (!Array.isArray(box) || box.length !== 4 || box.some((v) => typeof v !== "number")) throw new Error("`box` is [left, top, right, bottom], fractions of the photo from 0 to 1.");
+    const whole = await this.picture(p.id, "full");
+    if (!whole) throw new Error(`Photo ${p.id} could not be read.`);
+    return { p, box: box as number[], part: await cut(this.env.imaging, whole, box as number[]) };
+  }
+
   private left(work: Work): string {
     return status(work);
   }
@@ -156,7 +175,7 @@ export class ModellingTools {
   private async build(work: Work, zoom: ModelZoom, trial?: { name: string; code: string }): Promise<Built> {
     this.wasm ??= await loadManifold();
     this.font ??= await loadFont();
-    return assemble({ wasm: this.wasm, font: this.font, source: this.env.source, palette: this.env.palette },
+    return assemble({ wasm: this.wasm, font: this.font, source: this.env.source, palette: this.palette },
       partCodes(work, trial), zoom);
   }
 
@@ -173,7 +192,7 @@ export class ModellingTools {
   private async drawing(built: Built, rooms = false, storeys = measuredStoreys(storeysOf(this.env.source.buildings), built.glb), night?: WindowProfile): Promise<Drawing> {
     const renderer = await this.env.renderer();
     const id = night === undefined ? undefined : pieceId(this.env.folder);
-    return { imaging: this.env.imaging, renderer, mesh: meshFromGlb(built.glb, this.env.palette, id, rooms, storeys), night };
+    return { imaging: this.env.imaging, renderer, mesh: meshFromGlb(built.glb, this.palette, id, rooms, storeys), night };
   }
 
   /** A wall laid flat with its grid drawn: a line every few metres along the wall and up it, each with its metres. */
@@ -268,7 +287,7 @@ export class ModellingTools {
     const meshes = new Map<ModelZoom, Uint8Array>();
     for (const [zoom, built] of models) meshes.set(zoom, built.glb);
     const inputs = await pieceInputs(this.env.files, f, await chosenLighting(this.env.files, f), meshes);
-    const pieces = await bakePieces(inputs, this.env.palette);
+    const pieces = await bakePieces(inputs, this.palette);
     for (const zoom of farther) {
       const built = models.get(zoom)!;
       await this.env.files.write(`${f}${modelFile(zoom)}`, meshes.get(zoom)!, "model/gltf-binary");
@@ -338,7 +357,7 @@ export class ModellingTools {
         const building = this.env.source.buildings.find((b) => !b.part) ?? this.env.source.buildings[0]!;
         const windows = await this.lighting();
         const glazing = { ...storeysOf(this.env.source.buildings), windows };
-        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.env.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true })
+        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true })
           + `\nMap origin [longitude, latitude]: [${this.env.source.centre}].` + going + (await this.facadeChecks(work)).report + this.left(work))];
       }
       case "view_photo": {
@@ -415,13 +434,33 @@ export class ModellingTools {
         return [text(`Photo ${p.id} now shows ${named.map((i) => `wall ${i}, the ${walls[i]?.side ?? "?"} side`).join(" and ")}. It is given whole from now on, and render_view draws the model from a likely place before that side, not an exact one.`)];
       }
       case "zoom_photo": {
-        const p = this.photoOf(args["photo"]);
-        const box = args["box"];
-        if (!Array.isArray(box) || box.length !== 4 || box.some((v) => typeof v !== "number")) throw new Error("`box` is [left, top, right, bottom], fractions of the photo from 0 to 1.");
-        const whole = await this.picture(p.id, "full");
-        if (!whole) throw new Error(`Photo ${p.id} could not be read.`);
-        const part = await cut(this.env.imaging, whole, box as number[]);
+        const { p, box, part } = await this.partOf(args);
         return [text(`Photo ${p.id}, the part from ${box.slice(0, 2).join(", ")} to ${box.slice(2).join(", ")} (fractions of the whole photo).`), jpeg(await beside(this.env.imaging, [part], Math.min(1100, part.height)))];
+      }
+      case "photo_colour": {
+        const { p, part } = await this.partOf(args), glass = args["glass"] === true;
+        const surface = this.env.imaging.surface(part.width, part.height);
+        surface.context.drawPicture(part, 0, 0, part.width, part.height);
+        const hex = medianColour(surface.context.pixels(0, 0, part.width, part.height)), near = nearest(this.palette, hex, glass).slice(0, 3);
+        const said = near[0]!.far < sameWithin ? `${near[0]!.name} is that colour: use it.`
+          : near[0]!.far < 2 * sameWithin ? `${near[0]!.name} is close. Use it, unless the difference is what the building is known by: then add_colour.`
+            : "The palette has none near. If the other photos show it too, in plain daylight, make it with add_colour: do not settle for another colour.";
+        return [text(`Photo ${p.id} there is ${hex}, as the light of that day had it. The palette's nearest ${glass ? "glass" : "colours"}: ${near.map((c) => `${c.name} ${c.hex} (${c.far.toFixed(0)} away)`).join(", ")}. ${said}`),
+          jpeg(await beside(this.env.imaging, [part], Math.min(500, Math.max(120, part.height))))];
+      }
+      case "add_colour": {
+        const p = this.photoOf(args["photo"]), own = work.colours ?? [];
+        const made = ownColour(this.env.palette, own, { name: args["name"], colour: args["colour"], glass: args["glass"] === true });
+        const before = own.find((c) => c[0] === made[0]);
+        work.colours = [...own.filter((c) => c !== before), made];
+        // Parts painted in it look otherwise now: they are compared again.
+        if (before && before[1] !== made[1]) {
+          tick(work);
+          this.built = null;
+        }
+        await this.save();
+        const asked = String(args["colour"]).toUpperCase();
+        return [text(`${made[0]} ${made[1]} is ${before ? "changed" : "made"}, from photo ${p.id}${asked === made[1] ? "" : ` (${asked} softened to stand with the map's other colours)`}. Use it by that name in any part, then compare it with the photo in render_view.${this.left(work)}`)];
       }
       case "plan": {
         work.plan = readPlan(args["parts"]);

@@ -18,6 +18,8 @@ export interface Environment {
   photos: PhotoStore;
   /** A tile's OSM cut as the site gives it. */
   tileCut(tile: TileKey): Promise<FeatureCollection | null>;
+  /** The palette of a place as the site gives it. */
+  paletteAt(lat: number, lon: number): Promise<unknown>;
   /** What was decided of the photos found before. */
   foundReferences: FoundReferences;
 }

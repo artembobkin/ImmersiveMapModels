@@ -1,48 +1,8 @@
-// The style's palette, TileKit's `Palette` as a value: the default colours
-// by group, the colours a palette file sets over them and the landmark
-// colours it adds, and every tone derived from them (a wall's lit, side and
-// shade, its window reveals and glass), in the order of the texture's cells.
-// No global state: `Palette.from(file)` makes one, and the generator, the
-// renders and the archive are handed it. `Palette.File` is read and written
-// as the editor's `config/palettes/<name>.json`, byte for byte.
-
-import { foundationPretty } from "../generator/Format.ts";
+// The palette of a building's place: the colours the site gives (`cli/Site.ts`), and every tone derived from
+// them (a wall's lit, side and shade, its window reveals and glass), in the order of the texture's cells. No
+// colour is kept in this repository: the site is the one place they are changed in.
 
 export type Colour = readonly [name: string, hex: string];
-
-/** The roads and ground, kept so every other colour's cell stays where it was. */
-const base: Colour[] = [
-  ["asphalt", "#6E6A7D"], ["kerb", "#A6A3B1"], ["marking", "#ECE8E1"], ["marking_yellow", "#E8C24A"],
-  ["pavement", "#C9C4C7"], ["paving", "#DDD6D0"], ["paving_edge", "#C3BAB4"], ["sett", "#9B9691"],
-  ["sett_edge", "#86817D"], ["grass", "#8CC56B"], ["crown_a", "#5DAE4B"], ["crown_b", "#7BC25A"],
-  ["crown_c", "#4C9A45"], ["crown_a_shade", "#4A9440"], ["crown_b_shade", "#62A84A"],
-  ["crown_c_shade", "#3D7F3A"], ["trunk", "#8A5A3C"],
-  ["roof", "#7F8AA6"], ["roof_flat", "#9AA2B8"], ["rim", "#F6EEDF"], ["plinth", "#A0958F"],
-  ["earth", "#A69886"], ["lamp_light", "#F7EDCB"],
-  ["clay", "#E6E0D6"], ["clay_roof", "#C9C1B5"],
-];
-
-/** Walls: the plaster family, brick, modern, and a plain box. */
-const walls: Colour[] = [
-  ["plaster_a", "#EFD3A1"], ["plaster_b", "#E9C48C"], ["plaster_c", "#F2DDB8"], ["brick", "#C8735A"],
-  ["modern", "#D9D6D0"], ["box", "#D4D0CA"],
-];
-
-/** The things of a construction site and the street, sided like walls. */
-const props: Colour[] = [
-  ["fence", "#5E8B78"], ["fence_post", "#45695B"], ["fence_rail", "#ECE9E1"], ["crane", "#F2B53A"],
-  ["machine", "#EE9F32"], ["machine_dark", "#4B4752"], ["cabin", "#4F84C4"], ["cabin_b", "#E6E3DD"],
-  ["cab_glass", "#6E8DA6"], ["concrete", "#B3AEA8"], ["sand", "#D9B57C"], ["frame", "#5B5E6C"],
-  ["sign", "#3D6FB8"], ["bench", "#9A6E4A"], ["soil", "#8E7D6B"], ["gravel", "#A3A2A6"], ["pipe", "#6C7A8E"],
-  ["pallet", "#B48C5F"],
-];
-
-/** The landmarks' own colours, sided like walls, with window tones. */
-const landmark: Colour[] = [
-  ["lm_white", "#EEE8DC"], ["lm_cream", "#E8D6B2"], ["lm_ochre", "#E3BE7E"], ["lm_red", "#AA6152"],
-  ["lm_rose", "#D39A8A"], ["lm_green", "#5E8C74"], ["lm_dark_green", "#3E5E52"], ["lm_gold", "#D8A93F"],
-  ["lm_stone", "#ABA7A3"], ["lm_dark", "#4B4752"], ["lm_roof", "#CBC5BC"],
-];
 
 type Factors = readonly [number, number, number];
 
@@ -56,18 +16,23 @@ const roofSides: (readonly [string, Factors])[] = [
 /** A window's reveals and glass against its wall. */
 const reveal = 0.82;
 const glass = 0.52;
-/** A landmark's window: a light pane of sky in a darker rim. */
-const landmarkGlass = "#D3E4F0";
+/** A landmark's window has a darker rim. */
 const landmarkReveal = 0.72;
 
-/** What a palette file holds: `{"name", "colours", "landmark_extra"}`. */
+/** A palette as the site gives it, whole: each group's colours in the order of their cells. */
 export interface PaletteFile {
   name: string;
-  colours: Record<string, string>;
-  extra: Colour[];
+  /** The roads and ground, the roofs and the rim of an edge. */
+  base: Colour[];
+  walls: Colour[];
+  props: Colour[];
+  /** The colours a model may be of, tinted glass among them. */
+  landmark: Colour[];
+  /** The map's own two kinds of glass, lm_glass and lm_sky_glass. */
+  glass: Colour[];
+  /** The pane of a window in a wall. */
+  pane: string;
 }
-
-const note = "A palette of the editor's Style view: the colours set over its defaults by name, and the landmark colours added.";
 
 /** A hex colour's channels, 0 for what does not read. */
 export function rgb(hex: string): [number, number, number] {
@@ -91,56 +56,37 @@ export function tone(hex: string, f: Factors | number): string {
   return "#" + hex2(c(r, k[0])) + hex2(c(g, k[1])) + hex2(c(b, k[2]));
 }
 
-function validHex(v: string): boolean {
-  // Swift's Int(_, radix: 16) takes a sign before the digits.
-  return v.length === 7 && v.startsWith("#") && /^[+-]?[0-9a-fA-F]+$/.test(v.slice(1));
-}
+const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
 
 export class Palette {
-  /** The groups of the colours that can be set: their names and defaults. */
-  static readonly defaults: readonly { group: string; colours: readonly Colour[] }[] = [
-    { group: "Roads and ground", colours: base },
-    { group: "Walls", colours: walls },
-    { group: "Props", colours: props },
-    { group: "Landmarks", colours: landmark },
-  ];
   /** The compass bearing the sun comes from. */
   static readonly sunFrom = 225.0;
   /** Glass, for a modern building: not sided like a wall, flat. */
   static readonly glassColours: readonly string[] = ["lm_glass", "lm_sky_glass"];
   /**
-   * Whether a colour is glass: the two every palette has, and a palette's own tinted ones, named
-   * `lm_glass_<tint>`.
+   * Whether a colour is glass: the map's own two, and the tinted ones, named `lm_glass_<tint>`.
    */
   static isGlass(name: string): boolean {
     return name === "lm_glass" || name === "lm_sky_glass" || name.startsWith("lm_glass_");
   }
 
   readonly name: string;
-  readonly overrides: Readonly<Record<string, string>>;
-  readonly extras: readonly Colour[];
   readonly base: readonly Colour[];
   readonly walls: readonly Colour[];
   readonly props: readonly Colour[];
-  /** The landmark colours, the defaults' and the palette's own after them. */
+  /** The colours a model may be of, but for the map's own two kinds of glass. */
   readonly landmark: readonly Colour[];
   /** Every colour by name, in cell order. */
   readonly all: readonly Colour[];
   readonly names: ReadonlySet<string>;
   private readonly hexByName: ReadonlyMap<string, string>;
 
-  private constructor(colours: Record<string, string>, extra: readonly Colour[], name: string) {
-    const overrides: Record<string, string> = {};
-    for (const [k, v] of Object.entries(colours)) if (validHex(v)) overrides[k] = v;
-    this.overrides = overrides;
-    const known = new Set(Palette.defaults.flatMap((g) => g.colours.map((c) => c[0])));
-    this.extras = extra.filter((c) => validHex(c[1]) && !known.has(c[0]) && c[0].startsWith("lm_"));
-    this.name = name;
-    const set = (table: readonly Colour[]): Colour[] => table.map((c) => [c[0], overrides[c[0]] ?? c[1]] as const);
-    this.base = set(base);
-    this.walls = set(walls);
-    this.props = set(props);
-    this.landmark = set([...landmark, ...this.extras]);
+  private constructor(private readonly file: PaletteFile) {
+    this.name = file.name;
+    this.base = file.base;
+    this.walls = file.walls;
+    this.props = file.props;
+    this.landmark = file.landmark;
     this.all = this.derive();
     this.names = new Set(this.all.map((c) => c[0]));
     const byName = new Map<string, string>();
@@ -148,13 +94,26 @@ export class Palette {
     this.hexByName = byName;
   }
 
-  /** The defaults alone, the editor's palette with no file. */
-  static readonly standard: Palette = new Palette({}, [], "Common");
+  /** The palette of what the site answered. Throws for one that is not whole: a model in made-up colours is worse than none. */
+  static from(given: unknown): Palette {
+    const o = (given ?? {}) as Record<string, unknown>;
+    const group = (key: string): Colour[] => {
+      const list = o[key];
+      if (!Array.isArray(list) || list.length === 0 || !list.every((c) => Array.isArray(c) && c.length === 2 && typeof c[0] === "string" && isHex(c[1]))) throw new Error(`The site's palette has no colours of "${key}" that read.`);
+      return list.map((c) => [c[0], c[1]] as const);
+    };
+    const file: PaletteFile = { name: String(o["name"] ?? ""), base: group("base"), walls: group("walls"), props: group("props"), landmark: group("landmark"), glass: group("glass"), pane: String(o["pane"]) };
+    if (!isHex(file.pane)) throw new Error("The site's palette has no colour of a window's pane.");
+    const palette = new Palette(file);
+    for (const name of ["rim", "roof", ...Palette.glassColours]) if (!palette.hex(name)) throw new Error(`The site's palette has no colour "${name}".`);
+    return palette;
+  }
 
-  /** A palette file's colours over the defaults, every tone derived again. */
-  static from(file?: PaletteFile): Palette {
-    if (!file) return Palette.standard;
-    return new Palette(file.colours, file.extra, file.name);
+  /** This palette with a building's own colours (`OwnColours.ts`) after its others. */
+  with(own: readonly Colour[]): Palette {
+    if (own.length === 0) return this;
+    const names = new Set(own.map((c) => c[0]));
+    return new Palette({ ...this.file, landmark: [...this.file.landmark.filter((c) => !names.has(c[0])), ...own] });
   }
 
   private derive(): Colour[] {
@@ -167,8 +126,8 @@ export class Palette {
         out.push([`${wall}.glass.${side}`, tone(tone(hex, glassTint), f)]);
       }
     }
-    const roof = this.base.find((c) => c[0] === "roof")?.[1] ?? "#7F8AA6";
-    for (const [side, f] of roofSides) out.push([`roof.${side}`, tone(roof, f)]);
+    const roof = this.base.find((c) => c[0] === "roof")?.[1];
+    if (roof) for (const [side, f] of roofSides) out.push([`roof.${side}`, tone(roof, f)]);
     for (const [name, hex] of this.props) {
       for (const [side, f] of sides) out.push([`${name}.${side}`, tone(hex, f)]);
     }
@@ -178,11 +137,10 @@ export class Palette {
       for (const [side, f] of sides) {
         out.push([`${name}.${side}`, tone(hex, f)]);
         out.push([`${name}.reveal.${side}`, tone(tone(hex, landmarkReveal), f)]);
-        out.push([`${name}.glass.${side}`, tone(landmarkGlass, f)]);
+        out.push([`${name}.glass.${side}`, tone(this.file.pane, f)]);
       }
     }
-    out.push(["lm_glass", "#7E9DB0"]);
-    out.push(["lm_sky_glass", "#4E92D6"]);
+    out.push(...this.file.glass);
     for (const c of this.landmark) if (Palette.isGlass(c[0])) out.push(c);
     return out;
   }
@@ -204,7 +162,7 @@ export class Palette {
     if (hex === undefined) return this.hex(name);
     const lm = this.landmark.some((c) => c[0] === first);
     if (parts.includes("reveal")) hex = tone(hex, lm ? landmarkReveal : reveal);
-    if (parts.includes("glass")) hex = lm ? landmarkGlass : tone(hex, [glass * 0.92, glass * 0.96, glass * 1.12]);
+    if (parts.includes("glass")) hex = lm ? this.file.pane : tone(hex, [glass * 0.92, glass * 0.96, glass * 1.12]);
     return hex;
   }
 
@@ -221,51 +179,5 @@ export class Palette {
     const b = (Palette.sunFrom * Math.PI) / 180;
     const d = (nx * Math.sin(b) + ny * Math.cos(b)) / l;
     return d > 0.35 ? "lit" : d < -0.35 ? "shade" : "side";
-  }
-
-  /** This palette as its file. */
-  file(): PaletteFile {
-    return { name: this.name, colours: { ...this.overrides }, extra: [...this.extras] };
-  }
-
-  /** A palette file read from its JSON text, undefined when it does not read. */
-  static readFile(text: string, fallbackName: string): PaletteFile | undefined {
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      return undefined;
-    }
-    if (!json || typeof json !== "object" || Array.isArray(json)) return undefined;
-    const o = json as Record<string, unknown>;
-    // As the Swift casts: a part of the wrong type reads as missing.
-    const extraRaw = o["landmark_extra"];
-    const extra: Colour[] = [];
-    if (Array.isArray(extraRaw) && extraRaw.every((e) => Array.isArray(e) && e.every((s) => typeof s === "string"))) {
-      for (const e of extraRaw as string[][]) if (e.length === 2) extra.push([e[0]!, e[1]!]);
-    }
-    const coloursRaw = o["colours"];
-    const colours: Record<string, string> = {};
-    if (coloursRaw && typeof coloursRaw === "object" && !Array.isArray(coloursRaw)) {
-      const entries = Object.entries(coloursRaw as Record<string, unknown>);
-      if (entries.every(([, v]) => typeof v === "string")) for (const [k, v] of entries) colours[k] = v as string;
-    }
-    const name = typeof o["name"] === "string" ? (o["name"] as string) : fallbackName;
-    return { name, colours, extra };
-  }
-
-  /** A palette file's JSON text, as the editor writes it (pretty, keys sorted, its note). */
-  static writeFile(file: PaletteFile): string {
-    return foundationPretty({
-      name: file.name,
-      colours: file.colours,
-      landmark_extra: file.extra.map((c) => [c[0], c[1]]),
-      note,
-    });
-  }
-
-  /** The file a tile remembers its palette in, `{"name"}`, as the editor writes it. */
-  static writeTileFile(name: string): string {
-    return foundationPretty({ name, note: "The palette this tile is built and modelled with, of config/palettes." });
   }
 }

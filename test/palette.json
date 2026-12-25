@@ -1,0 +1,9 @@
+{
+  "name": "Test",
+  "base": [["roof", "#7F8AA6"], ["rim", "#F6EEDF"]],
+  "walls": [["box", "#D4D0CA"]],
+  "props": [["frame", "#5B5E6C"]],
+  "landmark": [["lm_white", "#EEE8DC"], ["lm_cream", "#E8D6B2"], ["lm_red", "#AA6152"], ["lm_dark", "#4B4752"], ["lm_glass_bronze", "#9C7E5C"]],
+  "glass": [["lm_glass", "#7E9DB0"], ["lm_sky_glass", "#4E92D6"]],
+  "pane": "#D3E4F0"
+}

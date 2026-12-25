@@ -161,7 +161,7 @@ export class LandmarkSource {
    * there are no parts) from its base to its height, its roof by
    * roof:shape, its colours the palette's nearest to building:colour and
    * roof:colour, windows by its levels, and for a monument a figure on a pedestal. */
-  starterRecipe(palette: Palette = Palette.standard): LandmarkRecipe {
+  starterRecipe(palette: Palette): LandmarkRecipe {
     const { parts } = this;
     if (this.isMonument) {
       const hs = this.buildings.map((b) => b.height).filter((h): h is number => h !== undefined);
@@ -204,7 +204,7 @@ export class LandmarkSource {
   }
 }
 
-/** The palette's landmark colour nearest to an OSM colour (a name or #hex). */
+/** The palette's landmark colour nearest to an OSM colour (a name or #hex), never glass: the tag is a wall's or a roof's. */
 export function landmarkColour(value: string | undefined, palette: Palette): string | undefined {
   const v = value?.toLowerCase();
   if (!v) return undefined;
@@ -224,6 +224,7 @@ export function landmarkColour(value: string | undefined, palette: Palette): str
   let best: string | undefined;
   let bestD = Infinity;
   for (const [name, h] of palette.landmark) {
+    if (Palette.isGlass(name)) continue;
     const dd = d(h);
     if (dd < bestD) {
       best = name;

@@ -39,10 +39,13 @@ building's folder under `work/` and give it with `--file`.
      and `import_own_photos`.
 
    Open the sheets, `import_references` the good ones from every side,
-   `review_reference_frames`, then `finish_references`. A source that does not
+   `review_reference_frames`, then `finish_references`. One imported by mistake is taken
+   out with `reject_references` and its number (`#3`). A source that does not
    answer is no reason to stop: try it again later and go on with the others.
 3. `use_photos`, then `get_task`. Its answer is the whole brief: read all of it.
-4. `view_above` and `view_photo` for every photo, before the first part.
+4. `view_above` and `view_photo` for every photo, before the first part. Measure the
+   building's main colours with `photo_colour`. One the palette has none near to is
+   made with `add_colour`, never left out or replaced by another.
 5. `set_part` for each part. Compare with `render_view` and `view_zoom`, and correct.
 6. `finish`. It says what is wrong until nothing is, then shows the whole model.
    Look at it, and call `finish` again to accept it. The model is sent to the map

@@ -15,20 +15,22 @@ import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { loadManifold } from "../src/generator/model/Union.ts";
 import { assemble } from "../src/modelling/Assemble.ts";
 import { budgetOf } from "../src/modelling/Budget.ts";
-import { readJSON } from "../src/project/Files.ts";
+import { readJSON, writeJSON } from "../src/project/Files.ts";
 import { tileAt, tileName } from "../src/map/TileGrid.ts";
 import type { FeatureCollection } from "../src/osm/TileOsm.ts";
 import { Palette } from "../src/palette/Palette.ts";
+import colours from "./palette.json" with { type: "json" };
 import { AgentTools } from "../src/tools/Tools.ts";
 import type { Environment } from "../src/tools/Environment.ts";
 
+const palette = Palette.from(colours);
 const lon = 12.4, lat = 41.9, id = "way/7";
 const ring = [[lon - 1e-4, lat - 1e-4], [lon + 1e-4, lat - 1e-4], [lon + 1e-4, lat + 1e-4], [lon - 1e-4, lat + 1e-4], [lon - 1e-4, lat - 1e-4]];
 const cut = { type: "FeatureCollection", features: [{ type: "Feature", id, properties: { building: "yes", name: "Town hall", height: "12" }, geometry: { type: "Polygon", coordinates: [ring] } }] } as unknown as FeatureCollection;
 
 async function begun(): Promise<Environment> {
   const files = new DiskFiles(await mkdtemp(join(tmpdir(), "models-")));
-  const env = { files, tileCut: async () => cut, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
+  const env = { files, tileCut: async () => cut, paletteAt: async () => colours, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
   await begin(env, id, lon, lat);
   return env;
 }
@@ -43,7 +45,7 @@ it("is begun once, named by its name and its OSM id", async () => {
 it("is begun whole when a building that stands in it is named, as tall as its tallest part", async () => {
   const square = (osm: string, half: number, properties: object) => ({ type: "Feature", id: osm, properties, geometry: { type: "Polygon", coordinates: [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => [lon + x! * half, lat + y! * half])] } });
   const block = { type: "FeatureCollection", features: [square("way/7", 2e-4, { building: "yes" }), square("way/8", 1e-4, { building: "yes", name: "Block" }), square("way/9", 5e-5, { "building:part": "yes", height: "80" })] } as unknown as FeatureCollection;
-  const env = { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => block } as unknown as Environment;
+  const env = { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => block, paletteAt: async () => colours } as unknown as Environment;
   const entry = await begin(env, "way/8", lon, lat);
   expect(entry.folder).toContain("/block-way-7/");
   const { buildings } = (await readJSON<{ buildings: { osm: string; part: boolean }[] }>(env.files, `${entry.folder}landmark.json`))!;
@@ -85,10 +87,24 @@ it("goes on with its own search after something was decided of a photo", async (
   vi.unstubAllGlobals();
 });
 
+it("takes a photo imported by mistake out, by its number", async () => {
+  const env = await begun(), entry = (await building(env))!, kept = foundOnDisk(env.files), path = "references/way-7.json";
+  const task = (await readJSON<object>(env.files, path))!;
+  await writeJSON(env.files, path, { ...task, done: true, archive: true, imported: { "files:c:1": 1, "street:k:2": 2 }, shows: { "files:c:1": ["south-facade"], "street:k:2": ["east-facade"] }, frames: { 1: "none" }, checked: [1, 2] });
+  const tools = new AgentTools({ ...env, foundReferences: kept }, entry);
+  const reject = async (photos: string[]) => (await tools.call("reject_references", { photos, why: "a metro station" })).content.map((c) => (c.type === "text" ? c.text : "")).join("");
+  expect(await reject(["#1"])).toMatch(/Rejected: #1 .*is taken out/);
+  const after = (await readJSON<Record<string, unknown>>(env.files, path))!;
+  expect(after).toMatchObject({ done: false, imported: { "street:k:2": 2 }, shows: { "street:k:2": ["east-facade"] }, frames: {}, checked: [2] });
+  expect(Object.keys(after["imported"] as object)).toEqual(["street:k:2"]);
+  expect(await kept.load()).toMatchObject([{ source: "files", id: "c:1", verdict: "rejected", why: "a metro station" }]);
+  expect(await reject(["#1"])).toContain("No imported photo");
+});
+
 it("is built at every zoom within its triangles, and runs a part's code with no network", async () => {
   const env = await begun(), entry = (await building(env))!;
   const source = new LandmarkSource(await readJSON(env.files, `${entry.folder}landmark.json`));
-  const deps = { wasm: await loadManifold(), font: await loadFont(), source, palette: Palette.standard };
+  const deps = { wasm: await loadManifold(), font: await loadFont(), source, palette };
   const parts = [{ name: "body", zoom: 13 as const, code: "b.block({ base: 0, top: 12, colour: 'lm_cream', openings: b.windowRow({ wall: 0, from: 1, to: 15, z: 4, count: 5, width: 1.4, height: 2 }) });" }];
   for (const zoom of [13, 14, 15, 16] as const) {
     const { triangles } = await assemble(deps, parts, zoom);

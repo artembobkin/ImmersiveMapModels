@@ -12,8 +12,7 @@ import { isFrame } from "../modelling/Views.ts";
 import type { OsmBuilding } from "../osm/OsmBuilding.ts";
 import { TileOsm } from "../osm/TileOsm.ts";
 import { TileProjection } from "../osm/TileProjection.ts";
-import { Palette } from "../palette/Palette.ts";
-import { countryGrid, worldPalette, worldPaletteAt } from "../palette/world/WorldPalettes.ts";
+import { freshPalette } from "../palette/SitePalette.ts";
 import { readJSON, writeJSON } from "../project/Files.ts";
 import type { Environment } from "../tools/Environment.ts";
 import { referenceKey, referencePath, type ReferenceTask } from "../tools/References.ts";
@@ -66,17 +65,16 @@ export async function wholeOf(env: Environment, osmId: string, lon: number, lat:
 /** The work on a building begun; one begun before is gone on with. */
 export async function begin(env: Environment, osmId: string, lon: number, lat: number): Promise<LandmarkEntry> {
   const before = await building(env);
-  if (before) return before;
+  if (before) {
+    await freshPalette(env.files, env.paletteAt, lat, lon);
+    return before;
+  }
   const { osm, group } = await wholeOf(env, osmId, lon, lat), it = group[0]!;
   const { files } = env, tile = osm.projection.tile, at = `tiles/${tileName(tile)}/`;
   const ring = it.polygons[0]?.[0];
   if (!ring || ring.length < 3) throw new Error(`The map's data has no outline of ${osmId}.`);
   const [east, north] = osm.projection.lonLat(it.centroid);
-  const palette = worldPaletteAt(north, east, await countryGrid());
-  const colours = worldPalette(palette);
-  if (!colours) throw new Error(`No palette ${palette}.`);
-  await files.write(`config/palettes/${palette}.json`, Palette.writeFile(colours));
-  await files.write(`${at}palette.json`, Palette.writeTileFile(palette));
+  await freshPalette(files, env.paletteAt, north, east);
   const name = landmarkName(osm, it, [], group), id = folderName(name, it.id);
   const { landmark, footprint } = landmarkOf(id, name, group, osm.projection);
   const search: ReferenceTask = { building: it.id, name, outline: ring.map((p) => osm.projection.lonLat(p)), members: group.slice(1).map((b) => b.id), top: Math.max(0, ...group.map((b) => b.height ?? 0)) || 20, asked: new Date().toISOString(), done: false };

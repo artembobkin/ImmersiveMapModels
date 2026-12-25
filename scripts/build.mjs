@@ -24,7 +24,6 @@ const assets = {
   "pkg/archive_wasm_bg.wasm": "src/archive/pkg/archive_wasm_bg.wasm",
   "fonts/LiberationSans-Bold.ttf": "src/generator/fonts/LiberationSans-Bold.ttf",
   "fonts/LiberationSans-LICENSE.txt": "src/generator/fonts/LiberationSans-LICENSE.txt",
-  "countries.bin": "src/palette/world/countries.bin",
   "manifold.wasm": "node_modules/manifold-3d/manifold.wasm",
 };
 for (const [to, from] of Object.entries(assets)) {

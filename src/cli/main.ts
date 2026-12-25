@@ -20,7 +20,7 @@ import { DiskFiles } from "./Disk.ts";
 import { host, type SiteAccess } from "./Host.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
-import { foundOnDisk, modelled, tileCut, upload } from "./Site.ts";
+import { foundOnDisk, modelled, paletteAt, tileCut, upload } from "./Site.ts";
 import { begin, building, usePhotos, wholeOf } from "./Task.ts";
 
 const publicSite = "https://immersivemap.dev";
@@ -104,7 +104,7 @@ async function folderOf(options: ReadonlyMap<string, string>): Promise<string> {
 
 function environment(folder: string): Environment {
   const files = new DiskFiles(folder), imaging = nodeImaging();
-  return { files, imaging, renderer: pageRenderer, photos: new PhotoStore(files, imaging), tileCut, foundReferences: foundOnDisk(files) };
+  return { files, imaging, renderer: pageRenderer, photos: new PhotoStore(files, imaging), tileCut, paletteAt, foundReferences: foundOnDisk(files) };
 }
 
 /** An answer printed, its pictures as files. */

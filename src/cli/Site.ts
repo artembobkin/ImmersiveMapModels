@@ -42,6 +42,13 @@ export async function tileCut(tile: TileKey): Promise<FeatureCollection | null> 
   return (await r.json()) as FeatureCollection;
 }
 
+/** The palette of a place: the site keeps every colour, this generator none. */
+export async function paletteAt(lat: number, lon: number): Promise<unknown> {
+  const r = await fetch(`${generatorApi}palette?at=${lat.toFixed(5)},${lon.toFixed(5)}`);
+  if (!r.ok) throw new Error(`Reading the palette of the place: ${await said(r)}`);
+  return r.json();
+}
+
 /** The files a model is sent with: its documents, a mesh for each zoom, and the pieces the map is put together from. */
 export const modelFiles: readonly string[] = [
   "recipe.json", "generated.json", "materials.json", "signs.json", "credits.json",

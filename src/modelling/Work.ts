@@ -6,6 +6,7 @@
 import type { PhotoReview } from "./FacadeReview.ts";
 import type { Bounds, PartCode } from "./Assemble.ts";
 import { modelZooms, type ModelZoom } from "../archive/ModelZooms.ts";
+import type { Colour } from "../palette/Palette.ts";
 
 export interface PlanPart {
   name: string;
@@ -44,6 +45,8 @@ export interface Work {
   accepted: boolean;
   /** The person said the building is a widely known one: its closest model may have more triangles (`Budget.ts`). */
   known?: boolean;
+  /** The building's own colours, made from its photos where the palette has none near (`palette/OwnColours.ts`). */
+  colours?: Colour[];
   /** Session evidence, kept with the draft only. */
   above?: "seen" | "unavailable";
   views?: Record<number, PhotoReview>;

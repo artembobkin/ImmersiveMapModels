@@ -4,8 +4,6 @@ Bundled in this repository:
 
 - `src/generator/fonts/LiberationSans-Bold.ttf`: Liberation Sans, SIL Open Font
   License 1.1, its text beside it.
-- `src/palette/world/countries.bin`: made of Natural Earth's countries, public
-  domain.
 - `src/archive/pkg`: compiled from Rust, with `flate2`, `miniz_oxide` and
   `wasm-bindgen` in it, each under MIT or Apache 2.0.
 

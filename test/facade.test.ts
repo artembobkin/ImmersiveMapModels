@@ -7,12 +7,14 @@ import { loadManifold } from "../src/generator/model/Union.ts";
 import { makeKit, windowBands } from "../src/modelling/Kit.ts";
 import { windowShare } from "../src/render/DrawnWalls.ts";
 import { Palette } from "../src/palette/Palette.ts";
+import colours from "./palette.json" with { type: "json" };
 
+const palette = Palette.from(colours);
 const centre = [12.4, 41.9] as const;
 const place = ([x, y]: readonly number[]) => [centre[0] + x! / (Math.cos((centre[1] * Math.PI) / 180) * 111_320), centre[1] + y! / 110_574];
 const source = new LandmarkSource({ name: "Tower", centre, buildings: [{ osm: "way/7", part: false, height_m: 120, tags: { building: "yes" }, outline: [[[[-13, -13], [13, -13], [13, 13], [-13, 13], [-13, -13]].map(place)]] }] });
 const wasm = await loadManifold(), font = await loadFont();
-const kitAt = (zoom: 13 | 14 | 15) => makeKit(wasm, source, Palette.standard, font, { zoom });
+const kitAt = (zoom: 13 | 14 | 15) => makeKit(wasm, source, palette, font, { zoom });
 type Rows = { block(a: object): void; form(a: object): void; windowRow(a: object): object[] };
 
 it.each([13, 14, 15] as const)("keeps every storey and column of a tower at zoom %i", (zoom) => {
