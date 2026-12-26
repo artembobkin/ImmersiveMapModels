@@ -5,10 +5,11 @@ A connected piece of road is one JSON file, `<id>.road.json`. A person or an age
 known. `test/control-scene.road.json` is a whole example.
 
 ```sh
-npx tsx src/roads/main.ts FILE.road.json OUT    # the report and pictures into OUT
+npx tsx src/roads/main.ts FILE.road.json OUT
 ```
 
-It is a part of the generator in the making: nothing is packed or sent yet.
+`OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. It is a part of
+the generator in the making: nothing is sent anywhere.
 
 ## Space
 
@@ -46,8 +47,8 @@ Sources that disagree are kept in `conflicts`: `{about, values, chosen, why, pic
   clear space of a double one, and `from`, the zoom it is drawn from. A line's own `from` comes before its style's.
 - `body`: `thickness` and `rails` make a deck of a surface. `structures` has its piers.
 - `areas`: surfaces with no line, as crossings: a `ring` and the height `z` of each corner. On them u is x and v is y.
-- `coverage`: what may hide the map's own roads, by level and kind. Empty until a person has checked the piece: it is then shown over the
-  map's own.
+- `whole`: rings inside which every road is described, the plain streets too. `open`: rings of what is not settled, each with `why`.
+- `surface` of a road or an area: `asphalt`, `concrete`, `boards` or `cycle-lane`.
 
 ## Joints
 
@@ -68,15 +69,19 @@ A dash is painted where `(v + phase) mod (dash + gap) < dash`.
 ## What is built
 
 For zooms 16, 15, 14 and 13, by tiles: surfaces (place, normal, u, v), and undersides, sides, rails (from zoom 15) and piers (place,
-normal), with a coarse mesh that casts the shadow.
+normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
 
 - Edges are within 2 cm, 10 cm, 40 cm and 1 m of the exact curve between two sections.
 - Where a road meets the edge of a tile is worked out on the exact surface, never on the zoom's own: both sides, and tiles of different
   zooms, have the same points there. On the cut itself there are points between the road's edges only where the straight way between them
   would be off by 2 cm, and at the corners of the finest tiles.
-- An object has at most 8 straight stretches of painted lines, and is divided along the road where there would be more.
+- An object has at most 8 straight stretches of painted lines, 8 marks and 4 hatches, and is divided along the road where there would be
+  more. A hatch's ring has at most 16 points.
 - A pier is whole, in the tile of its middle.
 - Refused: ends that do not meet, roads of one level lying over each other, a road over another with no height between, a number that
   does not say how it is known.
-- The report has each tile's triangles, vertices and reckoned bytes, the clear height under each overpass, and how many numbers are
+- The map draws none of its own roads in the square of a road tile: streets, driveways, footways and cycle paths of every level. So a tile goes into the archive only when its whole square lies in
+  `whole` and nothing `open` is in it, and the report says of every other why it is left out.
+- The tiles are the engines' road tiles (IMRD, version 1; `src/roads/RoadTile.ts`) in a PMTiles archive, uncompressed.
+- The report has each tile's triangles, vertices and bytes, the clear height under each overpass, and how many numbers are
   measured, interpolated and assumed.

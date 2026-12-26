@@ -1,12 +1,12 @@
 // Pictures of what was built, drawn here: the painting of `painted` is what
 // the map's shader has to come to, by the same u and v.
 
-import type { Built, SurfaceObject, Tile } from "./Build.ts";
-import type { HatchStyle, LineStyle, Mark, RoadDescription } from "./Description.ts";
+import type { SurfaceObject, Tile } from "./Build.ts";
+import type { HatchStyle, LineStyle, Mark } from "./Description.ts";
 import { type V3, cross3, dot3, normalize3, sub3, v3 } from "../generator/Vec.ts";
 
 type RGB = readonly [number, number, number];
-const colours = { asphalt: [78, 80, 84], body: [176, 172, 164], rail: [198, 196, 190], pier: [160, 156, 148], ground: [214, 211, 203], white: [240, 240, 236], yellow: [236, 184, 52] } as const satisfies Record<string, RGB>;
+const colours = { asphalt: [78, 80, 84], concrete: [150, 148, 142], boards: [150, 122, 92], "cycle-lane": [84, 128, 96], steel: [120, 126, 132], stone: [186, 172, 148], cable: [90, 92, 96], body: [176, 172, 164], rail: [198, 196, 190], pier: [160, 156, 148], ground: [214, 211, 203], white: [240, 240, 236], yellow: [236, 184, 52] } as const satisfies Record<string, RGB>;
 
 const inRing = (ring: readonly (readonly [number, number])[], v: number, u: number) => {
   let is = false;
@@ -22,7 +22,7 @@ function marked(m: Mark, a: number, b: number): boolean {
   const [w, l] = m.size;
   if (Math.abs(a) > l / 2 || Math.abs(b) > w / 2) return false;
   if (m.kind === "stop-line" || m.kind === "text") return true;
-  if (m.kind === "crosswalk") return (b + w / 2) % 1.2 < 0.6;
+  if (m.kind === "crosswalk") return (b + w / 2) % (m.step ?? 1.2) < (m.step ?? 1.2) / 2;
   const head = (t: number, off: number) => t >= 0 && t <= 1 && Math.abs(off) <= 0.25 * (1 - t);
   if (Math.abs(b) < 0.08 && (a < l / 4 || m.kind.includes("through"))) return true;
   const turn = m.kind.includes("right") ? 1 : m.kind.includes("left") ? -1 : 0;
@@ -51,7 +51,7 @@ export function painted(o: Pick<SurfaceObject, "lines" | "marks" | "hatches">, s
 export interface View { eye: V3; look: V3; /** Degrees from top to bottom, or metres when `flat`. */ field: number; flat?: boolean; /** Each tile in a tint of its own. */ tiles?: boolean; edges?: boolean }
 
 /** A view of the tiles given, RGBA from the top row: heights are over the map's plane. */
-export function view(built: Built, tiles: readonly Tile[], d: RoadDescription, at: View, width: number, height: number): Uint8ClampedArray {
+export function view(tiles: readonly Tile[], d: { styles: Record<string, LineStyle>; hatchStyles?: Record<string, HatchStyle> }, at: View, width: number, height: number): Uint8ClampedArray {
   const forward = normalize3(sub3(at.look, at.eye)), right = normalize3(Math.abs(forward.z) > 0.999 ? v3(1, 0, 0) : cross3(forward, v3(0, 0, 1))), up = cross3(right, forward);
   const n = 3, W = width * n, H = height * n, depth = new Float32Array(W * H), rgb = new Uint8Array(W * H * 3), size = at.flat ? H / at.field : H / 2 / Math.tan((at.field * Math.PI) / 360);
   const sun = normalize3(v3(0.35, -0.5, 0.8));
@@ -79,12 +79,12 @@ export function view(built: Built, tiles: readonly Tile[], d: RoadDescription, a
     for (const t of [[0, 1, 2], [0, 2, 3]]) triangle(t.map((i) => q[i]!), v3(0, 0, 1), () => colours.ground);
   }
   for (const tile of tiles) for (const o of tile.objects) {
-    const tint = at.tiles ? ([[1, 0.86, 0.8], [0.8, 0.95, 1.15], [0.85, 1.1, 0.8], [1.1, 0.8, 1.1]] as const)[((tile.x & 1) + 2 * (tile.y & 1))]! : ([1, 1, 1] as const), base = o.kind === "surface" ? colours.asphalt : colours[o.kind];
+    const tint = at.tiles ? ([[1, 0.86, 0.8], [0.8, 0.95, 1.15], [0.85, 1.1, 0.8], [1.1, 0.8, 1.1]] as const)[((tile.x & 1) + 2 * (tile.y & 1))]! : ([1, 1, 1] as const), base = colours[o.material];
     for (let i = 0; i < o.triangles.length; i += 3) {
       const ks = [o.triangles[i]!, o.triangles[i + 1]!, o.triangles[i + 2]!], ps = ks.map((k) => v3(o.positions[k * 3]!, o.positions[k * 3 + 1]!, o.positions[k * 3 + 2]!)), k0 = ks[0]! * 3;
       triangle(ps, v3(o.normals[k0]!, o.normals[k0 + 1]!, o.normals[k0 + 2]!), (s, t) => {
         let c: RGB = base;
-        if (o.kind === "surface") {
+        if (o.kind === "deck") {
           const mix = (m: number) => o.uv[ks[0]! * 2 + m]! * (1 - s - t) + o.uv[ks[1]! * 2 + m]! * s + o.uv[ks[2]! * 2 + m]! * t, p = painted(o, d.styles, d.hatchStyles ?? {}, mix(0), mix(1));
           if (p) c = colours[p];
         }

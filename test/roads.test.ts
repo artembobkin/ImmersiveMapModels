@@ -2,19 +2,23 @@
 // crossing and an overpass over a street, all across the edge of two tiles.
 
 import { expect, it } from "vitest";
-import { type Built, type SurfaceObject, buildRoads, mostLines, roadZooms } from "../src/roads/Build.ts";
+import { type Built, type SurfaceObject, buildRoads, roadZooms } from "../src/roads/Build.ts";
 import { ReferenceLine } from "../src/roads/Curves.ts";
 import { type RoadDescription, readRoads } from "../src/roads/Description.ts";
 import { Plane } from "../src/roads/Plane.ts";
 import { painted } from "../src/roads/Preview.ts";
 import { shapesOf } from "../src/roads/Shape.ts";
-import { steps } from "../src/roads/Steps.ts";
+import { most } from "../src/roads/RoadTile.ts";
+import { readFile } from "node:fs/promises";
+import { readArchive, tileNumber } from "../src/roads/Archive.ts";
+import { packRoads, opened, roadTileOf } from "../src/roads/Pack.ts";
+import { decodeRoadTile, encodeRoadTile, gridOrigin, gridTile } from "../src/roads/RoadTile.ts";
 import scene from "./control-scene.road.json" with { type: "json" };
 
 const copy = () => structuredClone(scene) as unknown as RoadDescription & { roads: { lines: { phase?: number }[] }[] };
 const road = (d: RoadDescription, id: string) => d.roads.find((r) => r.id === id)!;
 const built = buildRoads(readRoads(scene)), { shapes, phases } = shapesOf(readRoads(scene).road);
-const surfaces = (b: Built, zoom: number) => b.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o): o is SurfaceObject => o.kind === "surface").map((o) => ({ t, o })));
+const surfaces = (b: Built, zoom: number) => b.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o): o is SurfaceObject => o.kind === "deck").map((o) => ({ t, o })));
 const corner = (o: SurfaceObject, k: number) => [o.positions[k * 3]!, o.positions[k * 3 + 1]!, o.positions[k * 3 + 2]!] as const;
 
 it("goes from the plane to longitude and latitude and back, and has a tile's edge where the map has it", () => {
@@ -61,12 +65,18 @@ it("gives both sides of a tile's edge the same steps, and every zoom the same po
   const edge = b.plane.column(16, 32_768);
   const on = (zoom: number, west: boolean) => {
     const out = new Set<string>();
-    for (const { t, o } of surfaces(b, zoom)) if (t.x < 2 ** (zoom - 1) === west) for (let k = 0; k < o.positions.length / 3; k++) {
-      const [x, y, z] = corner(o, k);
-      if (Math.abs(x - edge) > 1e-6) continue;
-      const [sx, sy, sz] = steps(b.plane, t, [x, y, z]);
-      expect(sx).toBe(west ? 57_344 : 8_192);
-      out.add(`${o.road} ${zoom === 16 ? `${t.y} ${sy}` : ""} ${y.toFixed(6)} ${sz} ${o.uv[k * 2]!.toFixed(6)} ${o.uv[k * 2 + 1]!.toFixed(6)}`);
+    for (const t of b.tiles) if (t.zoom === zoom && t.x < 2 ** (zoom - 1) === west) {
+      const written = roadTileOf(b.plane, scene as unknown as RoadDescription, t);
+      t.objects.forEach((o, i) => {
+        if (o.kind !== "deck") return;
+        const { places } = written.objects[i]!;
+        for (let k = 0; k < o.positions.length / 3; k++) {
+          const y = o.positions[k * 3 + 1]!;
+          if (Math.abs(o.positions[k * 3]! - edge) > 1e-6) continue;
+          expect(places[k * 3]).toBe(west ? gridOrigin + gridTile : gridOrigin);
+          out.add(`${o.road} ${zoom === 16 ? `${t.y} ${places[k * 3 + 1]}` : ""} ${y.toFixed(6)} ${places[k * 3 + 2]! + written.base} ${o.uv[k * 2]!.toFixed(6)} ${o.uv[k * 2 + 1]!.toFixed(6)}`);
+        }
+      });
     }
     return [...out].sort();
   };
@@ -131,7 +141,7 @@ it("draws at each zoom what the styles say, and never more lines in an object th
   expect(drawn(16)).toEqual(new Set(["solid-white", "dash-white", "double-yellow"]));
   expect(drawn(15)).toEqual(new Set(["dash-white", "double-yellow"]));
   expect(drawn(14).size).toBe(0);
-  for (const { o } of surfaces(built, 16)) expect(o.lines.length).toBeLessThanOrEqual(mostLines);
+  for (const { o } of surfaces(built, 16)) expect(o.lines.length).toBeLessThanOrEqual(most.lines);
   const seconds = copy();
   road(seconds, "street-n").lines = Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, style: "solid-white", u: [[2, i - 4], [40, i - 4]] as [number, number][] }));
   expect(() => buildRoads(readRoads(seconds))).toThrow(/more than 8 painted lines/);
@@ -142,8 +152,8 @@ it("reports the height clear under the overpass and what each tile weighs", () =
   expect(c).toMatchObject({ over: "over", under: "street-s" });
   expect(c!.metres).toBeGreaterThan(5.8);
   expect(c!.metres).toBeLessThan(6.2);
-  expect(built.report.tiles.every((t) => t.triangles > 0 && t.bytes > 0)).toBe(true);
-  for (const t of built.tiles) if (t.objects.some((o) => o.kind === "body")) expect(t.shadow.triangles.length).toBeGreaterThan(0);
+  expect(built.report.tiles.every((t) => t.triangles > 0 && t.missing === null)).toBe(true);
+  for (const t of built.tiles) if (t.objects.some((o) => o.kind === "underside")) expect(t.objects.some((o) => o.shadow && o.shadow.triangles.length > 0)).toBe(true);
 });
 
 it("refuses what does not meet, lies over another or does not say how it is known", () => {
@@ -155,4 +165,55 @@ it("refuses what does not meet, lies over another or does not say how it is know
   expect(refused((d) => Object.assign(road(d, "over"), { why: undefined }))).toThrow(/what is assumed says "why"/);
   expect(refused((d) => Object.assign(road(d, "over"), { status: undefined }))).toThrow(/does not say how it is known/);
   expect(refused((d) => (d.areas![0]!.ring[0] = [34.1, 37]))).toThrow(/has no corners there/);
+});
+
+it("reads the engines' reference tiles and writes them back to the byte", async () => {
+  for (const x of [19_296, 19_297]) {
+    const bytes = new Uint8Array(await readFile(new URL(`imrd/16-${x}-24633.imrd`, import.meta.url))), t = decodeRoadTile(bytes);
+    expect([t.zoom, t.x, t.y]).toEqual([16, x, 24_633]);
+    expect(Buffer.compare(encodeRoadTile(t), bytes)).toBe(0);
+    expect(() => decodeRoadTile(bytes.subarray(0, bytes.length - 1))).toThrow(/cut short/);
+  }
+});
+
+it("reads out of the archive what was built, within a step of the grid", () => {
+  const { archive, tiles } = packRoads(built, readRoads(scene).road), back = readArchive(archive!);
+  expect(back.size).toBe(built.tiles.length);
+  expect(tileNumber(1, 1, 0)).toBe(4);
+  expect(tileNumber(2, 0, 0)).toBe(5);
+  built.tiles.forEach((t, i) => {
+    const bytes = back.get(tileNumber(t.zoom, t.x, t.y))!, { tile } = opened(built.plane, decodeRoadTile(bytes)), step = built.plane.tileSide(t.zoom) / gridTile;
+    expect(Buffer.compare(bytes, tiles[i]!.bytes)).toBe(0);
+    expect(tile.objects.length).toBe(t.objects.length);
+    tile.objects.forEach((o, k) => {
+      const was = t.objects[k]!;
+      expect([o.kind, o.road, o.level, o.material, o.triangles]).toEqual([was.kind, was.road, was.level, was.material, was.triangles]);
+      const off = o.positions.reduce((n, x, j) => Math.max(n, Math.abs(x - was.positions[j]!) / (j % 3 === 2 ? 0.01 : step)), 0);
+      expect(off).toBeLessThan(0.501);
+      const dot = o.normals.reduce((n, x, j) => n + x * was.normals[j]!, 0) / (o.normals.length / 3);
+      expect(dot).toBeGreaterThan(0.999);
+    });
+  });
+});
+
+it("puts into the archive only the tiles whose every road is described and settled", () => {
+  const d = copy(), side = built.plane.tileSide(16), south = built.plane.row(16, 23_575);
+  d.whole = [[[-1, south - 1], [side + 1, south - 1], [side + 1, south + side + 1], [-1, south + side + 1]]];
+  const only = (b: Built) => b.tiles.filter((t) => t.missing === null).map((t) => `${t.zoom}/${t.x}/${t.y}`);
+  const one = buildRoads(readRoads(d));
+  expect(only(one)).toEqual(["16/32768/23574"]);
+  expect(readArchive(packRoads(one, d).archive!).size).toBe(1);
+  expect(one.report.tiles.find((t) => t.zoom === 14)!.missing).toMatch(/% of it is described/);
+  d.open = [{ ring: [[60, 0], [70, 0], [70, 10]], why: "works on the site" }];
+  const none = buildRoads(readRoads(d));
+  expect(only(none)).toEqual([]);
+  expect(packRoads(none, d).archive).toBeNull();
+  expect(none.report.tiles.find((t) => t.x === 32_768)!.missing).toBe("not settled: works on the site");
+});
+
+it("divides a road where it has more marks than an object carries", () => {
+  const d = copy();
+  road(d, "street-n").marks = Array.from({ length: 20 }, (_, i) => ({ kind: "stop-line" as const, v: 1 + i * 1.9, u: 0, size: [4, 0.4] as const }));
+  const b = buildRoads(readRoads(d)), seen = new Set(surfaces(b, 16).filter(({ o }) => o.road === "street-n").flatMap(({ o }) => { expect(o.marks.length).toBeLessThanOrEqual(most.marks); return o.marks.map((m) => m.v); }));
+  expect(seen.size).toBe(20);
 });

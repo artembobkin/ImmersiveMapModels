@@ -3,6 +3,7 @@
 // how it is known. `docs/roads.md` is the format.
 
 import type { LineStep, XY } from "./Curves.ts";
+import { most } from "./RoadTile.ts";
 
 export const statuses = ["measured", "interpolated", "assumed"] as const;
 export type Status = (typeof statuses)[number];
@@ -21,13 +22,17 @@ export interface HatchStyle { colour: "white" | "yellow"; stripe: number; gap: n
 
 export interface PaintedLine { id: string; style: string; u: readonly (readonly [v: number, u: number])[]; phase?: number; from?: number }
 /** `size` is across the road and along it; `turn` is degrees clockwise from the road's direction. */
-export interface Mark { kind: MarkKind; v: number; u: number; size: XY; turn?: number; text?: string; from?: number }
+export interface Mark { kind: MarkKind; v: number; u: number; size: XY; turn?: number; /** A crosswalk's bar and the space after it. */ step?: number; text?: string; from?: number }
+export const deckSurfaces = ["asphalt", "concrete", "boards", "cycle-lane"] as const;
+export type DeckSurface = (typeof deckSurfaces)[number];
 export interface Hatch { style: string; ring: readonly (readonly [v: number, u: number])[]; from?: number }
 
 export interface Road {
   id: string;
   level: number;
   kind: string;
+  /** What it is laid with, asphalt unless told. */
+  surface?: DeckSurface;
   line: LineStep[];
   profile: { v: number; z: number; straight?: boolean }[];
   /** `tilt` is the rise of the surface for each metre to the right, a fraction. */
@@ -40,7 +45,7 @@ export interface Road {
 }
 
 /** A surface with no line of its own, as where streets cross. On it u and v are x and y. */
-export interface Area { id: string; level: number; ring: XY[]; z: number[]; marks?: Mark[]; hatches?: Hatch[] }
+export interface Area { id: string; level: number; surface?: DeckSurface; ring: XY[]; z: number[]; marks?: Mark[]; hatches?: Hatch[] }
 export interface Pier { id: string; kind: "pier"; under: string; v: number; u?: number; size: XY; foot?: number }
 
 /** One end carried on by the ends of others, left to right as v grows, or by an area. */
@@ -57,7 +62,12 @@ export interface RoadDescription {
   areas?: Area[];
   joints?: Joint[];
   structures?: Pier[];
-  coverage?: { id: string; level: number; kind: string; ring: XY[] }[];
+  /**
+   * The ground every road of which is described, and places on it that are not settled. The map draws none of its own roads
+   * where it has a road tile, so a tile is written only when its whole square is described and nothing in it is open.
+   */
+  whole?: XY[][];
+  open?: { ring: XY[]; why: string }[];
 }
 
 /** What is wrong with a description, all of it at once. */
@@ -117,11 +127,18 @@ export function readRoads(json: unknown): Read {
       if (!markKinds.includes(m.kind)) problems.push(`${where}: a mark of kind "${m.kind}", and there are ${markKinds.join(", ")}`);
       if (m.kind === "text" && !m.text) problems.push(`${where}: a mark of text has no "text"`);
     }
-    for (const h of of.hatches ?? []) if (!road.hatchStyles?.[h.style]) problems.push(`${where}: no hatch style "${h.style}"`);
+    for (const h of of.hatches ?? []) {
+      if (!road.hatchStyles?.[h.style]) problems.push(`${where}: no hatch style "${h.style}"`);
+      if (h.ring.length < 3 || h.ring.length > most.hatchPoints) problems.push(`${where}: a hatch's ring of ${h.ring.length} points, and it has 3 to ${most.hatchPoints}`);
+    }
   };
+  for (const x of [...road.roads, ...(road.areas ?? [])]) if (x.surface && !deckSurfaces.includes(x.surface)) problems.push(`${x.id}: laid with "${x.surface}", and there are ${deckSurfaces.join(", ")}`);
+  for (const o of road.open ?? []) if (!o.why || o.ring.length < 3) problems.push(`"open": a ring, and "why" it is not settled`);
   for (const [id, s] of Object.entries(road.styles)) {
     if (!(s.from >= 13 && s.from <= 16)) problems.push(`style "${id}": "from" is the zoom it is drawn from, 13 to 16`);
     if ((s.dash === undefined) !== (s.gap === undefined)) problems.push(`style "${id}": a broken line has both "dash" and "gap"`);
+    // The tile has whole millimetres and centimetres, and a dash rounded would drift along the road.
+    if ([s.width * 1000, (s.pair ?? 0) * 1000, (s.dash ?? 1) * 100, (s.gap ?? 1) * 100].some((x, i) => Math.abs(x - Math.round(x)) > 1e-6 || (i !== 1 && x < 1))) problems.push(`style "${id}": widths are whole millimetres, dashes and gaps whole centimetres`);
   }
   for (const r of road.roads) {
     const lines = new Set((r.lines ?? []).map((l) => l.id));

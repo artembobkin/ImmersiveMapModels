@@ -28,5 +28,6 @@
     {"id": "pier-4", "kind": "pier", "under": "ramp-l", "v": 40, "size": [5, 1.2], "status": "assumed", "why": "made up for the test"},
     {"id": "pier-5", "kind": "pier", "under": "ramp-r", "v": 40, "size": [2.5, 1.2], "status": "assumed", "why": "made up for the test"}
   ],
-  "coverage": []
+  "whole": [[[-6000, -6000], [6000, -6000], [6000, 6000], [-6000, 6000]]],
+  "open": []
 }
