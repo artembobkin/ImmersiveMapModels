@@ -10,8 +10,8 @@ import { painted } from "../src/roads/Preview.ts";
 import { shapesOf } from "../src/roads/Shape.ts";
 import { most } from "../src/roads/RoadTile.ts";
 import { readFile } from "node:fs/promises";
-import { readArchive, tileNumber } from "../src/roads/Archive.ts";
-import { buildingMarks, packRoads, replacesOf, opened, roadTileOf } from "../src/roads/Pack.ts";
+import { archiveBounds, readArchive, tileNumber } from "../src/roads/Archive.ts";
+import { buildingMarks, joinArchives, packRoads, replacesOf, opened, roadTileOf } from "../src/roads/Pack.ts";
 import { decodeRoadTile, encodeRoadTile, gridOrigin, gridTile } from "../src/roads/RoadTile.ts";
 import scene from "./control-scene.road.json" with { type: "json" };
 
@@ -194,6 +194,18 @@ it("reads out of the archive what was built, within a step of the grid", () => {
       expect(dot).toBeGreaterThan(0.999);
     });
   });
+});
+
+it("joins archives that have no tile in common, their tiles as they were", () => {
+  const far = copy();
+  far.origin = [-74, 40.7];
+  const d = readRoads(far), one = packRoads(built, readRoads(scene).road).archive!, two = packRoads(buildRoads(d), d.road, true).archive!, joined = joinArchives([one, two]), all = readArchive(joined);
+  const each = [...readArchive(one), ...readArchive(two)];
+  expect(all.size).toBe(each.length);
+  for (const [n, bytes] of each) expect(Buffer.compare(all.get(n)!, bytes)).toBe(0);
+  const [a, b, c] = [one, two, joined].map(archiveBounds) as unknown as [number[], number[], number[]];
+  expect(c).toEqual([b[0], b[1], a[2], a[3]]);
+  expect(() => joinArchives([one, one])).toThrow(/twice/);
 });
 
 it("puts into the archive only the tiles whose every road is described and settled", () => {

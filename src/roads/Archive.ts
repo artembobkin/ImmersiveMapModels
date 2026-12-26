@@ -57,6 +57,12 @@ export function writeArchive(tiles: readonly ArchiveTile[], bounds: readonly [nu
   return out;
 }
 
+/** West, south, east, north of an archive, in degrees. */
+export function archiveBounds(bytes: Uint8Array): [number, number, number, number] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), at = (i: number) => view.getInt32(102 + i * 4, true) / 1e7;
+  return [at(0), at(1), at(2), at(3)];
+}
+
 /** The tiles of an archive as `writeArchive` makes them. */
 export function readArchive(bytes: Uint8Array): Map<number, Uint8Array> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), word = (i: number) => Number(view.getBigUint64(8 + i * 8, true));

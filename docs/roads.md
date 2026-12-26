@@ -6,6 +6,7 @@ known. `test/control-scene.road.json` is a whole example.
 
 ```sh
 npx tsx src/roads/main.ts FILE.road.json OUT [trial]
+npx tsx src/roads/join.ts OUT FOLDER...   # several built folders in one archive
 ```
 
 `OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. It is a part of

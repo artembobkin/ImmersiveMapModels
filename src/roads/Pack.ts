@@ -1,11 +1,11 @@
 // What was built, as the engines' tiles, and those as an archive; and a tile
 // read back as what was built, to look at what was in fact written.
 
-import { type ArchiveTile, writeArchive } from "./Archive.ts";
+import { type ArchiveTile, archiveBounds, readArchive, writeArchive } from "./Archive.ts";
 import type { Built, SurfaceObject, PlainObject, Tile, RoadZoom } from "./Build.ts";
 import type { HatchStyle, LineStyle, Mark, MarkKind, RoadDescription } from "./Description.ts";
 import type { Plane } from "./Plane.ts";
-import { type RoadTile, type TileMark, type TileObject, colourCodes, encodeRoadTile, fromOctahedral, gridShare, gridStep, markCodes, materials, objectKinds, octahedral } from "./RoadTile.ts";
+import { type RoadTile, type TileMark, type TileObject, colourCodes, decodeRoadTile, encodeRoadTile, fromOctahedral, gridShare, gridStep, markCodes, materials, objectKinds, octahedral } from "./RoadTile.ts";
 
 const rad = Math.PI / 180, arrowDetail = { through: 1, left: 2, right: 4 } as const;
 /** A crosswalk's bar and the space after it, unless told. */
@@ -78,6 +78,13 @@ export function packRoads(built: Built, d: RoadDescription, all = false): { tile
     [w, s, e, n] = [Math.min(w, lon), Math.min(s, lat), Math.max(e, lon), Math.max(n, lat)];
   }
   return { tiles, archive: tiles.length ? writeArchive(tiles, [w, s, e, n], { name: d.id, format: "IMRD", formatVersion: 1 }) : null };
+}
+
+/** One archive of the tiles of several, which have no tile in common. A tile says itself which one it is. */
+export function joinArchives(archives: readonly Uint8Array[]): Uint8Array {
+  const tiles = archives.flatMap((a) => [...readArchive(a).values()].map((bytes) => { const { zoom, x, y } = decodeRoadTile(bytes); return { zoom, x, y, bytes }; }));
+  const [w, s, e, n] = [0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...archives.map((a) => archiveBounds(a)[k]!))) as [number, number, number, number];
+  return writeArchive(tiles, [w, s, e, n], { name: "joined", format: "IMRD", formatVersion: 1 });
 }
 
 /** A tile read back in metres of a plane, with styles named by their numbers. */
