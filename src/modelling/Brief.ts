@@ -10,7 +10,7 @@ import { Palette } from "../palette/Palette.ts";
 import { skyGlassFrom, type WallInfo } from "./Kit.ts";
 import type { BuildingPhoto } from "./Views.ts";
 import { kitLevel, modelZooms } from "../archive/ModelZooms.ts";
-import { additionalReferences, beforeModelling, farBands, mapStyle, noBareWalls } from "../tools/Briefs.ts";
+import { additionalReferences, beforeModelling, farBands, mapStyle, noBareWalls, objectStyle } from "../tools/Briefs.ts";
 import { budgetOf, knownBudget, mostVertices } from "./Budget.ts";
 
 export type Detail = "far" | "normal" | "close";
@@ -55,6 +55,8 @@ export interface BriefOf {
   size: number;
   /** The person said it is a widely known building. */
   known: boolean;
+  /** It is an object, no building, and may reach so many metres from its place. */
+  object?: { reach: number };
 }
 
 export function brief(of: BriefOf): string {
@@ -70,12 +72,27 @@ export function brief(of: BriefOf): string {
     + (p.placed ? " [placed by you]" : p.doubt ? ` [SIDE NOT SURE: ${p.doubt}]` : "")).join("\n");
   const named = (glass: boolean) => of.palette.landmark.filter((c) => Palette.isGlass(c[0]) === glass).map((c) => `${c[0]} ${c[1]}`).join(", ");
   const colours = named(false), tints = named(true);
-  return `You model one real building in 3D for a city map, as true to its photos as you can, by writing JavaScript.
+  const { object } = of;
+  const it = object ? `THE OBJECT: ${of.name}. It is NO BUILDING: a monument, a fountain, a bridge, a pier or the like. The map's data has no outline
+of it, so its place is a point and the "walls" below are the four sides of the PLOT round it, laid out by the size given at the start
+(${of.height} m tall there). They tell which way things face and are no walls of its own: never build the plot.
+  Give every solid a form and a place of its own, by \`at\`, \`ring\` or \`path\`. b.block and b.form take the plot for their outline when given no \`ring\`: always give one.
+  Take its real size, turn and place from view_above and the photos. When they say otherwise than the plot, trust them: x and y need not be centred
+  on 0, 0. If the plot is far too small or large, so that it frames the photos wrongly, stop and give start again with a better --size and --bearing, then use_photos.
+  It stands beside the map's own buildings, roads and water and replaces none. Model it alone, not the square, street or water round it
+  nor the houses by it. The map draws no shadow of it and does not set it on relief: its ground is z 0, and its foot goes a little below that.
+  Nothing of it may reach farther than ${object.reach} m from its place. A bridge is its deck, piers, arches or cables and pylons,
+  its ends coming down to the ground or the bank, and the water under it is the map's.
+  WHAT IS SAID OF BUILDINGS BELOW IS NOT OF IT: storeys, windows on every wall, curtain walls, bare walls, entrances and shops. Give windows and
+  glass only where the photos show them. A plain stone or metal face stays plain.`
+    : `THE BUILDING: ${of.name} (${of.osm}), OSM tags ${JSON.stringify(of.tags)}, OSM height ${of.height} m.
+${glazing ? `The map draws curtain walls with ${glass}. Window lighting is "${glazing.windows}".\n` : ""}`.trimEnd();
+  return `You model one real ${object ? "object, which is no building," : "building"} in 3D for a city map, as true to its photos as you can, by writing JavaScript.
 There is no recipe: you place every solid yourself. The solids are built by the map's own generator (windows and doors are cut
 into the walls, with reveals, sills and glass) and united into one shell. Only the palette is fixed.
 
-THE BUILDING: ${of.name} (${of.osm}), OSM tags ${JSON.stringify(of.tags)}, OSM height ${of.height} m.
-${glazing ? `The map draws curtain walls with ${glass}. Window lighting is "${glazing.windows}".\n` : ""}Axes: x east, y north, z up, metres from the building's centre.
+${it}
+Axes: x east, y north, z up, metres from ${object ? "its place" : "the building's centre"}.
 ${walls}
 On a wall, a place is (s, z): s metres along it from its LEFT end as you face it from outside, z metres up from the ground.
 
@@ -137,19 +154,21 @@ could not place.
 
 ${additionalReferences}
 
-STYLE AND EVIDENCE. ${mapStyle}
+STYLE AND EVIDENCE. ${object ? objectStyle : mapStyle}
   Read the actual rhythm first (storeys, window groups and blank piers), entrance and stair axes, bays, corner treatment,
   setbacks, roof profile and materials. Split long elevations at these breaks. Never derive every side from a common grid.
   Give piers and spandrels room to breathe. Keep the real count of large columns and arches the building is known by, and of
   its doors. Give a signature pediment, roof lantern, cornice, portal or sculpture about 10-20% more relief where it helps
   the silhouette. Keep the footprint, shared edges, storey lines and axes true. Do not add detail the photos contradict.
 
-TWO WAYS TO BUILD, chosen before the first part:
+${object ? `HOW IT IS BUILT. A statue is a few plain solids that give its pose and outline (b.sweep, b.loft, b.hull, b.ball, Manifold) on its pedestal (b.box, b.prism,
+  b.profile). A column or an obelisk is one b.form or b.cylinder. A bridge is one deck (b.extrude or a long b.prism), its piers and arches repeated by a loop, its
+  cables a few thick b.beam. A fountain's water is a plain solid in the palette's nearest light blue or white, never glass.` : `TWO WAYS TO BUILD, chosen before the first part:
   An ordinary house, a row of storeys behind flat walls, is b.block with its openings cut in.
   A building known by its FORM, a tower, a high-rise, a spire, a mast, a stadium, a modern museum, is ONE CLEAN SKIN: b.form through a
   few sections, its windows large flat panels of colour lying in the leaning faces, a soft gradient over it all (b.gradient). Make it as a
   low-poly modeller does: the silhouette from as few sections as give it, then the faces. Do not pile up boxes or cut windows
-  into it, and do not add bars, ribs or frames to it. The whole of a skyscraper takes some 3000 triangles so.
+  into it, and do not add bars, ribs or frames to it. The whole of a skyscraper takes some 3000 triangles so.`}
 
 MODELLING: the model is made of PARTS, each a piece of JavaScript you give with set_part (name, code, zoom). A part's code gets one object, \`b\`.
 The whole model is all the parts together; giving a part again replaces that part alone, the others stay as they are.
@@ -315,9 +334,9 @@ own model and no other's, so all four are needed. You model zoom 16's, and say w
   doors. Level 3 cuts them into the wall. NEVER give a zoom windows of its own (no b.zoom or b.level around openings, no wide
   openings standing for many): the facade must keep its storeys and columns from zoom 13 to 16. For this building: For this building:
   ${modelZooms.map((zoom, i) => `zoom ${zoom} is ${drawn[i]}`).join(", ")}.
-  ${farBands}
+${object ? "" : `  ${farBands}
   ${noBareWalls}
-  Use view_zoom at 13, 14 and 15 to compare with 16. Check that entrance axes and storey heights stay fixed.
+`}  Use view_zoom at 13, 14 and 15 to compare with 16. Check that entrance axes and storey heights stay fixed.
   With night: true, view_zoom shows the same comparison at night. Check the lit rooms, crown and uplighting before finish.
   THE FOUR MODELS MUST HAVE THE SAME COLOURS. Keep glass on the same faces. Add relief and small details as the viewer
   comes closer. The map filters the curtain wall's grid at a distance, so it needs no extra strips or bars.

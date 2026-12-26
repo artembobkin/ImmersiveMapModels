@@ -23,6 +23,12 @@ export const mapStyle = stylised + "Work facade by facade, including narrow ends
   + "Do not thin the input, inflate the count or add back omitted windows. "
   + "For framed curtain walls give b.prism the measured spacing and mullion width once. Keep landmark axes and unique features. Never paste glass boxes over a wall: the panels of b.form lie in it.";
 
+export const objectStyle = stylised + "Work side by side round it, and use the actual photos to decide what makes each side different. "
+  + "Study view_photo and compare render_view for each photographed side after your last edit. "
+  + "If every source misses a side, search the web yourself by its name, the local name and heritage records, and import_own_photos what shows it. "
+  + "Name any sides still inferred. Use soft bevels, broad quiet surfaces and slightly exaggerated characteristic details. "
+  + "Give round things enough sides, and the same colours and outline at every zoom.";
+
 export const farBands = "The facade is the same at every zoom: the same storeys, columns and piers, given once. The map draws the windows from afar and filters them, so never merge, "
   + "thin or enlarge them for zooms 13 and 14. Use the same glass sheets for curtain walls at every zoom, whose storeys and mullions the map draws. Never drop all windows on a glazed facade.";
 

@@ -3,7 +3,7 @@
 // taken for it set about it, as its modelling reads them.
 
 import { LandmarkSource } from "../generator/LandmarkSource.ts";
-import { listLandmarks, landmarkOf, type LandmarkEntry } from "../landmarks/LandmarkFolders.ts";
+import { listLandmarks, landmarkOf, type LandmarkEntry, type LandmarkJSON } from "../landmarks/LandmarkFolders.ts";
 import { landmarkName } from "../landmarks/LandmarkMaker.ts";
 import { slug } from "../landmarks/Slug.ts";
 import { tileAt, tileName, type TileKey } from "../map/TileGrid.ts";
@@ -16,6 +16,7 @@ import { freshPalette } from "../palette/SitePalette.ts";
 import { readJSON, writeJSON } from "../project/Files.ts";
 import type { Environment } from "../tools/Environment.ts";
 import { referenceKey, referencePath, type ReferenceTask } from "../tools/References.ts";
+import type { ObjectPlace } from "./Site.ts";
 import type { PhotosFile } from "../tools/Tools.ts";
 
 /** The most photos a building is modelled from. */
@@ -82,6 +83,57 @@ export async function begin(env: Environment, osmId: string, lon: number, lat: n
   await writeJSON(files, `${at}landmarks/${id}/footprint.geojson`, footprint);
   await writeJSON(files, `${at}landmarks/${id}/landmark.json`, landmark);
   return (await building(env))!;
+}
+
+/** The plot an object stands on, in metres: how long and wide it is, how tall the object, and the compass bearing its length runs along. */
+export interface Plot {
+  length: number;
+  width: number;
+  height: number;
+  bearing: number;
+}
+
+/** The plot's corners round a place, [longitude, latitude] each, counter-clockwise. */
+export function plotCorners([lon, lat]: readonly [number, number], { length, width, bearing }: Plot): [number, number][] {
+  const b = (bearing * Math.PI) / 180, k = Math.cos((lat * Math.PI) / 180) * 111_320;
+  return ([[-1, -1], [-1, 1], [1, 1], [1, -1]] as const).map(([along, across]) => {
+    const u = (along * length) / 2, v = (across * width) / 2;
+    // Along the bearing, and to the left of it: clockwise in this order, so turned round after.
+    return [lon + (Math.sin(b) * u - Math.cos(b) * v) / k, lat + (Math.cos(b) * u + Math.sin(b) * v) / 110_574] as [number, number];
+  }).reverse();
+}
+
+const same = (a: Plot, b: Plot) => a.length === b.length && a.width === b.width && a.height === b.height && a.bearing === b.bearing;
+
+/**
+ * The work on an object begun, a thing the map's data has no building for, on a plot of the size given. Begun before, it is
+ * gone on with, its plot set anew when another is given: `resized` says so, for its photos are then to be set about it again.
+ * Its place is in its name on the site, so another place is another object.
+ */
+export async function beginObject(env: Environment, name: string, place: ObjectPlace, given: Plot | null): Promise<{ entry: LandmarkEntry; resized: boolean }> {
+  const { files } = env, id = `object/${place.id}`, folder = `tiles/${place.tile}/landmarks/${place.slug}/`, search = referencePath(referenceKey(id));
+  const [lon, lat] = place.centre;
+  await freshPalette(files, env.paletteAt, lat, lon);
+  const before = await readJSON<LandmarkJSON & { plot: Plot }>(files, `${folder}landmark.json`), plot = given ?? before?.plot;
+  if (!plot) throw new Error("Say how large the object is, in metres: --size LENGTHxWIDTHxHEIGHT, as 12x12x20. A long one's length runs along --bearing, degrees clockwise from north.");
+  if (Math.hypot(plot.length, plot.width) / 2 > place.reach) throw new Error(`An object may reach ${place.reach} m from its place, and one of ${plot.length} by ${plot.width} m reaches farther. Tell the person: the map does not take one so large.`);
+  const resized = !!before && !same(before.plot, plot);
+  if (before && !resized) return { entry: (await building(env))!, resized };
+  const outline = plotCorners(place.centre, plot), tags = { name };
+  const landmark: LandmarkJSON & { plot: Plot } = {
+    id: place.slug, name, tile: place.tile, created: before?.created ?? new Date().toISOString(), centre: place.centre, attribution: "", plot,
+    object: { reach: place.reach },
+    buildings: [{ osm: id, part: false, tags, min_height_m: 0, height_m: plot.height, outline: [[[...outline, outline[0]!]]], monument: true }],
+  };
+  const task: ReferenceTask = {
+    asked: new Date().toISOString(), done: false, ...(await readJSON<ReferenceTask>(files, search) ?? {}),
+    building: id, name, object: { name, lat, lon }, outline, top: plot.height,
+  };
+  // What was found round the plot of before.
+  if (resized) for (const source of ["street", "files"]) await files.remove(`references/lists/${source}.json`);
+  await writeJSON(files, search, task);
+  await writeJSON(files, `${folder}landmark.json`, landmark);
+  return { entry: (await building(env))!, resized };
 }
 
 /** The photos imported set about the building, with the frames their review gave them, and whom each is owed to. Answers how many. */

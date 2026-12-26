@@ -37,14 +37,18 @@ import { aerialsFound, searchAir } from "./sources/Air.ts";
 import { searchArchive } from "./sources/ArchiveSearch.ts";
 import { Pictures, poseFacing, sourceTitle, type Found } from "./sources/Found.ts";
 import { describe, photosRound, siteFound, type Asked } from "./sources/SiteSearch.ts";
-import { reachOf, sceneOf, searchRadius } from "./street/SceneOf.ts";
+import type { Subject } from "../photos/Subject.ts";
+import { objectScene, reachOf, sceneOf, searchRadius } from "./street/SceneOf.ts";
 import { photoDate } from "./street/StreetPhoto.ts";
 import { StreetScene } from "./street/StreetScene.ts";
 import { enough } from "./street/StreetView.ts";
 
 /** The search of a building's photos: what is searched for, and what was imported. */
 export interface ReferenceTask {
+  /** Its OSM id, or an object's "object/X-Y-slug". */
   building: string;
+  /** An object, which the map's data does not have: its name and place, `outline` the plot it stands on. */
+  object?: { name: string; lat: number; lon: number };
   name: string;
   /** The building's outline, [longitude, latitude] each. */
   outline: [number, number][];
@@ -68,6 +72,9 @@ export interface ReferenceTask {
   done?: boolean;
   note?: string;
 }
+
+/** What the sources are asked for. */
+const subjectOf = (task: ReferenceTask): Subject => (task.object ? { ...task.object, outline: task.outline, tall: task.top ?? 15 } : task.building);
 
 export const referencesFolder = "references/";
 /** A building's task's name: its OSM id made a file's ("way/123" is "way-123"). */
@@ -214,7 +221,8 @@ export class ReferenceTools {
     let s = this.scenes.get(key);
     if (!s) {
       if (task.outline.length < 3) throw new Error(`The task "${task.name}" has no outline: start it again.`);
-      s = sceneOf(task.building, task.members ?? [], task.outline, (tile) => this.env.tileCut(tile));
+      s = task.object ? objectScene(task.outline, task.top ?? null, (tile) => this.env.tileCut(tile))
+        : sceneOf(task.building, task.members ?? [], task.outline, (tile) => this.env.tileCut(tile));
       this.scenes.set(key, s);
       s.catch(() => this.scenes.delete(key));
     }
@@ -448,11 +456,11 @@ export class ReferenceTools {
   private async whatIsThere(key: string, task: ReferenceTask, scene: StreetScene, source: Searched, o: Asked, fresh: boolean): Promise<Omit<Search, "asked">> {
     const what = (o.facade !== null ? scene.facades[o.facade]!.name : "the building") + (o.since !== null ? " (taken since then)" : "");
     if (source === "archive") {
-      const { total, found } = await searchArchive(scene, task.building, o);
+      const { total, found } = await searchArchive(scene, subjectOf(task), o);
       return { found, words: total ? `${found.length} of the archive's ${total} photos of the building look at ${what}, ${o.newest ? "the newest" : "the best of each side"} first.` : "The archive has no photo of this building: search the other sources." };
     }
     if (source === "air") {
-      const aerials = await searchAir(scene, task.building).catch((e: unknown) => {
+      const aerials = await searchAir(scene, subjectOf(task)).catch((e: unknown) => {
         // Not to be had now: the search of this building goes on without them.
         this.aerials.set(key, 0);
         throw new Error(`${e instanceof Error ? e.message : String(e)}. Go on without photos from the air.`);
@@ -460,7 +468,7 @@ export class ReferenceTools {
       this.aerials.set(key, aerials.length);
       return { found: aerialsFound(this.env.imaging, aerials), words: aerials.length ? `${aerials.length} photos show the building from the air. Import them all: they give the roof and the proportions, the street photos the detail of the facades.` : "There are no photos of this building from the air." };
     }
-    const { photos, notes } = await photosRound(this.env.files, source, scene, task.building, source === "files" ? Math.max(o.radius, Math.ceil(reachOf(scene))) : o.radius, fresh);
+    const { photos, notes } = await photosRound(this.env.files, source, scene, subjectOf(task), source === "files" ? Math.max(o.radius, Math.ceil(reachOf(scene))) : o.radius, fresh);
     const { total, found } = siteFound(source, photos, scene, o), posed = found.filter((f) => f.view).length;
     return { found, words: `${posed} of ${total} ${source === "street" ? "street photos" : "shared photos"} within ${o.radius} m look at ${what}, a pass a line, ${o.newest ? "the newest" : "the best look"} first${found.length > posed ? `; ${found.length - posed} more said to be of it have no pose, after them: judge them by eye` : ""}.`
       + (notes.length ? ` ${notes.join(" ")}` : "") };
@@ -528,7 +536,7 @@ export class ReferenceTools {
         const poses = Object.fromEntries(ids.filter((id) => batch.poses[id]).map((id) => [id, batch.poses[id]!]));
         const cuts = [...(this.found.get(key)?.values() ?? [])].filter((f) => f.source === source && ids.includes(f.id) && f.aerial && f.picture);
         const given = { poses, aerial: Object.fromEntries(cuts.map((f) => [f.id, f.aerial!])), ready: Object.fromEntries(cuts.map((f) => [f.id, f.picture!])) };
-        for (const r of await this.env.photos.import(source, ids, task.building, given)) {
+        for (const r of await this.env.photos.import(source, ids, subjectOf(task), given)) {
           if ("id" in r) {
             const name = importedName(source, r.source);
             task.done = false;
@@ -566,7 +574,7 @@ export class ReferenceTools {
       if (file) ready[id] = async () => (await this.env.files.read(file)) ?? Promise.reject(new Error(`the building's folder has no ${file}`));
     }
     const done: string[] = [], failed: string[] = [];
-    for (const r of await this.env.photos.import("web", Object.keys(own), task.building, { own, poses, ready })) {
+    for (const r of await this.env.photos.import("web", Object.keys(own), subjectOf(task), { own, poses, ready })) {
       if (!("id" in r)) {
         failed.push(`${r.source} (${r.error})`);
         continue;

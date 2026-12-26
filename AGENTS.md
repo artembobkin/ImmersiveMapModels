@@ -8,6 +8,7 @@ as paths of files: open each picture and look at it, for the work is judged by e
 ./immersive start --key KEY          # the line of the prompt, as it is
 ./immersive find '{"at": [48.8738, 2.295], "name": "words of its name"}'
 ./immersive start --building way/123 --at 48.8738,2.295
+./immersive start --object "Its name" --at 48.8738,2.295 --size 12x12x20
 ./immersive help                     # every command and its arguments
 ./immersive view_photo '{"photo": 3}'
 ./immersive set_part '{"name": "body", "zoom": 13}' --file code=body.js
@@ -32,6 +33,7 @@ building's folder under `work/` and give it with `--file`.
    which. Find out its latitude and longitude, `find` it there, be sure it is the
    one meant, and `start --building` it. One that has a model by someone else
    cannot be modelled.
+   What is no building (a monument, a fountain, a bridge, a pier) is an object: see below.
 2. Photos, in this order:
    - `search_references` in `archive`, the site's own, always first;
    - then every other source, and each side that has no photo yet by its facade;
@@ -51,6 +53,24 @@ building's folder under `work/` and give it with `--file`.
    Look at it, and call `finish` again to accept it. The model is sent to the map
    and the address is printed. If only the sending failed, call `upload`.
 7. Give the person the address, and say which sides no photo showed.
+
+## Objects that are no buildings
+
+A thing the map has no building for is begun by its name and place:
+`start --object "Name" --at lat,lon --size LENGTHxWIDTHxHEIGHT --bearing DEGREES`.
+It stands beside the map's buildings and replaces none. If `find` lists it as a
+building, model it as that building instead.
+
+- `--at` is its middle. Find it out exactly, to a metre or two: the place is part of
+  what the map knows the object by, and another place is another object. Go on
+  with the same one.
+- `--size` is in metres: the plot it stands on and its height. A long one's length
+  runs along `--bearing`, degrees clockwise from north (0 when left out). Give
+  `start` again with a better size when the photos show another, then `use_photos`.
+- It may reach some 250 m from its place. A longer bridge is refused: tell the person.
+- The steps are the same. The archive knows photos of buildings alone, so
+  expect none there and go on to the other sources. The brief says which rules of
+  buildings do not hold for an object: no storeys, no windows but those it has.
 
 ## Rules
 

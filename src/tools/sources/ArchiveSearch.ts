@@ -2,6 +2,7 @@
 // the building beforehand, and each is judged here by its pose as the
 // other sources' are. It holds some cities so far.
 
+import { archiveAddress, type Subject } from "../../photos/Subject.ts";
 import type { StreetPhoto } from "../street/StreetPhoto.ts";
 import type { StreetScene } from "../street/StreetScene.ts";
 import { judged, letters, lineOf, type Found } from "./Found.ts";
@@ -67,8 +68,8 @@ export function archiveFound(photos: readonly ArchivePhoto[], scene: StreetScene
   })];
 }
 
-export async function searchArchive(scene: StreetScene, building: string, o: { facade: number | null; newest: boolean; since: number | null }): Promise<{ total: number; found: Found[] }> {
-  const r = await fetch(`/api/internal/streets/of?building=${encodeURIComponent(building)}`, { credentials: "same-origin" }).catch(() => null);
+export async function searchArchive(scene: StreetScene, subject: Subject, o: { facade: number | null; newest: boolean; since: number | null }): Promise<{ total: number; found: Found[] }> {
+  const r = await fetch(archiveAddress(subject), { credentials: "same-origin" }).catch(() => null);
   if (!r?.ok) throw new Error(`The archive did not answer${r ? ` (${r.status})` : ""}: search the other sources, or try again later.`);
   const { photos } = (await r.json()) as { photos: ArchivePhoto[] };
   return { total: photos.length, found: archiveFound(photos, scene, o) };

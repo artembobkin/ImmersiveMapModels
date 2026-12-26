@@ -222,6 +222,7 @@ interface LandmarkFile {
   name?: unknown;
   centre?: unknown;
   altitude_m?: unknown;
+  object?: unknown;
   buildings?: { osm?: unknown; part?: boolean; tags?: Record<string, string>; height_m?: number; min_height_m?: number }[];
 }
 
@@ -255,7 +256,8 @@ export async function pieceInputs(files: Files, folder: string, choice: WindowPr
     longitude: centre[0] as number, latitude: centre[1] as number,
     altitude: typeof json?.altitude_m === "number" ? json.altitude_m : 0,
     generated: !!pending || inside.includes("recipe.json") || inside.includes("generated.json"),
-    replaces: (json?.buildings ?? []).map((b) => b.osm).filter((o): o is string => typeof o === "string"),
+    // An object stands beside the map's buildings and for none of them.
+    replaces: json?.object ? [] : (json?.buildings ?? []).map((b) => b.osm).filter((o): o is string => typeof o === "string"),
   };
   // How its windows light up: as the person chose in the task's viewer, else as its building's use says.
   const buildings = (json?.buildings ?? []).map((b) => ({ part: b.part === true, tags: b.tags ?? {} }));

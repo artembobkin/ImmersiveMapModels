@@ -70,6 +70,9 @@ type Args = Record<string, unknown>;
 
 const jpeg = (bytes: Uint8Array): Content => ({ type: "image", data: base64(bytes), mimeType: "image/jpeg" });
 
+/** The tallest an object may be, in metres. */
+const tallestObject = 1000;
+
 /** A part's name as a file's. */
 const fileName = (name: string) => name.replace(/[^\p{L}\p{N}_-]+/gu, "_");
 
@@ -340,10 +343,24 @@ export class ModellingTools {
       image: jpeg(await beside(this.env.imaging, [part, model])) };
   }
 
+  /** What of an object stands where the site takes none of it; null for a building. */
+  private tooFar(built: Built): string | null {
+    const { object } = this.env.source;
+    if (!object) return null;
+    let far = 0, top = 0;
+    for (const corners of built.tris.values()) for (const { x, y, z } of corners) {
+      far = Math.max(far, Math.abs(x), Math.abs(y));
+      top = Math.max(top, z);
+    }
+    // A little within it: the map's metres are not quite these.
+    if (far > object.reach * 0.99) return `it reaches ${Math.ceil(far)} m from its place, and an object may ${object.reach}`;
+    return top > tallestObject ? `it is ${Math.ceil(top)} m tall, and an object may be ${tallestObject}` : null;
+  }
+
   private async facadeChecks(work: Work) {
     const { source, photos } = this.env;
     const building = source.buildings.find((b) => !b.part) ?? source.buildings[0]!;
-    if (source.isMonument) return { pending: [], report: "", missing: [] };
+    if (source.isMonument && !source.object) return { pending: [], report: "", missing: [] };
     return facadeReview(work, photos, await this.env.evidence(building.osm, this.outline(), photos));
   }
 
@@ -357,7 +374,7 @@ export class ModellingTools {
         const building = this.env.source.buildings.find((b) => !b.part) ?? this.env.source.buildings[0]!;
         const windows = await this.lighting();
         const glazing = { ...storeysOf(this.env.source.buildings), windows };
-        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true })
+        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true, ...(this.env.source.object ? { object: this.env.source.object } : {}) })
           + `\nMap origin [longitude, latitude]: [${this.env.source.centre}].` + going + (await this.facadeChecks(work)).report + this.left(work))];
       }
       case "view_photo": {
@@ -499,7 +516,8 @@ export class ModellingTools {
         await this.save();
         this.env.changed();
         const panes = built.raisedPanes.length ? " Raised glass boxes on walls " + built.raisedPanes.join(", ") + ". Use recessed b.block openings for windows." : "";
-        const heavy = over ? ` STILL TOO HEAVY, though lighter than before: ${over}. finish accepts it only within them.` : "";
+        const out = this.tooFar(built);
+        const heavy = (out ? ` ${out}.` : "") + (over ? ` STILL TOO HEAVY, though lighter than before: ${over}. finish accepts it only within them.` : "");
         const head = `Part "${part}" taken. The model: ${built.summary}.${heavy}${panes}` + (built.printed.length ? `\nPrinted:\n${built.printed.join("\n").slice(-1200)}` : "");
         if (!bounds || !wall) return [text(head + (part === "shared" ? "\n(the shared part makes no solids: nothing to show)" : "\nThis part made no solids at zoom 16.") + this.left(work))];
         const shown = await this.shown(built, bounds, wall, planned?.photos ?? []);
@@ -592,7 +610,7 @@ export class ModellingTools {
         const over = overweight(built.triangles, zoom, work.known);
         const bare = zoom >= 14 && !this.env.source.isMonument ? bareWalls(built, (zoom === 14 && await this.current(work)) || undefined) : [];
         const words = `Zoom ${zoom}: ${built.summary}. Its budget is ${budgetOf(zoom, work.known)} triangles${over ? ": OVER IT, leave more out" : ""}. Does it read as the same building, with nothing floating where its support was left out? Are its colours those of zoom 16?`
-          + (zoom <= 14 ? " " + farBands : "")
+          + (zoom <= 14 && !this.env.source.object ? " " + farBands : "")
           + (bare.length ? ` BARE WALLS: ${bare.slice(0, 8).join("; ")}. ${noBareWalls}` : "");
         const night = args["night"] === true ? await this.lighting() : undefined;
         const finest = await this.current(work);
@@ -619,6 +637,8 @@ export class ModellingTools {
             models.set(zoom, built);
             if (built.triangles === 0) wrong.push(zoom === 16 ? "the model has no solids" : `zoom ${zoom} is empty: no part begins at it or farther`);
             else if (overweight(built.triangles, zoom, work.known)) wrong.push(`it has ${overweight(built.triangles, zoom, work.known)}`);
+            const out = this.tooFar(built);
+            if (out) wrong.push(`zoom ${zoom}: ${out}`);
           } catch (e) {
             wrong.push(`zoom ${zoom} does not build: ${e instanceof Error ? e.message : String(e)}${zoom === 16 ? "" : ". A part that runs at this zoom uses something only made at a closer one"}`);
           }
@@ -647,12 +667,13 @@ export class ModellingTools {
           work.reviewed = work.clock;
           await this.save();
           return [text("Not accepted yet: look at the whole model from its four corners first, every side, the ones no photo shows too. "
-            + "Is any wall missing or open, the floor or the far side seen through it? Does anything float or end in the air? "
+            + (this.env.source.object ? "" : "Is any wall missing or open, the floor or the far side seen through it? ")
+            + "Does anything float or end in the air? "
             + "Does each side read as the photos show it? Fix what is wrong with set_part. If nothing is, call finish again: "
             + "it accepts the model when nothing changed since this look.\n"
             + "The last picture is the four zooms' models beside each other, 16, 15, 14, 13: the map changes one for another as the person comes nearer. "
             + "Are their colours the same, the building only gaining detail? If one is another colour, correct what that zoom leaves out or fills with one colour. "
-            + farBands), ...review.map(jpeg)];
+            + (this.env.source.object ? "" : farBands)), ...review.map(jpeg)];
         }
         this.built = finest;
         await this.writeModel(models);

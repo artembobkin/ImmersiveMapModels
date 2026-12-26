@@ -68,6 +68,13 @@ export async function sceneOf(building: string, members: readonly string[], outl
   return scene;
 }
 
+/** The scene of an object, on a plot the map's data does not have: the buildings round it, all but one it stands on or in. */
+export async function objectScene(plot: LonLatRing, top: number | null, cut: (tile: TileKey) => Promise<FeatureCollection | null>): Promise<StreetScene> {
+  const { others } = await sceneOf("", [], plot, cut);
+  const alone = new StreetScene([plot], [], top), middle = { x: 0, y: 0 };
+  return new StreetScene([plot], others.filter((o) => !contains(o.ring, middle)).map((o) => o.ring.map((p) => alone.lonLat(p))), top);
+}
+
 /** Metres from the building's centre to its farthest wall. */
 export function reachOf(scene: StreetScene): number {
   return Math.max(...scene.facades.flatMap((f) => f.samples.map((s) => Math.hypot(s.p.x, s.p.y))));

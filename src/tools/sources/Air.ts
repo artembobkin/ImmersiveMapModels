@@ -7,6 +7,7 @@
 import { cogPart, openCog, UnreadableTiff } from "../../imaging/Cog.ts";
 import type { Imaging } from "../../imaging/Images.ts";
 import { askPhotos } from "../../photos/SitePhotos.ts";
+import { searchWords, type Subject } from "../../photos/Subject.ts";
 import { side, type StreetScene } from "../street/StreetScene.ts";
 import { letters, type Found } from "./Found.ts";
 
@@ -48,8 +49,8 @@ const readable = (url: string): Promise<boolean> => openCog(url).then(() => true
 });
 
 /** The building's photos from the air, one of each direction; none where the site has none. */
-export async function searchAir(scene: StreetScene, building: string): Promise<Aerial[]> {
-  const { photos } = await askPhotos<{ photos: Aerial[] }>("air", { osm: building, at: `${scene.lat.toFixed(6)},${scene.lon.toFixed(6)}` });
+export async function searchAir(scene: StreetScene, subject: Subject): Promise<Aerial[]> {
+  const { photos } = await askPhotos<{ photos: Aerial[] }>("air", searchWords(subject, scene));
   const out: Aerial[] = [];
   // Of a direction the site gives several where some may not be readable, the best first.
   for (const p of photos) if (!out.some((o) => o.direction === p.direction) && (p.direction !== "above" || (await readable(p.url)))) out.push(p);

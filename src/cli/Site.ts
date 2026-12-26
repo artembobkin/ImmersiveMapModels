@@ -57,10 +57,35 @@ export const modelFiles: readonly string[] = [
   ...Object.values(pieceFiles),
 ];
 
+/** An object as the site files it: its tile, its folder's name there, its place, and how far from it the model may reach. */
+export interface ObjectPlace {
+  tile: string;
+  slug: string;
+  id: string;
+  /** Longitude and latitude. */
+  centre: [number, number];
+  reach: number;
+  /** The map has it already, by this person. */
+  yours?: boolean;
+}
+
+/** Where the site files an object of this name at this place. Refused when someone else has made it. */
+export async function objectAt(name: string, lat: number, lon: number): Promise<ObjectPlace> {
+  const r = await fetch(`${generatorApi}object?${new URLSearchParams({ name, at: `${lat.toFixed(6)},${lon.toFixed(6)}` })}`);
+  if (!r.ok) throw new Error(await said(r));
+  const got = (await r.json()) as ObjectPlace, m = /^15\/(\d+)\/(\d+)$/.exec(got.tile);
+  // They name files here, and the model in its pieces.
+  if (!m || !/^[a-z0-9-]+$/.test(got.slug) || got.id !== `${m[1]}-${m[2]}-${got.slug}`) throw new Error("The site names this object in a way this generator does not know: download the generator anew.");
+  return got;
+}
+
+/** What a model stands for on the map: a building by its OSM id, or an object by its name and place. */
+export type Sent = { building: string } | { object: string; at: string };
+
 /** The model sent to the public map in one request. Answers the page of the map that shows it. */
-export async function upload(files: Files, entry: LandmarkEntry, osm: string): Promise<string> {
+export async function upload(files: Files, entry: LandmarkEntry, of: Sent): Promise<string> {
   const form = new FormData();
-  form.set("building", osm);
+  for (const [name, value] of Object.entries(of)) form.set(name, value as string);
   form.set("tile", tileName(entry.tile));
   for (const name of modelFiles) {
     const bytes = await files.read(entry.folder + name);

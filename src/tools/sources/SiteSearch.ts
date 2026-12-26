@@ -5,6 +5,7 @@
 
 import type { Listed, SitePhoto } from "../../photos/SitePhotos.ts";
 import { askPhotos, photosInFull } from "../../photos/SitePhotos.ts";
+import { searchWords, type Subject } from "../../photos/Subject.ts";
 import { readJSON, writeJSON, type Files } from "../../project/Files.ts";
 import type { StreetPhoto } from "../street/StreetPhoto.ts";
 import { bearing, len, mul, type StreetScene } from "../street/StreetScene.ts";
@@ -33,10 +34,10 @@ interface Kept extends Listed {
 }
 
 /** A source's photos round the building, read of the site once and kept in the building's folder: every facade's search is made of them. */
-export async function photosRound(files: Files, source: SiteSource, scene: StreetScene, building: string, radius: number, fresh: boolean): Promise<Listed> {
+export async function photosRound(files: Files, source: SiteSource, scene: StreetScene, subject: Subject, radius: number, fresh: boolean): Promise<Listed> {
   const path = `references/lists/${source}.json`, kept = fresh ? null : await readJSON<Kept>(files, path);
   if (kept && kept.radius >= radius && (kept.notes.length === 0 || Date.now() - kept.at < partKept)) return kept;
-  const listed = await askPhotos<Listed>(source, { osm: building, at: `${scene.lat.toFixed(6)},${scene.lon.toFixed(6)}`, radius: source === "street" ? radius + margin : radius });
+  const listed = await askPhotos<Listed>(source, { ...searchWords(subject, scene), radius: source === "street" ? radius + margin : radius });
   await writeJSON(files, path, { radius, at: Date.now(), ...listed } satisfies Kept);
   return listed;
 }

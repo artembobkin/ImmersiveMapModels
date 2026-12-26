@@ -53,6 +53,8 @@ export interface LandmarkJSON {
   created: string;
   centre: [number, number];
   attribution: string;
+  /** One that is no building and stands for none (a monument, a bridge, a pier): how far from its centre it may reach, in metres. Its one "building" is the plot it stands on. */
+  object?: { reach: number };
   buildings: LandmarkBuilding[];
 }
 

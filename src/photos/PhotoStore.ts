@@ -3,6 +3,7 @@
 // stood and looked, and whom its use owes. Nothing of them is sent anywhere
 // but their credits, which go with the finished model.
 
+import { archiveAddress, type Subject } from "./Subject.ts";
 import { fitted, type Imaging } from "../imaging/Images.ts";
 import type { Pose } from "../modelling/Photos.ts";
 import { readJSON, writeJSON, type Files } from "../project/Files.ts";
@@ -102,11 +103,11 @@ export class PhotoStore {
     return this.files.read(`${folder}${id}.${size}`);
   }
 
-  /** Photos of a source taken for `building`, each answered in its place. */
-  async import(source: PhotoSource, ids: readonly string[], building: string, given: ImportGiven = {}): Promise<Imported[]> {
+  /** Photos of a source taken for `subject`, each answered in its place. */
+  async import(source: PhotoSource, ids: readonly string[], subject: Subject, given: ImportGiven = {}): Promise<Imported[]> {
     const got = await Promise.all(ids.map(async (id) => {
       try {
-        const photo = await this.entry(source, id, building, given);
+        const photo = await this.entry(source, id, subject, given);
         if ("error" in photo) return photo;
         return { photo, bytes: given.ready?.[id] ? await given.ready[id]() : await this.fetched(photo) };
       } catch (e) {
@@ -158,14 +159,14 @@ export class PhotoStore {
     throw new Error(`its picture did not come: ${tried.join("; then ") || "its source gives none"}`);
   }
 
-  private async entry(source: PhotoSource, id: string, building: string, given: ImportGiven): Promise<SourcePhoto | { error: string }> {
+  private async entry(source: PhotoSource, id: string, subject: Subject, given: ImportGiven): Promise<SourcePhoto | { error: string }> {
     if (source === "air") return aerialPhoto(given.aerial?.[id]);
     if (source === "web") {
       const own = given.own?.[id], at = given.poses?.[id];
       if (!own || !at) return { error: "say its page and the facade it shows" };
       return { picture: own.picture, taken: 0, author: own.author, license: own.license, link: own.page, pose: (w, h) => headingPose(at.lat, at.lon, at.heading, 0, null, w, h) };
     }
-    if (source === "archive") return this.archived(id, building);
+    if (source === "archive") return this.archived(id, subject);
     const p = (await photosInFull([id], true)).get(id), hint = given.poses?.[id];
     if (!p) return { error: "not there any more" };
     if (p.refused) return { error: p.refused };
@@ -179,8 +180,8 @@ export class PhotoStore {
     };
   }
 
-  private async archived(id: string, building: string): Promise<SourcePhoto | { error: string }> {
-    const r = await fetch(`/api/internal/streets/of?building=${encodeURIComponent(building)}`);
+  private async archived(id: string, subject: Subject): Promise<SourcePhoto | { error: string }> {
+    const r = await fetch(archiveAddress(subject));
     if (!r.ok) return { error: await whyNot(r) };
     const p = ((await r.json()) as { photos: ArchiveEntry[] }).photos.find((x) => x.id === id);
     if (!p) return { error: "not in the archive" };
