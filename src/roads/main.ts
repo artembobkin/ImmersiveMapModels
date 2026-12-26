@@ -12,7 +12,7 @@ import { v3 } from "../generator/Vec.ts";
 import { type RoadZoom, bridgeBudget, budget, buildRoads, roadZooms } from "./Build.ts";
 import { RoadRefusal, readRoads } from "./Description.ts";
 import { readArchive, tileNumber } from "./Archive.ts";
-import { opened, packRoads, replacesOf } from "./Pack.ts";
+import { buildingMarks, opened, packRoads, replacesOf } from "./Pack.ts";
 import { type View, view } from "./Preview.ts";
 import { decodeRoadTile } from "./RoadTile.ts";
 
@@ -28,6 +28,7 @@ try {
     await writeFile(join(out, "roads.pmtiles"), archive);
     // Beside it, which of the map's buildings are not drawn where a road tile is, and by which object of it.
     await writeFile(join(out, "replaces.json"), `${JSON.stringify(replacesOf(built, read.road), null, 1)}\n`);
+    await writeFile(join(out, "marks.json"), `${JSON.stringify(buildingMarks(built, read.road))}\n`);
   }
   await mkdir(join(out, "tiles"), { recursive: true });
   for (const t of trial.tiles) await writeFile(join(out, "tiles", `${t.zoom}-${t.x}-${t.y}.imrd`), t.bytes);

@@ -69,7 +69,8 @@ truss and a pier meet it by themselves.
 - `truss` along the deck, `beams` across it, `pier` from the ground to the deck's underside, a long one being an abutment.
 
 A part that the map has as a building too names it in `replaces`: `["way/123"]`. The builder writes `replaces.json` beside the archive,
-`{"way/123": "road:<bridge>/<part>"}`, and the map does not draw that building while the road tile is shown. Such a part is drawn at
+`{"way/123": "road:<bridge>/<part>"}`, and the map does not draw that building while the road tile is shown. `marks.json` says the same to the
+baker of the buildings' tiles: `[["road:<bridge>/<part>", [x0, y0, x1, y1], ["way/123"]]]`, with the tiles of zoom 15 they are in. Such a part is drawn at
 every zoom. An object's name in the tiles is `road:` and its name here, the same in every tile and at every zoom.
 
 Zoom 14 has towers without openings, main cables and piers; 15 adds openings, cornices and the trusses' upper chords; 16 has everything.

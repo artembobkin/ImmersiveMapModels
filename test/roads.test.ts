@@ -11,7 +11,7 @@ import { shapesOf } from "../src/roads/Shape.ts";
 import { most } from "../src/roads/RoadTile.ts";
 import { readFile } from "node:fs/promises";
 import { readArchive, tileNumber } from "../src/roads/Archive.ts";
-import { packRoads, replacesOf, opened, roadTileOf } from "../src/roads/Pack.ts";
+import { buildingMarks, packRoads, replacesOf, opened, roadTileOf } from "../src/roads/Pack.ts";
 import { decodeRoadTile, encodeRoadTile, gridOrigin, gridTile } from "../src/roads/RoadTile.ts";
 import scene from "./control-scene.road.json" with { type: "json" };
 
@@ -328,6 +328,11 @@ describe("a large bridge", () => {
     let d: any;
     const b = bridged((b, all) => { b.parts[0].replaces = ["way/7", "relation/8"]; all.whole = whole; d = all; }), road = readRoads(d).road;
     expect(replacesOf(b, road)).toEqual({ "relation/8": "road:bridge/tower", "way/7": "road:bridge/tower" });
+    // The tower stands on the corner of four tiles, or within an eighth of one of it.
+    const [mark, ...more] = buildingMarks(b, road), [x, y] = b.plane.grid(15, 0, 0), near = (k: number, by: number) => Math.floor(k + by / 8);
+    expect(more).toEqual([]);
+    expect([mark![0], mark![2].toSorted()]).toEqual(["road:bridge/tower", ["relation/8", "way/7"]]);
+    expect(mark![1]).toEqual([near(x, -1.1), near(y, -1.1), near(x, 1.1), near(y, 1.1)]);
     for (const zoom of [14, 15, 16]) expect(packRoads(b, road, true).tiles.filter((t) => t.zoom === zoom).some((t) => decodeRoadTile(t.bytes).objects.some((o) => o.id === "road:bridge/tower"))).toBe(true);
     expect(replacesOf({ ...b, tiles: b.tiles.map((t) => ({ ...t, missing: "not whole" })) }, road)).toEqual({});
     expect(() => bridged((b) => (b.parts[0].replaces = ["tower"]))).toThrow(/a building is named way\/123/);

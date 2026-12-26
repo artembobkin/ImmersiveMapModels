@@ -25,6 +25,26 @@ export function replacesOf(built: Built, d: RoadDescription): Record<string, str
   return Object.fromEntries((d.bridges ?? []).flatMap((b) => b.parts.flatMap((p) => (there.has(`${b.id}/${p.id}`) ? (p.replaces ?? []).map((osm) => [osm, objectId(`${b.id}/${p.id}`)] as const) : []))).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
+/** An object, the tiles of zoom 15 its buildings are in, [west, north, east, south], and the buildings. */
+export type BuildingMark = [object: string, tiles: [number, number, number, number], buildings: string[]];
+
+/**
+ * The same as the site bakes it into the buildings' tiles. Where a building is, is taken from the part that stands for it,
+ * with an eighth of a tile more on every side, by which its outline may be larger.
+ */
+export function buildingMarks(built: Built, d: RoadDescription): BuildingMark[] {
+  const mine = new Map<string, string[]>();
+  for (const [osm, id] of Object.entries(replacesOf(built, d))) mine.set(id, [...(mine.get(id) ?? []), osm]);
+  return [...mine].map(([id, buildings]) => {
+    let [west, north, east, south] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const t of built.tiles) for (const o of t.objects) if (t.zoom === 16 && objectId(o.road) === id) for (let i = 0; i < o.positions.length; i += 3) {
+      const [x, y] = built.plane.grid(15, o.positions[i]!, o.positions[i + 1]!);
+      [west, north, east, south] = [Math.min(west, x), Math.min(north, y), Math.max(east, x), Math.max(south, y)];
+    }
+    return [id, [Math.floor(west - 1 / 8), Math.floor(north - 1 / 8), Math.floor(east + 1 / 8), Math.floor(south + 1 / 8)], buildings];
+  });
+}
+
 function markOf(m: Mark): TileMark {
   const kind = m.kind === "crosswalk" ? markCodes.crossing : m.kind === "stop-line" || m.kind === "text" ? markCodes[m.kind] : markCodes.arrow;
   const detail = m.kind.startsWith("arrow") ? Object.entries(arrowDetail).reduce((n, [way, code]) => n + (m.kind.includes(way) ? code : 0), 0) : 0;
