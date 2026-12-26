@@ -33,7 +33,7 @@ building's folder under `work/` and give it with `--file`.
    which. Find out its latitude and longitude, `find` it there, be sure it is the
    one meant, and `start --building` it. One that has a model by someone else
    cannot be modelled.
-   What is no building (a monument, a fountain, a bridge, a pier) is an object: see below.
+   What is no building (a monument, a fountain, a sculpture) is an object: see below.
 2. Photos, in this order:
    - `search_references` in `archive`, the site's own, always first;
    - then every other source, and each side that has no photo yet by its facade;
@@ -67,7 +67,9 @@ building, model it as that building instead.
 - `--size` is in metres: the plot it stands on and its height. A long one's length
   runs along `--bearing`, degrees clockwise from north (0 when left out). Give
   `start` again with a better size when the photos show another, then `use_photos`.
-- It may be of any size: a long bridge is one model, whole.
+- It may be of any size: it is one model, whole.
+- A bridge is no object: it is part of the roads and is not modelled on its own yet.
+  Tell the person so.
 - The map shows it from zoom 14 on. Its shadow is cast by a separate coarse model of
   under 50 triangles that is never seen: the tools call it zoom 13, and it is needed.
 - The steps are the same. The prompt may have the place already and `its name` in the

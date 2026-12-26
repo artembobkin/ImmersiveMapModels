@@ -14,7 +14,7 @@ A model is given to the map under CC0 1.0, free for anyone to use. It can be
 replaced by its author. A building that has a model by someone else cannot be
 modelled. The key in the prompt is yours and lasts a week.
 
-Things that are no buildings (a monument, a fountain, a bridge, a pier) can be
+Things that are no buildings (a monument, a fountain, a sculpture) can be
 modelled too, by their name and place. They replace nothing on the map.
 
 Photos are searched through the site: its own archive first, then the open and

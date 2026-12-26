@@ -84,7 +84,7 @@ function help(): string {
     return `${t.name}\n  ${t.description}\n  Arguments: ${Object.keys(properties).length ? JSON.stringify(properties) + (required.length ? ` Required: ${required.join(", ")}.` : "") : "none"}`;
   });
   return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key, and begin the building, or go on with it. Once the key is kept, --key may be left out.\n\n"
-    + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES]\n  Begin an object that is no building and replaces none: a monument, a fountain, a bridge, a pier. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object.\n\n"
+    + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES]\n  Begin an object that is no building and replaces none: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object.\n\n"
     + `find\n  The buildings round a place, each with its OSM id, its name, and whether the map has a model of it. \`at\` [latitude, longitude], \`name\` words of its name or address, \`radius\` metres (150 by default, ${farthest} at most).\n\n`
     + "use_photos\n  After finish_references: set the imported photos about the building, to model it from. Again after any later import.\n  Arguments: none\n\n"
     + `${lines.join("\n\n")}\n\nupload\n  Send the accepted model to the map again, if sending it after finish failed.\n  Arguments: none\n\n`
@@ -142,10 +142,17 @@ const next = "1. Find its photos: search_references in the archive first, then i
   + "2. use_photos, then get_task, and follow it until finish accepts the model. It is then put on the public map.\n"
   + "immersive help tells every command.";
 
+/** Whether a name is a bridge's: its first or its last word says so ("Pont Neuf", "Tower Bridge"), and not one in the middle, as of a monument to a bridge's builders. */
+export function isBridge(name: string): boolean {
+  const words = name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+  return [words[0], words.at(-1)].some((w) => !!w && /^(\p{L}*bridge|\p{L}*viaduct|\p{L}*overpass|\p{L}*brücke|\p{L}*brug|pont|ponte|puente|most|мост|путепровод|виадук|эстакада|міст)$/u.test(w));
+}
+
 /** An object begun, what the map's data has no building for. */
 async function startObject(options: ReadonlyMap<string, string>, at: { lat: number; lon: number }): Promise<void> {
   const name = options.get("object")!.trim(), size = options.get("size");
-  if (!size && options.has("bearing")) throw new Error("--bearing goes with --size: --size 120x18x10 --bearing 40");
+  if (!size && options.has("bearing")) throw new Error("--bearing goes with --size: --size 30x18x10 --bearing 40");
+  if (isBridge(name)) throw new Error("A bridge is part of the roads and is not modelled as an object of its own yet: tell the person, and stop here.");
   const plot = size ? plotOf(size, options.get("bearing")) : null, there = await objectAt(name, at.lat, at.lon);
   const folder = join(work, referenceKey(`object/${there.id}`)), { entry, resized } = await beginObject(environment(folder), name, there, plot);
   // What the map draws already would be drawn twice.
@@ -177,7 +184,7 @@ async function start(access: SiteAccess, options: ReadonlyMap<string, string>): 
   if (!osm || !at) {
     console.log("The key is good. Now the building: ask the person which, if they have not said. Find out its latitude and longitude, then\n"
       + "immersive find '{\"at\": [latitude, longitude], \"name\": \"words of its name\"}'\n"
-      + "What is no building (a monument, a bridge, a pier) is begun as an object: immersive start --object \"Name\" --at latitude,longitude --size LENGTHxWIDTHxHEIGHT");
+      + "What is no building (a monument, a fountain, a sculpture) is begun as an object: immersive start --object \"Name\" --at latitude,longitude --size LENGTHxWIDTHxHEIGHT");
     return true;
   }
   // One that stands in another, or has others in it, is modelled whole.

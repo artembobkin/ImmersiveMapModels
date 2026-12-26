@@ -9,7 +9,7 @@ import { modelZooms } from "../src/archive/ModelZooms.ts";
 import { bakePieces, pieceInputs } from "../src/archive/Pieces.ts";
 import { modelCounts, modelShadow, readPiece } from "../src/archive/PieceTile.ts";
 import { DiskFiles } from "../src/cli/Disk.ts";
-import { plotOf } from "../src/cli/main.ts";
+import { isBridge, plotOf } from "../src/cli/main.ts";
 import { objectFiles, objectAt, upload, type ObjectPlace } from "../src/cli/Site.ts";
 import { beginObject, plotCorners } from "../src/cli/Task.ts";
 import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
@@ -96,7 +96,7 @@ it("is searched for by its name, place and plot", async () => {
 });
 
 it("is searched for near its place when it is longer than a search goes", () => {
-  const long = plotCorners([lon, lat], { ...plot, length: 3000 }), { outline } = searchWords({ name: "Bridge", lat, lon, outline: long, tall: 30 }, { lat, lon });
+  const long = plotCorners([lon, lat], { ...plot, length: 3000 }), { outline } = searchWords({ name: "Wall", lat, lon, outline: long, tall: 30 }, { lat, lon });
   for (const [x, y] of outline!.split(";").map((c) => c.split(",").map(Number))) expect(Math.hypot((x! - lon) * Math.cos((lat * Math.PI) / 180) * 111_320, (y! - lat) * 110_574)).toBeLessThan(600);
 });
 
@@ -122,6 +122,11 @@ it("is filed where the site says, and sent by its name and place", async () => {
   await upload(env.files, entry, { object: "Column", at: `${lat},${lon}` });
   const form = answers.mock.lastCall![1]!.body as FormData;
   expect([form.get("object"), form.get("at"), form.get("tile"), form.has("building"), form.has("pieces/z13.tile")]).toEqual(["Column", "41.9,12.4", place.tile, false, false]);
+});
+
+it("is no bridge, which is of the roads", () => {
+  for (const name of ["Ha'penny Bridge", "Pont Neuf", "Крымский мост", "Köhlbrandbrücke"]) expect(isBridge(name)).toBe(true);
+  for (const name of ["Buckingham Fountain", "Памятник строителям моста у реки", "Monument to the bridge builders"]) expect(isBridge(name)).toBe(false);
 });
 
 it("has its size given in metres", () => {

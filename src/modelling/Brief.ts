@@ -73,7 +73,7 @@ export function brief(of: BriefOf): string {
   const named = (glass: boolean) => of.palette.landmark.filter((c) => Palette.isGlass(c[0]) === glass).map((c) => `${c[0]} ${c[1]}`).join(", ");
   const colours = named(false), tints = named(true);
   const { object } = of;
-  const it = object ? `THE OBJECT: ${of.name}. It is NO BUILDING: a monument, a fountain, a bridge, a pier or the like. The map's data has no outline
+  const it = object ? `THE OBJECT: ${of.name}. It is NO BUILDING: a monument, a fountain, a sculpture or the like. The map's data has no outline
 of it, so its place is a point and the "walls" below are the four sides of the PLOT round it, laid out by the size given at the start
 (${of.height} m tall there). They tell which way things face and are no walls of its own: never build the plot.
   Give every solid a form and a place of its own, by \`at\`, \`ring\` or \`path\`. b.block and b.form take the plot for their outline when given no \`ring\`: always give one.
@@ -83,8 +83,7 @@ of it, so its place is a point and the "walls" below are the four sides of the P
   nor the houses by it. The map does not set it on relief: its ground is z 0, and its foot goes a little below that.
   THE MAP SHOWS IT FROM ZOOM 14 ON. Its SHADOW is cast by a separate coarse model that is never seen on the map, the one the tools
   call zoom 13: a few plain solids with its true outline and height, under ${may[0]} triangles, of any colour. Where a part is too fine for that, give the shadow a form of its own with if (b.zoom === 13).
-  Model the whole of it, however long: it is never cut into pieces. A bridge is its deck, piers, arches or cables and pylons,
-  its ends coming down to the ground or the bank, and the water under it is the map's.
+  Model the whole of it, however large: it is never cut into pieces.
   WHAT IS SAID OF BUILDINGS BELOW IS NOT OF IT: storeys, windows on every wall, curtain walls, bare walls, entrances and shops. Give windows and
   glass only where the photos show them. A plain stone or metal face stays plain.`
     : `THE BUILDING: ${of.name} (${of.osm}), OSM tags ${JSON.stringify(of.tags)}, OSM height ${of.height} m.
@@ -164,8 +163,7 @@ STYLE AND EVIDENCE. ${object ? objectStyle : mapStyle}
   the silhouette. Keep the footprint, shared edges, storey lines and axes true. Do not add detail the photos contradict.
 
 ${object ? `HOW IT IS BUILT. A statue is a few plain solids that give its pose and outline (b.sweep, b.loft, b.hull, b.ball, Manifold) on its pedestal (b.box, b.prism,
-  b.profile). A column or an obelisk is one b.form or b.cylinder. A bridge is one deck (b.extrude or a long b.prism), its piers and arches repeated by a loop, its
-  cables a few thick b.beam. A fountain's water is a plain solid in the palette's nearest light blue or white, never glass.` : `TWO WAYS TO BUILD, chosen before the first part:
+  b.profile). A column or an obelisk is one b.form or b.cylinder. A fountain's water is a plain solid in the palette's nearest light blue or white, never glass.` : `TWO WAYS TO BUILD, chosen before the first part:
   An ordinary house, a row of storeys behind flat walls, is b.block with its openings cut in.
   A building known by its FORM, a tower, a high-rise, a spire, a mast, a stadium, a modern museum, is ONE CLEAN SKIN: b.form through a
   few sections, its windows large flat panels of colour lying in the leaning faces, a soft gradient over it all (b.gradient). Make it as a
