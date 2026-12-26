@@ -11,7 +11,7 @@ import { modelCounts, modelShadow, readPiece } from "../src/archive/PieceTile.ts
 import { DiskFiles } from "../src/cli/Disk.ts";
 import { isBridge, plotOf } from "../src/cli/main.ts";
 import { objectFiles, objectAt, upload, type ObjectPlace } from "../src/cli/Site.ts";
-import { beginObject, plotCorners } from "../src/cli/Task.ts";
+import { beginObject, plotCorners, usePhotos } from "../src/cli/Task.ts";
 import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { loadFont } from "../src/generator/Letters.ts";
 import { loadManifold } from "../src/generator/model/Union.ts";
@@ -122,6 +122,20 @@ it("is filed where the site says, and sent by its name and place", async () => {
   await upload(env.files, entry, { object: "Column", at: `${lat},${lon}` });
   const form = answers.mock.lastCall![1]!.body as FormData;
   expect([form.get("object"), form.get("at"), form.get("tile"), form.has("building"), form.has("pieces/z13.tile")]).toEqual(["Column", "41.9,12.4", place.tile, false, false]);
+});
+
+it("may be a thing made up, modelled from the person's words with no photo", async () => {
+  const env = await empty(), { entry } = await beginObject(env, "Red whale", place, plot, "a red whale, jumping");
+  const said = async (name: string, args = {}) => (await new AgentTools(env, entry).call(name, args)).content.map((c) => (c.type === "text" ? c.text : "")).join("");
+  const brief = await said("get_task");
+  expect(brief).toContain('"a red whale, jumping"');
+  expect(brief).not.toContain("THE PHOTOS:");
+  expect(await said("add_colour", { name: "whale", colour: "#C8302E" })).toMatch(/lm_own_whale #\w{6} is made/);
+  expect(await readJSON(env.files, `${entry.folder}credits.json`)).toMatchObject({ photos: [] });
+  await expect(usePhotos(env, entry)).rejects.toThrow("from no photo");
+  // Begun again without the words, it is the same thing.
+  await beginObject(env, "Red whale", place, null);
+  expect(await said("get_task")).toContain("a red whale, jumping");
 });
 
 it("is no bridge, which is of the roads", () => {

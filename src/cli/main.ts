@@ -1,7 +1,7 @@
 // The command an agent models a building with, one call a run:
 //
 //   immersive start --key KEY [--building way/123 --at lat,lon] [--site https://...]
-//   immersive start --object "Name" --at lat,lon --size 12x12x20 [--bearing 40]
+//   immersive start --object "Name" --at lat,lon --size 12x12x20 [--bearing 40] [--described "a thing made up"]
 //   immersive find '{"at": [lat, lon], "name": "..."}'
 //   immersive <command> ['{"json": "arguments"}'] [--args arguments.json] [--file code=part.js]
 //
@@ -65,7 +65,7 @@ export async function readLine(line: readonly string[]): Promise<Asking> {
       const m = /^(\w+)=(.+)$/.exec(value);
       if (!m) throw new Error("--file is an argument's name and the file it is read from: --file code=part.js");
       args[m[1]!] = await readFile(m[2]!, "utf8");
-    } else if (["--key", "--site", "--building", "--object", "--at", "--size", "--bearing"].includes(word)) options.set(word.slice(2), value);
+    } else if (["--key", "--site", "--building", "--object", "--at", "--size", "--bearing", "--described"].includes(word)) options.set(word.slice(2), value);
     else throw new Error(`No option ${word}.`);
   }
   return { command, args, options };
@@ -84,7 +84,7 @@ function help(): string {
     return `${t.name}\n  ${t.description}\n  Arguments: ${Object.keys(properties).length ? JSON.stringify(properties) + (required.length ? ` Required: ${required.join(", ")}.` : "") : "none"}`;
   });
   return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key, and begin the building, or go on with it. Once the key is kept, --key may be left out.\n\n"
-    + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES]\n  Begin an object that is no building and replaces none: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object.\n\n"
+    + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES] [--described \"WORDS\"]\n  Begin an object that is no building and replaces none: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.\n\n"
     + `find\n  The buildings round a place, each with its OSM id, its name, and whether the map has a model of it. \`at\` [latitude, longitude], \`name\` words of its name or address, \`radius\` metres (150 by default, ${farthest} at most).\n\n`
     + "use_photos\n  After finish_references: set the imported photos about the building, to model it from. Again after any later import.\n  Arguments: none\n\n"
     + `${lines.join("\n\n")}\n\nupload\n  Send the accepted model to the map again, if sending it after finish failed.\n  Arguments: none\n\n`
@@ -153,8 +153,10 @@ async function startObject(options: ReadonlyMap<string, string>, at: { lat: numb
   const name = options.get("object")!.trim(), size = options.get("size");
   if (!size && options.has("bearing")) throw new Error("--bearing goes with --size: --size 30x18x10 --bearing 40");
   if (isBridge(name)) throw new Error("A bridge is part of the roads and is not modelled as an object of its own yet: tell the person, and stop here.");
+  const words = options.get("described")?.trim();
+  if (words === "") throw new Error("--described is what the person wants to stand there, in their words.");
   const plot = size ? plotOf(size, options.get("bearing")) : null, there = await objectAt(name, at.lat, at.lon);
-  const folder = join(work, referenceKey(`object/${there.id}`)), { entry, resized } = await beginObject(environment(folder), name, there, plot);
+  const folder = join(work, referenceKey(`object/${there.id}`)), { entry, resized } = await beginObject(environment(folder), name, there, plot, words), made = (await readJSON<LandmarkJSON>(new DiskFiles(folder), `${entry.folder}landmark.json`))?.object?.described;
   // What the map draws already would be drawn twice.
   const stands = (await buildingsNear(tileCut, there.centre[1], there.centre[0], 60)).filter((b) => b.far < b.across / 2);
   if (stands.length) {
@@ -162,7 +164,8 @@ async function startObject(options: ReadonlyMap<string, string>, at: { lat: numb
       + `immersive start --building ${stands[0]!.osm} --at ${stands[0]!.lat.toFixed(6)},${stands[0]!.lon.toFixed(6)} instead. If the object stands on it or beside it, go on.`);
   }
   console.log(`"${entry.name}", an object that is no building and replaces none, is begun in ${folder}.${there.yours ? " The map has a model of it by this person, which the new one will replace." : ""}\n`
-    + (resized ? "Its size is set anew: call use_photos again if it was called before, and look at view_above.\n" : "") + next);
+    + (resized ? `Its size is set anew: ${made ? "" : "call use_photos again if it was called before, and "}look at view_above.\n` : "")
+    + (made ? "It is a thing made up: no photo is searched for. Call get_task, and follow it until finish accepts the model. It is then put on the public map.\nimmersive help tells every command." : next));
 }
 
 /** The key kept for the commands after it, once the site takes it, and the building begun when one is named. */

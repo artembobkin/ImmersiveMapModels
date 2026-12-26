@@ -72,8 +72,8 @@ export class LandmarkSource {
   readonly centre: readonly [number, number];
   readonly altitude: number;
   readonly buildings: readonly Building[];
-  /** Said of an object that is no building: how far from its centre it may reach, in metres. */
-  readonly object: { reach: number } | undefined;
+  /** Said of an object that is no building: how far from its centre it may reach, in metres, and for a thing made up the person's words of it. */
+  readonly object: { reach: number; described?: string } | undefined;
   private courtyardsCache: Courtyard[] | undefined;
 
   constructor(landmark: unknown) {
@@ -83,8 +83,8 @@ export class LandmarkSource {
     const c = Array.isArray(cRaw) && cRaw.every((x) => typeof x === "number") && cRaw.length >= 2 ? (cRaw as number[]) : [0, 0];
     this.centre = [c[0]!, c[1]!];
     this.altitude = typeof json["altitude_m"] === "number" ? json["altitude_m"] : 0;
-    const reach = num(asObject(json["object"])?.["reach"]);
-    this.object = reach === undefined ? undefined : { reach };
+    const object = asObject(json["object"]), reach = num(object?.["reach"]), described = object?.["described"];
+    this.object = reach === undefined ? undefined : { reach, ...(typeof described === "string" ? { described } : {}) };
     const k = Math.cos((c[1]! * Math.PI) / 180) * 111_320.0;
     const metres = (p: number[]): P2 => ({ x: (p[0]! - c[0]!) * k, y: (p[1]! - c[1]!) * 110_574 });
     const list = Array.isArray(json["buildings"]) && json["buildings"].every((b) => asObject(b)) ? (json["buildings"] as unknown[]) : [];

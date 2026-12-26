@@ -17,7 +17,7 @@ const root = resolve(import.meta.dirname, ".."), windows = process.platform === 
 const place = await mkdtemp(join(tmpdir(), "immersive ")), here = join(place, "models");
 const lon = 12.4, lat = 41.9, id = "way/7", side = 1.5e-4, tall = 15;
 // The object's: the tile of the place and the site's name of it.
-const tile = [Math.floor(((lon + 180) / 360) * 2 ** 15), Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 15)], slug = "column-at-4190000n-1240000e";
+const tile = [Math.floor(((lon + 180) / 360) * 2 ** 15), Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 15)], slugOf = (name) => `${name.toLowerCase().replace(" ", "-")}-at-4190000n-1240000e`;
 
 const sent = [], colours = JSON.parse(await readFile(join(root, "test", "palette.json"), "utf8"));
 const site = createServer((request, response) => {
@@ -27,7 +27,10 @@ const site = createServer((request, response) => {
     if (request.headers.authorization !== "Bearer smoke") answer(401, { error: "no key" });
     else if (pathname === "/api/generator/modelled") answer(200, {});
     else if (pathname === "/api/generator/palette") answer(200, colours);
-    else if (pathname === "/api/generator/object") answer(200, { tile: `15/${tile.join("/")}`, slug, id: `${tile.join("-")}-${slug}`, centre: [lon, lat], reach: 250 });
+    else if (pathname === "/api/generator/object") {
+      const slug = slugOf(new URL(request.url, "http://localhost").searchParams.get("name"));
+      answer(200, { tile: `15/${tile.join("/")}`, slug, id: `${tile.join("-")}-${slug}`, centre: [lon, lat], reach: 250 });
+    }
     else if (pathname.startsWith("/api/generator/osm/tiles/")) {
       const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => [lon + x * side, lat + y * side]);
       answer(200, { type: "FeatureCollection", features: [{ type: "Feature", id, properties: { building: "yes", name: "Town hall", height: String(tall) }, geometry: { type: "Polygon", coordinates: [ring] } }] });
@@ -136,7 +139,7 @@ try {
 
   // An object that is no building, on the same photos: bare walls and no windows are right for it, reaching too far is not.
   await ok("start", null, /an object that is no building/, "--object", "Column", "--at", `${lat},${lon}`, "--size", "24x24x15");
-  const column = `object-${tile.join("-")}-${slug}`, its = ["--building", column];
+  const column = `object-${tile.join("-")}-${slugOf("Column")}`, its = ["--building", column];
   await photographed(column);
   await ok("use_photos", null, /4 photos/, ...its);
   await ok("get_task", null, /THE OBJECT: Column/, ...its);
@@ -155,6 +158,15 @@ try {
   assert.match(fields, /name="object"\r\n\r\nColumn\r\n/);
   assert.ok(!fields.includes('name="building"'), "an object is sent as a building");
   assert.ok(!fields.includes("z13"), "an object is sent with a model of zoom 13");
+
+  // One that the person makes up: from their words, with no photo.
+  await ok("start", null, /a thing made up/, "--object", "Red whale", "--at", `${lat},${lon}`, "--size", "24x12x9", "--described", "a red whale");
+  const whale = ["--building", `object-${tile.join("-")}-${slugOf("Red whale")}`];
+  await ok("get_task", null, /"a red whale"/, ...whale);
+  await ok("view_above", null, null, ...whale);
+  await ok("set_part", { name: "whale", zoom: 13 }, /PICTURE/, "--file", `code=${code}`, ...whale);
+  await ok("finish", null, /look at the whole model/, ...whale);
+  await ok("finish", null, /On the public map/, ...whale);
 
   if (process.argv[2]) await cp(shown, resolve(process.argv[2]), { recursive: true });
   console.log(`All of it works on ${process.platform} ${process.arch}: ${pictures.length} pictures, a model of ${Math.round(sent[0].length / 1024)} KB sent.`);

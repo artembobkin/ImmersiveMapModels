@@ -55,8 +55,8 @@ export interface BriefOf {
   size: number;
   /** The person said it is a widely known building. */
   known: boolean;
-  /** It is an object, no building. */
-  object?: boolean;
+  /** It is an object, no building; `described` the person's words of a thing made up, which has no photos. */
+  object?: { described?: string };
 }
 
 export function brief(of: BriefOf): string {
@@ -72,12 +72,18 @@ export function brief(of: BriefOf): string {
     + (p.placed ? " [placed by you]" : p.doubt ? ` [SIDE NOT SURE: ${p.doubt}]` : "")).join("\n");
   const named = (glass: boolean) => of.palette.landmark.filter((c) => Palette.isGlass(c[0]) === glass).map((c) => `${c[0]} ${c[1]}`).join(", ");
   const colours = named(false), tints = named(true);
-  const { object } = of;
+  const { object } = of, wished = object?.described;
   const it = object ? `THE OBJECT: ${of.name}. It is NO BUILDING: a monument, a fountain, a sculpture or the like. The map's data has no outline
 of it, so its place is a point and the "walls" below are the four sides of the PLOT round it, laid out by the size given at the start
 (${of.height} m tall there). They tell which way things face and are no walls of its own: never build the plot.
   Give every solid a form and a place of its own, by \`at\`, \`ring\` or \`path\`. b.block and b.form take the plot for their outline when given no \`ring\`: always give one.
-  Take its real size, turn and place from view_above and the photos. When they say otherwise than the plot, trust them: x and y need not be centred
+${wished ? `  IT IS A THING MADE UP, that the person wants to stand here. There are no photos of it and none are to be searched for. Their words:
+    "${wished}"
+  Model what they say: its form, size, colours and mood. What they left open is yours to choose, simply and well, fit for the place view_above shows.
+  Where something that matters is unclear (what it is, how large, which way it faces), ask them before you build. All that is said below of photos,
+  of view_photo, photo_colour and render_view is for things that have photos: leave it out, and compare the model with their words instead, in the
+  pictures of set_part, inspect, view_zoom and finish. A colour the palette has none near to is made with add_colour, without \`photo\`.
+` : ""}  Take its real size, turn and place from view_above and the photos. When they say otherwise than the plot, trust them: x and y need not be centred
   on 0, 0. If the plot is far too small or large, so that it frames the photos wrongly, stop and give start again with a better --size and --bearing, then use_photos.
   It stands beside the map's own buildings, roads and water and replaces none. Model it alone, not the square, street or water round it
   nor the houses by it. The map does not set it on relief: its ground is z 0, and its foot goes a little below that.
@@ -88,7 +94,7 @@ of it, so its place is a point and the "walls" below are the four sides of the P
   glass only where the photos show them. A plain stone or metal face stays plain.`
     : `THE BUILDING: ${of.name} (${of.osm}), OSM tags ${JSON.stringify(of.tags)}, OSM height ${of.height} m.
 ${glazing ? `The map draws curtain walls with ${glass}. Window lighting is "${glazing.windows}".\n` : ""}`.trimEnd();
-  return `You model one real ${object ? "object, which is no building," : "building"} in 3D for a city map, as true to its photos as you can, by writing JavaScript.
+  return `You model one ${wished ? "object that the person wants to stand on the map" : object ? "real object, which is no building," : "real building"} in 3D for a city map, as true to ${wished ? "the person's words" : "its photos"} as you can, by writing JavaScript.
 There is no recipe: you place every solid yourself. The solids are built by the map's own generator (windows and doors are cut
 into the walls, with reveals, sills and glass) and united into one shell. Only the palette is fixed.
 
@@ -138,7 +144,7 @@ You see the photos and know what you are modelling, so you say it, as you model:
   with the frames and transoms visible in the photos.
   Use inspect with \`rooms: true\` before finishing. Check that each balcony and each continuous hall has one colour across its lit panes.
 
-THE PHOTOS:
+${wished ? "" : `THE PHOTOS:
 ${shots}
 Call view_photo for every photo before you model: the sides differ from each other. In a photo you are shown,
 everything but this building is blacked out and the building is framed in red: model what is inside the frame and
@@ -154,7 +160,7 @@ says; when it does not fit its label, say which walls it shows with place_photo,
 could not place.
 
 ${additionalReferences}
-
+`}
 STYLE AND EVIDENCE. ${object ? objectStyle : mapStyle}
   Read the actual rhythm first (storeys, window groups and blank piers), entrance and stair axes, bays, corner treatment,
   setbacks, roof profile and materials. Split long elevations at these breaks. Never derive every side from a common grid.
@@ -352,7 +358,7 @@ ask for speed, or for the finest model you can make, work so. Nothing here asks 
    the entrances and shop fronts. Give each part its \`zoom\` with set_part (or all at once with plan, which is optional).
    set_part answers with the part from close by beside the same place cut out of a photo: correct what is wrong
    in it, giving the part again as often as it takes.
-3. For each facade in FACADE CHECKS, use view_photo, then render_view with a matching photo after the last edit.
+3. ${wished ? "Look at it from every side with inspect and view_zoom, and correct what does not fit the person's words. What follows is for things with photos.\n   " : ""}For each facade in FACADE CHECKS, use view_photo, then render_view with a matching photo after the last edit.
    Compare materials, entrance axes, window group spacing, blank areas, silhouette and ornament. Correct mistakes
    with set_part and compare again. Inspect a close detail and view_zoom 13 and 14. A thumbnail or aerial alone
    never verifies a street facade. Report the sources actually used and any unverified sides.

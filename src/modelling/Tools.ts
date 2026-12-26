@@ -89,7 +89,7 @@ export const definitions: ToolDefinition[] = [
   { name: "photo_colour", description: "Measure a material's colour in a photo: the middle colour of `box` ([left, top, right, bottom], fractions of the photo), and the palette's nearest to it. Take a small box of the one material, in daylight, with no sky mirrored in it, no deep shade and no sunset, and measure it in two or three photos. Set glass to true for a glass wall.",
     inputSchema: { type: "object", properties: { photo: { type: "integer" }, box: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 }, glass: { type: "boolean" } }, required: ["photo", "box"] } },
   { name: "add_colour", description: "Make a colour of this building's own, when a photo plainly shows one the palette has none near to. Measure it with photo_colour first. `name` is a short word (copper_panel), `colour` #RRGGBB, `photo` the photo that shows it, `glass` true for a glass wall. It answers the name to use in the parts, lm_own_<name> or lm_glass_own_<name>. The same name given again changes the colour. At most " + ownMost + ".",
-    inputSchema: { type: "object", properties: { name: { type: "string" }, colour: { type: "string" }, photo: { type: "integer" }, glass: { type: "boolean" } }, required: ["name", "colour", "photo"] } },
+    inputSchema: { type: "object", properties: { name: { type: "string" }, colour: { type: "string" }, photo: { type: "integer" }, glass: { type: "boolean" } }, required: ["name", "colour"] } },
   { name: "flat_photo", description: "A wall laid flat out of a photo that looks at it from the side: the wall as seen from straight before it, its windows square, on a grid of the wall's own metres (s along it from its left end, z up from the ground). To read off where the windows and doors stand and how large they are. `wall`: the wall, when it is not the one the photo faces most.",
     inputSchema: { type: "object", properties: { photo: { type: "integer" }, wall: { type: "integer" } }, required: ["photo"] } },
   { name: "place_photo", description: "Say which side a photo really shows, when what you see in it (the houses and the street round the building, the same windows, door or sign as in another photo) does not fit the side it is said to show: `walls` is the wall it faces, or two walls that meet at the corner it looks at, the one faced most first. The photo is given whole from then on.",
@@ -360,6 +360,10 @@ export class ModellingTools {
   private async facadeChecks(work: Work) {
     const { source, photos } = this.env;
     const building = source.buildings.find((b) => !b.part) ?? source.buildings[0]!;
+    if (source.object?.described) {
+      const pending = work.above ? [] : ["call view_above to see the place it is to stand in"];
+      return { pending, report: pending.length ? `\nBefore acceptance:\n- ${pending.join("\n- ")}` : "", missing: [] };
+    }
     if (source.isMonument && !source.object) return { pending: [], report: "", missing: [] };
     return facadeReview(work, photos, await this.env.evidence(building.osm, this.outline(), photos));
   }
@@ -374,7 +378,7 @@ export class ModellingTools {
         const building = this.env.source.buildings.find((b) => !b.part) ?? this.env.source.buildings[0]!;
         const windows = await this.lighting();
         const glazing = { ...storeysOf(this.env.source.buildings), windows };
-        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true, object: this.env.source.object !== undefined })
+        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true, ...(this.env.source.object ? { object: this.env.source.object } : {}) })
           + `\nMap origin [longitude, latitude]: [${this.env.source.centre}].` + going + (await this.facadeChecks(work)).report + this.left(work))];
       }
       case "view_photo": {
@@ -466,7 +470,8 @@ export class ModellingTools {
           jpeg(await beside(this.env.imaging, [part], Math.min(500, Math.max(120, part.height))))];
       }
       case "add_colour": {
-        const p = this.photoOf(args["photo"]), own = work.colours ?? [];
+        // A thing made up has no photo: its colours are the person's words'.
+        const p = this.env.source.object?.described ? null : this.photoOf(args["photo"]), own = work.colours ?? [];
         const made = ownColour(this.env.palette, own, { name: args["name"], colour: args["colour"], glass: args["glass"] === true });
         const before = own.find((c) => c[0] === made[0]);
         work.colours = [...own.filter((c) => c !== before), made];
@@ -477,7 +482,7 @@ export class ModellingTools {
         }
         await this.save();
         const asked = String(args["colour"]).toUpperCase();
-        return [text(`${made[0]} ${made[1]} is ${before ? "changed" : "made"}, from photo ${p.id}${asked === made[1] ? "" : ` (${asked} softened to stand with the map's other colours)`}. Use it by that name in any part, then compare it with the photo in render_view.${this.left(work)}`)];
+        return [text(`${made[0]} ${made[1]} is ${before ? "changed" : "made"}${p ? `, from photo ${p.id}` : ""}${asked === made[1] ? "" : ` (${asked} softened to stand with the map's other colours)`}. Use it by that name in any part${p ? ", then compare it with the photo in render_view" : ""}.${this.left(work)}`)];
       }
       case "plan": {
         work.plan = readPlan(args["parts"]);
@@ -670,7 +675,7 @@ export class ModellingTools {
           return [text("Not accepted yet: look at the whole model from its four corners first, every side, the ones no photo shows too. "
             + (this.env.source.object ? "" : "Is any wall missing or open, the floor or the far side seen through it? ")
             + "Does anything float or end in the air? "
-            + "Does each side read as the photos show it? Fix what is wrong with set_part. If nothing is, call finish again: "
+            + `Does each side read as ${this.env.source.object?.described ? "the person described it" : "the photos show it"}? Fix what is wrong with set_part. If nothing is, call finish again: `
             + "it accepts the model when nothing changed since this look.\n"
             + "The last picture is the four zooms' models beside each other, 16, 15, 14, 13: the map changes one for another as the person comes nearer. "
             + "Are their colours the same, the building only gaining detail? If one is another colour, correct what that zoom leaves out or fills with one colour. "

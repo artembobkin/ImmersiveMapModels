@@ -108,9 +108,10 @@ const same = (a: Plot, b: Plot) => a.length === b.length && a.width === b.width 
 /**
  * The work on an object begun, a thing the map's data has no building for, on a plot of the size given. Begun before, it is
  * gone on with, its plot set anew when another is given: `resized` says so, for its photos are then to be set about it again.
+ * With `words` it is a thing made up, modelled as the person describes it and from no photo.
  * Its place is in its name on the site, so another place is another object.
  */
-export async function beginObject(env: Environment, name: string, place: ObjectPlace, given: Plot | null): Promise<{ entry: LandmarkEntry; resized: boolean }> {
+export async function beginObject(env: Environment, name: string, place: ObjectPlace, given: Plot | null, words?: string): Promise<{ entry: LandmarkEntry; resized: boolean }> {
   const { files } = env, id = `object/${place.id}`, folder = `tiles/${place.tile}/landmarks/${place.slug}/`, search = referencePath(referenceKey(id));
   const [lon, lat] = place.centre;
   await freshPalette(files, env.paletteAt, lat, lon);
@@ -118,15 +119,20 @@ export async function beginObject(env: Environment, name: string, place: ObjectP
   if (!plot) throw new Error("Say how large the object is, in metres: --size LENGTHxWIDTHxHEIGHT, as 12x12x20. A long one's length runs along --bearing, degrees clockwise from north.");
   if (Math.hypot(plot.length, plot.width) / 2 > place.reach) throw new Error(`An object may reach ${place.reach} m from its place, and one of ${plot.length} by ${plot.width} m reaches farther: check --size, it is in metres.`);
   const resized = !!before && !same(before.plot, plot);
+  const described = words ?? before?.object?.described, object = { reach: place.reach, ...(described ? { described } : {}) };
+  if (words) {
+    await writeJSON(files, `${folder}photos.json`, { photos: [], detail: "close" } satisfies PhotosFile);
+    await writeJSON(files, `${folder}credits.json`, { model: modelLicense, written: new Date().toISOString(), photos: [] });
+  }
   if (before && !resized) {
     // How far it may reach is the site's to say, and may have changed.
-    if (before.object?.reach !== place.reach) await writeJSON(files, `${folder}landmark.json`, { ...before, object: { reach: place.reach } });
+    await writeJSON(files, `${folder}landmark.json`, { ...before, object });
     return { entry: (await building(env))!, resized };
   }
   const outline = plotCorners(place.centre, plot), tags = { name };
   const landmark: LandmarkJSON & { plot: Plot } = {
     id: place.slug, name, tile: place.tile, created: before?.created ?? new Date().toISOString(), centre: place.centre, attribution: "", plot,
-    object: { reach: place.reach },
+    object,
     buildings: [{ osm: id, part: false, tags, min_height_m: 0, height_m: plot.height, outline: [[[...outline, outline[0]!]]], monument: true }],
   };
   const task: ReferenceTask = {
@@ -144,6 +150,7 @@ export async function beginObject(env: Environment, name: string, place: ObjectP
 export async function usePhotos(env: Environment, entry: LandmarkEntry): Promise<number> {
   const { files } = env, at = entry.folder;
   const source = new LandmarkSource(await readJSON<unknown>(files, `${at}landmark.json`));
+  if (source.object?.described) throw new Error("This object is modelled as the person described it, from no photo: go on with get_task.");
   const osmId = source.buildings.find((b) => !b.part)?.osm ?? source.buildings[0]!.osm;
   const search = await readJSON<ReferenceTask>(files, referencePath(referenceKey(osmId)));
   if (!search?.done) throw new Error("finish_references first: every side searched and every frame looked at.");

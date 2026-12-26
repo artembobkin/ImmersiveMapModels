@@ -50,12 +50,12 @@ export class AgentTools {
     const { env, entry } = this, { files, imaging } = env;
     const source = new LandmarkSource(await readJSON<unknown>(files, `${entry.folder}landmark.json`));
     const kept = await readJSON<PhotosFile>(files, `${entry.folder}photos.json`);
-    if (!kept?.photos.length) throw new Error("The building has no photos to model it from yet: search_references, import_references the good ones, review_reference_frames, finish_references, then use_photos.");
+    if (!kept?.photos.length && !source.object?.described) throw new Error("The building has no photos to model it from yet: search_references, import_references the good ones, review_reference_frames, finish_references, then use_photos.");
     return new ModellingTools({
       files, folder: entry.folder, source, palette: await keptPalette(files, env.paletteAt, source.centre[1], source.centre[0]), imaging,
-      photos: kept.photos, photo: (id, size) => env.photos.picture(id, size), renderer: () => env.renderer(),
+      photos: kept?.photos ?? [], photo: (id, size) => env.photos.picture(id, size), renderer: () => env.renderer(),
       evidence: (osm, ring, photos) => this.references.evidence(osm, source.centre, ring, photos),
-      aboveTile: fetchTile, detail: kept.detail ?? "close", changed: () => {},
+      aboveTile: fetchTile, detail: kept?.detail ?? "close", changed: () => {},
       surroundings: () => env.tileCut(entry.tile).then((cut) => surroundingsOf(cut, source.centre, source.buildings.map((b) => b.osm))),
     });
   }
