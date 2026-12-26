@@ -12,7 +12,7 @@ import { v3 } from "../generator/Vec.ts";
 import { type RoadZoom, bridgeBudget, budget, buildRoads, roadZooms } from "./Build.ts";
 import { RoadRefusal, readRoads } from "./Description.ts";
 import { readArchive, tileNumber } from "./Archive.ts";
-import { opened, packRoads } from "./Pack.ts";
+import { opened, packRoads, replacesOf } from "./Pack.ts";
 import { type View, view } from "./Preview.ts";
 import { decodeRoadTile } from "./RoadTile.ts";
 
@@ -24,7 +24,11 @@ try {
   // Everything is packed to be looked at and weighed; the archive has the whole tiles alone.
   const { archive } = packRoads(built, read.road), trial = packRoads(built, read.road, true), written = readArchive(trial.archive!);
   const sizes = trial.tiles.map((t) => ({ bytes: t.bytes.length, gzipped: gzipSync(t.bytes).length }));
-  if (archive) await writeFile(join(out, "roads.pmtiles"), archive);
+  if (archive) {
+    await writeFile(join(out, "roads.pmtiles"), archive);
+    // Beside it, which of the map's buildings are not drawn where a road tile is, and by which object of it.
+    await writeFile(join(out, "replaces.json"), `${JSON.stringify(replacesOf(built, read.road), null, 1)}\n`);
+  }
   await mkdir(join(out, "tiles"), { recursive: true });
   for (const t of trial.tiles) await writeFile(join(out, "tiles", `${t.zoom}-${t.x}-${t.y}.imrd`), t.bytes);
   await writeFile(join(out, "report.json"), JSON.stringify({ ...built.report, tiles: built.report.tiles.map((t, i) => ({ ...t, ...sizes[i] })) }, null, 1));

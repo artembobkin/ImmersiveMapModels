@@ -68,6 +68,10 @@ truss and a pier meet it by themselves.
 - `hangers` of a cable or an arch, and `stays` from a tower to places along the deck.
 - `truss` along the deck, `beams` across it, `pier` from the ground to the deck's underside, a long one being an abutment.
 
+A part that the map has as a building too names it in `replaces`: `["way/123"]`. The builder writes `replaces.json` beside the archive,
+`{"way/123": "road:<bridge>/<part>"}`, and the map does not draw that building while the road tile is shown. Such a part is drawn at
+every zoom. An object's name in the tiles is `road:` and its name here, the same in every tile and at every zoom.
+
 Zoom 14 has towers without openings, main cables and piers; 15 adds openings, cornices and the trusses' upper chords; 16 has everything.
 Thin parts are rods of three sides. The construction has a limit of its own, 12,000 triangles a tile at every zoom, and is no part of
 the roads' count; the deck, its sides and the plain piers of `structures` are. Refused: a road through a tower's or a pier's stone, a

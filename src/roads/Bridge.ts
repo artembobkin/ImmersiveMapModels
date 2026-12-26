@@ -29,7 +29,8 @@ export interface Truss { id: string; kind: "truss"; t: number; from: number; to:
 export interface Beams { id: string; kind: "beams"; between: XY; from: number; to: number; step: number; above: number; thick: number }
 /** From the ground to the underside of the deck over it: a pier, or an abutment when it is as long as it is wide. */
 export interface BridgePier { id: string; kind: "pier"; s: number; t: number; size: XY; foot?: number; material?: Material }
-export type BridgePart = Tower | Cable | Arch | Hangers | Stays | Truss | Beams | BridgePier;
+/** `replaces`: the map's buildings this part is, by their OSM names, which are not drawn where it is. */
+export type BridgePart = (Tower | Cable | Arch | Hangers | Stays | Truss | Beams | BridgePier) & { replaces?: string[] };
 export const bridgeKinds = ["tower", "cable", "arch", "hangers", "stays", "truss", "beams", "pier"] as const;
 export interface Bridge { id: string; level: number; axis: readonly [XY, XY]; carries: string[]; parts: BridgePart[] }
 

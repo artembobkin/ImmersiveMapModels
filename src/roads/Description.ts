@@ -119,15 +119,16 @@ export function readRoads(json: unknown): Read {
   };
   for (const k of told) named(all[k]);
 
-  const ids = new Set<string>();
-  for (const x of [...road.roads, ...(road.areas ?? []), ...(road.structures ?? [])]) {
+  const ids = new Set<string>(), replaced = new Set<string>();
+  // A bridge's part is an object of its own beside the roads: no two objects of a tile share a name.
+  for (const x of [...road.roads, ...(road.areas ?? []), ...(road.structures ?? []), ...(road.bridges ?? []).flatMap((b) => b.parts.map((p) => ({ id: `${b.id}/${p.id}` })))]) {
     if (ids.has(x.id)) problems.push(`two are named "${x.id}"`);
     ids.add(x.id);
   }
   const marks = (where: string, of: { marks?: Mark[]; hatches?: Hatch[] }) => {
     for (const m of of.marks ?? []) {
       if (!markKinds.includes(m.kind)) problems.push(`${where}: a mark of kind "${m.kind}", and there are ${markKinds.join(", ")}`);
-      if (m.kind === "text" && !m.text) problems.push(`${where}: a mark of text has no "text"`);
+      if (m.kind === "text" && m.text !== "BUS ONLY") problems.push(`${where}: a mark of text says "${m.text ?? ""}", and the map can draw BUS ONLY alone`);
     }
     for (const h of of.hatches ?? []) {
       if (!road.hatchStyles?.[h.style]) problems.push(`${where}: no hatch style "${h.style}"`);
@@ -136,10 +137,13 @@ export function readRoads(json: unknown): Read {
   };
   for (const x of [...road.roads, ...(road.areas ?? [])]) if (x.surface && !deckSurfaces.includes(x.surface)) problems.push(`${x.id}: laid with "${x.surface}", and there are ${deckSurfaces.join(", ")}`);
   for (const b of road.bridges ?? []) {
-    const ids = b.parts.map((p) => p.id);
     for (const p of b.parts) {
       if (!bridgeKinds.includes(p.kind)) problems.push(`${b.id}/${p.id}: a part of kind "${p.kind}", and there are ${bridgeKinds.join(", ")}`);
-      if (ids.indexOf(p.id) !== ids.lastIndexOf(p.id)) problems.push(`${b.id}/${p.id}: two parts of one name`);
+      for (const osm of p.replaces ?? []) {
+        if (!/^(way|relation|node)\/\d+$/.test(osm)) problems.push(`${b.id}/${p.id}: replaces "${osm}", and a building is named way/123`);
+        if (replaced.has(osm)) problems.push(`${osm} is replaced by two parts`);
+        replaced.add(osm);
+      }
       if ("step" in p && !(p.step > 0.5)) problems.push(`${b.id}/${p.id}: "step" is over half a metre`);
       if (p.kind === "truss" && !(p.panel > 0.5)) problems.push(`${b.id}/${p.id}: "panel" is over half a metre`);
     }

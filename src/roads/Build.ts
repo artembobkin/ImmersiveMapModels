@@ -445,6 +445,8 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
       if (m.shadow) add((o.shadow ??= { positions: [], triangles: [] }), m.shadow);
     }
     if (zoom === 16) amiss.push(...said);
+    const drawn = new Set([...objects.values()].map((o) => o.road));
+    for (const p of b.parts) if (p.replaces?.length && !drawn.has(`${b.id}/${p.id}`)) amiss.push(`${b.id}/${p.id}: replaces a building, and has nothing at zoom ${zoom}`);
   }
 
   const levels = new Map<string, { level: number; thick: number }>([...d.roads.map((r) => [r.id, { level: r.level, thick: r.body?.thickness ?? 0 }] as const), ...(d.areas ?? []).map((a) => [a.id, { level: a.level, thick: 0 }] as const)]);

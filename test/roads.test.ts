@@ -11,7 +11,7 @@ import { shapesOf } from "../src/roads/Shape.ts";
 import { most } from "../src/roads/RoadTile.ts";
 import { readFile } from "node:fs/promises";
 import { readArchive, tileNumber } from "../src/roads/Archive.ts";
-import { packRoads, opened, roadTileOf } from "../src/roads/Pack.ts";
+import { packRoads, replacesOf, opened, roadTileOf } from "../src/roads/Pack.ts";
 import { decodeRoadTile, encodeRoadTile, gridOrigin, gridTile } from "../src/roads/RoadTile.ts";
 import scene from "./control-scene.road.json" with { type: "json" };
 
@@ -321,6 +321,19 @@ describe("a large bridge", () => {
     expect(() => bridged((b) => (b.parts[1].to.t = 12))).toThrow(/has no stone/);
     expect(() => bridged((b) => (b.carries = ["none"]))).toThrow(/carries "none"/);
     expect(() => bridged((b) => (b.parts[2].from = -20))).toThrow(/no deck at s/);
+  });
+
+  it("says which of the map's buildings its parts are, by names that are one in every tile and at every zoom", () => {
+    const whole = [[[-9000, -9000], [9000, -9000], [9000, 9000], [-9000, 9000]]];
+    let d: any;
+    const b = bridged((b, all) => { b.parts[0].replaces = ["way/7", "relation/8"]; all.whole = whole; d = all; }), road = readRoads(d).road;
+    expect(replacesOf(b, road)).toEqual({ "relation/8": "road:bridge/tower", "way/7": "road:bridge/tower" });
+    for (const zoom of [14, 15, 16]) expect(packRoads(b, road, true).tiles.filter((t) => t.zoom === zoom).some((t) => decodeRoadTile(t.bytes).objects.some((o) => o.id === "road:bridge/tower"))).toBe(true);
+    expect(replacesOf({ ...b, tiles: b.tiles.map((t) => ({ ...t, missing: "not whole" })) }, road)).toEqual({});
+    expect(() => bridged((b) => (b.parts[0].replaces = ["tower"]))).toThrow(/a building is named way\/123/);
+    expect(() => bridged((b) => { b.parts[0].replaces = ["way/7"]; b.parts[6].replaces = ["way/7"]; })).toThrow(/replaced by two parts/);
+    expect(() => bridged((b) => (b.parts[2].replaces = ["way/7"]))).toThrow(/nothing at zoom 1[45]/);
+    expect(() => bridged((b, d) => (d.roads[0].id = "bridge/tower", b.carries = ["bridge/tower"]))).toThrow(/two are named "bridge\/tower"/);
   });
 
   it("has a limit of its own, apart from the roads'", () => {

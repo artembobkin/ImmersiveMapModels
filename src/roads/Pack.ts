@@ -15,6 +15,16 @@ export const crosswalkStep = 1.2;
 const shares = (plane: Plane, t: { zoom: number; x: number; y: number }, x: number, y: number) => { const [gx, gy] = plane.grid(t.zoom, x, y); return [gx - t.x, t.y + 1 - gy] as const; };
 const centimetres = (metres: number) => Math.sign(metres) * Math.round(Math.abs(metres) * 100);
 
+const prefix = "road:";
+/** The name of an object in the tiles: the same in every tile and at every zoom, and none of a building's. */
+export const objectId = (of: string): string => prefix + of;
+
+/** Which object stands for which of the map's buildings, by the buildings' OSM names: those that are in the archive. */
+export function replacesOf(built: Built, d: RoadDescription): Record<string, string> {
+  const there = new Set(built.tiles.filter((t) => t.missing === null).flatMap((t) => t.objects.map((o) => o.road)));
+  return Object.fromEntries((d.bridges ?? []).flatMap((b) => b.parts.flatMap((p) => (there.has(`${b.id}/${p.id}`) ? (p.replaces ?? []).map((osm) => [osm, objectId(`${b.id}/${p.id}`)] as const) : []))).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 function markOf(m: Mark): TileMark {
   const kind = m.kind === "crosswalk" ? markCodes.crossing : m.kind === "stop-line" || m.kind === "text" ? markCodes[m.kind] : markCodes.arrow;
   const detail = m.kind.startsWith("arrow") ? Object.entries(arrowDetail).reduce((n, [way, code]) => n + (m.kind.includes(way) ? code : 0), 0) : 0;
@@ -29,7 +39,7 @@ export function roadTileOf(plane: Plane, d: RoadDescription, t: Tile): RoadTile 
     zoom: t.zoom, x: t.x, y: t.y, base: lowest,
     styles: names.map((name) => { const s = d.styles[name]!, by = (k: number, x = 0) => Math.round(x * k); return { colour: colourCodes.indexOf(s.colour), widthMM: by(1000, s.width), dashCM: by(100, s.dash), gapCM: by(100, s.gap), pairMM: by(1000, s.pair) }; }),
     objects: t.objects.map((o): TileObject => ({
-      id: o.road, fragment: o.fragment, kind: objectKinds.indexOf(o.kind), level: o.level, takesShadows: true, material: materials.indexOf(o.material),
+      id: objectId(o.road), fragment: o.fragment, kind: objectKinds.indexOf(o.kind), level: o.level, takesShadows: true, material: materials.indexOf(o.material),
       places: placed(o.positions), normals: Array.from({ length: o.normals.length / 3 }, (_, i) => octahedral([o.normals[i * 3]!, o.normals[i * 3 + 1]!, o.normals[i * 3 + 2]!])).flat(), indices: o.triangles,
       shadow: o.shadow ? { places: placed(o.shadow.positions), indices: o.shadow.triangles } : null,
       ...(o.kind === "deck"
@@ -60,7 +70,7 @@ export function opened(plane: Plane, t: RoadTile): { tile: Tile; styles: Record<
     return { kind, u: m.u, v: m.v, size: [m.width, m.length], turn: m.turn / rad, ...(m.step ? { step: m.step } : {}) };
   };
   const objects = t.objects.map((o): SurfaceObject | PlainObject => {
-    const any = { road: o.id, level: o.level, fragment: o.fragment, material: materials[o.material]!, positions: placed(o.places), normals: Array.from({ length: o.normals.length / 2 }, (_, i) => fromOctahedral(o.normals[i * 2]!, o.normals[i * 2 + 1]!)).flat(), triangles: o.indices, ...(o.shadow ? { shadow: { positions: placed(o.shadow.places), triangles: o.shadow.indices } } : {}) };
+    const any = { road: o.id.slice(prefix.length), level: o.level, fragment: o.fragment, material: materials[o.material]!, positions: placed(o.places), normals: Array.from({ length: o.normals.length / 2 }, (_, i) => fromOctahedral(o.normals[i * 2]!, o.normals[i * 2 + 1]!)).flat(), triangles: o.indices, ...(o.shadow ? { shadow: { positions: placed(o.shadow.places), triangles: o.shadow.indices } } : {}) };
     if (o.kind) return { ...any, kind: objectKinds[o.kind] as PlainObject["kind"] };
     const hatches = o.hatches.map((h) => { const style = name(Object.keys(hatchStyles).length); hatchStyles[style] = { colour: colourCodes[h.colour]!, stripe: h.stripe, gap: h.gap, turn: h.turn / rad, from: 0 }; return { style, ring: h.ring }; });
     return { ...any, kind: "deck", uv: o.uv, lines: o.lines.map((l) => ({ ...l, style: name(l.style) })), marks: o.marks.map(mark), hatches };
