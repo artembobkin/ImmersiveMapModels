@@ -2,7 +2,7 @@
 // crossing and an overpass over a street, all across the edge of two tiles.
 
 import { expect, it } from "vitest";
-import { type Built, type SurfaceObject, buildRoads, roadZooms } from "../src/roads/Build.ts";
+import { type Built, type SurfaceObject, budget, buildRoads, roadZooms } from "../src/roads/Build.ts";
 import { ReferenceLine } from "../src/roads/Curves.ts";
 import { type RoadDescription, readRoads } from "../src/roads/Description.ts";
 import { Plane } from "../src/roads/Plane.ts";
@@ -236,4 +236,19 @@ it("draws a level area with fewer corners at the coarser zooms, with the same on
   const edge = (zoom: number) => [...new Set(surfaces(b, zoom).flatMap(({ o }) => Array.from({ length: o.positions.length / 3 }, (_, k) => corner(o, k)).filter((p) => Math.abs(p[0]) < 1e-6).map((p) => p[1].toFixed(4))))].map(Number);
   for (const y of [-40, -20, 20, 40]) for (const zoom of roadZooms) expect(edge(zoom).some((k) => Math.abs(k - y) < 0.02), `${y} at ${zoom}`).toBe(true);
   expect(b.tiles.every((t) => t.objects.length === 1)).toBe(true);
+});
+
+it("keeps a tile over its limit out of the archive", () => {
+  const d = copy(), star = (n: number, x: number) => Array.from({ length: n }, (_, i) => { const a = (i * 2 * Math.PI) / n, r = i % 2 ? 60 : 50; return [x + r * Math.cos(a), 100 + r * Math.sin(a)] as [number, number]; });
+  Object.assign(d, { roads: [], joints: [], structures: [], areas: Array.from({ length: 9 }, (_, i) => ({ id: `star-${i}`, level: i, status: "assumed", why: "a test", ring: star(1000, 100), z: 3 + i })) });
+  const b = buildRoads(readRoads(d)), heavy = b.report.tiles.find((t) => t.zoom === 16)!;
+  expect(heavy.triangles).toBeGreaterThan(budget[16].most);
+  expect(heavy.ofAim).toBeGreaterThan(2);
+  expect(heavy.missing).toMatch(/over the 8000 a tile of zoom 16 may have/);
+});
+
+it("rounds a raised edge from zoom 15 and lights it as one surface", () => {
+  const side = (zoom: number) => built.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o) => o.kind === "side"));
+  const up = (zoom: number) => side(zoom).some((o) => o.normals.some((n, i) => i % 3 === 2 && n > 0.9));
+  expect([up(16), up(15), up(14)]).toEqual([true, true, false]);
 });

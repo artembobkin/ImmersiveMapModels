@@ -74,8 +74,6 @@ export const between = (a: P2, b: P2) => (Math.abs(Math.atan2(a.x * b.y - a.y * 
 export class ReferenceLine {
   private readonly stretches: { from: number; of: Stretch }[] = [];
   readonly length: number;
-  /** Where one stretch gives way to the next, both ends among them. */
-  readonly breaks: number[] = [0];
 
   constructor(steps: readonly LineStep[]) {
     const first = steps[0];
@@ -87,7 +85,7 @@ export class ReferenceLine {
       if (!(next.length > 0.01)) throw new Error(`the line stands still at ${now}`);
       if (came && between(came, next.at(0).h) > 1) throw new Error(`the line breaks by ${between(came, next.at(0).h).toFixed(1)}° at ${now[0].toFixed(2)}, ${now[1].toFixed(2)}: lay an arc or a curve there`);
       this.stretches.push({ from: v, of: next });
-      this.breaks.push((v += next.length));
+      v += next.length;
       now = "through" in step ? step.through.at(-1)! : step.to;
     }
     this.length = v;

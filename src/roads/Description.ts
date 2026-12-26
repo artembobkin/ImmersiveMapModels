@@ -41,7 +41,7 @@ export interface Road {
   lines?: PaintedLine[];
   marks?: Mark[];
   hatches?: Hatch[];
-  body?: { thickness: number; rails?: ("left" | "right")[]; rail?: { height: number; width: number } };
+  body?: { thickness: number; rails?: ("left" | "right")[]; rail?: { height: number } };
 }
 
 /** A surface with no line of its own, as where streets cross. On it u and v are x and y. */

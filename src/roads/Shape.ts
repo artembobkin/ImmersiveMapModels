@@ -56,11 +56,6 @@ export class Shape {
   edge(side: "left" | "right", v: number): V3 {
     return this.at(this[side].at(v), v);
   }
-
-  /** Where the surface must have a vertex at every level: its line's joints and the points it was measured at. */
-  get breaks(): number[] {
-    return [...this.line.breaks, ...this.road.profile.map((p) => p.v), ...this.road.sections.map((s) => s.v)];
-  }
 }
 
 const near = 0.01;

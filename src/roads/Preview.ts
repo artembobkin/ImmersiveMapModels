@@ -56,12 +56,12 @@ export function view(tiles: readonly Tile[], d: { styles: Record<string, LineSty
   const n = 3, W = width * n, H = height * n, depth = new Float32Array(W * H), rgb = new Uint8Array(W * H * 3), size = at.flat ? H / at.field : H / 2 / Math.tan((at.field * Math.PI) / 360);
   const sun = normalize3(v3(0.35, -0.5, 0.8));
   const project = (p: V3) => { const e = sub3(p, at.eye), z = dot3(e, forward), k = at.flat ? size : size / z; return { x: W / 2 + dot3(e, right) * k, y: H / 2 - dot3(e, up) * k, w: at.flat ? 1 : 1 / z, d: at.flat ? 1 / (1e4 + z) : 1 / z, z }; };
-  const triangle = (ps: readonly V3[], normal: V3, colour: (s: number, t: number) => RGB) => {
+  const triangle = (ps: readonly V3[], normals: readonly V3[], colour: (s: number, t: number) => RGB) => {
     const [a, b, c] = ps.map(project) as [ReturnType<typeof project>, ReturnType<typeof project>, ReturnType<typeof project>];
     if (Math.min(a.z, b.z, c.z) < 0.2) return;
     const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     if (area >= 0) return; // away from the eye: y goes down here
-    const light = 0.45 + 0.6 * Math.max(0, dot3(normal, sun));
+    const lights = normals.map((n) => 0.45 + 0.6 * Math.max(0, dot3(n, sun)));
     for (let y = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y))); y <= Math.min(H - 1, Math.max(a.y, b.y, c.y)); y++) for (let x = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x))); x <= Math.min(W - 1, Math.max(a.x, b.x, c.x)); x++) {
       const px = x + 0.5, py = y + 0.5, i = ((b.x - px) * (c.y - py) - (b.y - py) * (c.x - px)) / area, j = ((c.x - px) * (a.y - py) - (c.y - py) * (a.x - px)) / area, k = 1 - i - j;
       if (i < 0 || j < 0 || k < 0) continue;
@@ -69,20 +69,21 @@ export function view(tiles: readonly Tile[], d: { styles: Record<string, LineSty
       if (near <= depth[q]!) continue;
       depth[q] = near;
       const w = i * a.w + j * b.w + k * c.w, edge = at.edges && Math.min(i * Math.abs(area) / Math.hypot(b.x - c.x, b.y - c.y), j * Math.abs(area) / Math.hypot(c.x - a.x, c.y - a.y), k * Math.abs(area) / Math.hypot(a.x - b.x, a.y - b.y)) < 1.2;
+      const light = (i * a.w * lights[0]! + j * b.w * lights[1]! + k * c.w * lights[2]!) / w;
       const shown = edge ? ([40, 120, 255] as const) : colour((j * b.w) / w, (k * c.w) / w);
       for (let m = 0; m < 3; m++) rgb[q * 3 + m] = Math.min(255, shown[m]! * light);
     }
   };
-  const far = 260, plate = [v3(-far, -far, -0.05), v3(far, -far, -0.05), v3(far, far, -0.05), v3(-far, far, -0.05)];
-  for (let gx = 0; gx < 26; gx++) for (let gy = 0; gy < 26; gy++) {
-    const x = -far + gx * 20, y = -far + gy * 20, z = plate[0]!.z, q = [v3(x, y, z), v3(x + 20, y, z), v3(x + 20, y + 20, z), v3(x, y + 20, z)];
-    for (const t of [[0, 1, 2], [0, 2, 3]]) triangle(t.map((i) => q[i]!), v3(0, 0, 1), () => colours.ground);
+  const far = tiles.reduce((n, t) => t.objects.reduce((k, o) => o.positions.reduce((j, x, i) => (i % 3 === 2 ? j : Math.max(j, Math.abs(x))), k), n), 200) * 1.3, plate = [v3(-far, -far, -0.05), v3(far, -far, -0.05), v3(far, far, -0.05), v3(-far, far, -0.05)];
+  for (let gx = 0; gx < 40; gx++) for (let gy = 0; gy < 40; gy++) {
+    const x = -far + (gx * far) / 20, y = -far + (gy * far) / 20, z = plate[0]!.z, q = [v3(x, y, z), v3(x + far / 20, y, z), v3(x + far / 20, y + far / 20, z), v3(x, y + far / 20, z)];
+    for (const t of [[0, 1, 2], [0, 2, 3]]) triangle(t.map((i) => q[i]!), Array(3).fill(v3(0, 0, 1)), () => colours.ground);
   }
   for (const tile of tiles) for (const o of tile.objects) {
     const tint = at.tiles ? ([[1, 0.86, 0.8], [0.8, 0.95, 1.15], [0.85, 1.1, 0.8], [1.1, 0.8, 1.1]] as const)[((tile.x & 1) + 2 * (tile.y & 1))]! : ([1, 1, 1] as const), base = colours[o.material];
     for (let i = 0; i < o.triangles.length; i += 3) {
-      const ks = [o.triangles[i]!, o.triangles[i + 1]!, o.triangles[i + 2]!], ps = ks.map((k) => v3(o.positions[k * 3]!, o.positions[k * 3 + 1]!, o.positions[k * 3 + 2]!)), k0 = ks[0]! * 3;
-      triangle(ps, v3(o.normals[k0]!, o.normals[k0 + 1]!, o.normals[k0 + 2]!), (s, t) => {
+      const ks = [o.triangles[i]!, o.triangles[i + 1]!, o.triangles[i + 2]!], ps = ks.map((k) => v3(o.positions[k * 3]!, o.positions[k * 3 + 1]!, o.positions[k * 3 + 2]!));
+      triangle(ps, ks.map((k) => v3(o.normals[k * 3]!, o.normals[k * 3 + 1]!, o.normals[k * 3 + 2]!)), (s, t) => {
         let c: RGB = base;
         if (o.kind === "deck") {
           const mix = (m: number) => o.uv[ks[0]! * 2 + m]! * (1 - s - t) + o.uv[ks[1]! * 2 + m]! * s + o.uv[ks[2]! * 2 + m]! * t, p = painted(o, d.styles, d.hatchStyles ?? {}, mix(0), mix(1));

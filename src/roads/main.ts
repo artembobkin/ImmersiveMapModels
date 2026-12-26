@@ -1,7 +1,8 @@
 // A road's description built and shown: `npx tsx src/roads/main.ts FILE.road.json OUT`.
 // Writes the archive, its tiles one by one, the report and pictures of what
 // is read back from the tiles into the folder OUT. With `trial` after them it builds
-// what would be refused too, and writes no archive.
+// what would be refused too, and writes no archive. NAME=x,y,z,x,y,z is one more
+// picture, from the first place towards the second.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,10 +16,10 @@ import { opened, packRoads } from "./Pack.ts";
 import { type View, view } from "./Preview.ts";
 import { decodeRoadTile } from "./RoadTile.ts";
 
-const [file, out, how] = process.argv.slice(2);
+const [file, out, ...how] = process.argv.slice(2);
 if (!file || !out) throw new Error("give the description and the folder for what comes of it");
 try {
-  const read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read, how === "trial"), imaging = nodeImaging();
+  const read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read, how.includes("trial")), imaging = nodeImaging();
   await mkdir(out, { recursive: true });
   // Everything is packed to be looked at and weighed; the archive has the whole tiles alone.
   const { archive } = packRoads(built, read.road), trial = packRoads(built, read.road, true), written = readArchive(trial.archive!);
@@ -36,6 +37,7 @@ try {
     above: above(16),
     "south-east": { zoom: 16, at: { eye: v3(cx + across * 0.6, cy - across * 0.8, across * 0.45), look: v3(cx, cy, z[1] / 2), field: 42 } },
     "north-west": { zoom: 16, at: { eye: v3(cx - across * 0.6, cy + across * 0.8, across * 0.3), look: v3(cx, cy, z[1] / 2), field: 42 } },
+    ...Object.fromEntries(how.filter((h) => h.includes("=")).map((h) => { const [name, n] = h.split("=") as [string, string], [a, b, c, d, e, f] = n.split(",").map(Number) as [number, number, number, number, number, number]; return [name, { zoom: 16, at: { eye: v3(a, b, c), look: v3(d, e, f), field: 50 } }]; })),
     ...Object.fromEntries(roadZooms.map((zoom) => [`mesh-${zoom}`, above(zoom, { tiles: true, edges: true })])),
   };
   for (const [name, { zoom, at }] of Object.entries(views)) {
@@ -43,7 +45,7 @@ try {
     s.context.drawPicture(await imaging.fromPixels(view(back.map((r) => r.tile).filter((t) => t.zoom === zoom), { styles, hatchStyles }, at, w, h), w, h), 0, 0, w, h);
     await writeFile(join(out, `${name}.png`), await imaging.encode(s, "image/png"));
   }
-  built.report.tiles.forEach((t, i) => console.log(`${t.zoom}/${t.x}/${t.y}: ${t.objects} objects, ${t.triangles} triangles, ${t.vertices} vertices, ${t.shadowTriangles} triangles of shadow, ${sizes[i]!.bytes} bytes, ${sizes[i]!.gzipped} gzipped${t.missing ? `: NOT IN THE ARCHIVE, ${t.missing}` : ""}`));
+  built.report.tiles.forEach((t, i) => console.log(`${t.zoom}/${t.x}/${t.y}: ${t.objects} objects, ${t.triangles} triangles, ${t.vertices} vertices, ${t.shadowTriangles} triangles of shadow, ${sizes[i]!.bytes} bytes, ${sizes[i]!.gzipped} gzipped, ${t.ofAim.toFixed(2)} of the aim${t.missing ? `: NOT IN THE ARCHIVE, ${t.missing}` : ""}`));
   if (built.report.problems.length) console.log(`${built.report.problems.length} problems, in the report`);
   for (const c of built.report.clearances.slice(0, 20)) console.log(`${c.over} is ${c.metres.toFixed(2)} m clear over ${c.under}`);
   console.log("numbers:", JSON.stringify(built.report.known), "\npictures in", out);
