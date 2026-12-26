@@ -50,6 +50,8 @@ building's folder under `work/` and give it with `--file`.
 6. `finish`. It says what is wrong until nothing is, then shows the whole model.
    Look at it, and call `finish` again to accept it. The model is sent to the map
    and the address is printed. If only the sending failed, call `upload`.
+   Many models finished before are sent together with `publish`, only when the person
+   asks for it: `./immersive publish '{"folder": "path", "check": true}'` first says what would go.
 7. Give the person the address, and say which sides no photo showed.
 
 ## Rules

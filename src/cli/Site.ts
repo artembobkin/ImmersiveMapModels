@@ -57,20 +57,35 @@ export const modelFiles: readonly string[] = [
   ...Object.values(pieceFiles),
 ];
 
-/** The model sent to the public map in one request. Answers the page of the map that shows it. */
-export async function upload(files: Files, entry: LandmarkEntry, osm: string): Promise<string> {
+/** A request the site turned down: its status, its answer, and how long it asked to wait, in milliseconds. */
+export class Refused extends Error {
+  constructor(message: string, readonly status: number, readonly body: Record<string, unknown>, readonly wait: number) {
+    super(message);
+  }
+}
+
+export async function refusal(r: Response): Promise<Refused> {
+  const body = await r.clone().json().catch(() => null) as unknown, wait = Number(r.headers.get("Retry-After"));
+  return new Refused(await said(r), r.status, body && typeof body === "object" ? (body as Record<string, unknown>) : {}, wait > 0 ? Math.min(wait, 300) * 1000 : 0);
+}
+
+/** A model sent to the public map in one request, alone or as one of a batch. Answers the page of the map that shows it. */
+export async function sendModel(files: Files, folder: string, tile: string, osm: string, batch?: string): Promise<string> {
   const form = new FormData();
   form.set("building", osm);
-  form.set("tile", tileName(entry.tile));
+  form.set("tile", tile);
+  if (batch !== undefined) form.set("batch", batch);
   for (const name of modelFiles) {
-    const bytes = await files.read(entry.folder + name);
+    const bytes = await files.read(folder + name);
     if (!bytes) throw new Error(`The model has no ${name}: call finish until it accepts the model.`);
     form.set(name, new Blob([bytes as Uint8Array<ArrayBuffer>]), name);
   }
   const r = await fetch(`${generatorApi}models`, { method: "POST", body: form, signal: AbortSignal.timeout(300_000) });
-  if (!r.ok) throw new Error(await said(r));
+  if (!r.ok) throw await refusal(r);
   return ((await r.json()) as { map: string }).map;
 }
+
+export const upload = (files: Files, entry: LandmarkEntry, osm: string): Promise<string> => sendModel(files, entry.folder, tileName(entry.tile), osm);
 
 /** What was decided of the photos found, kept in the building's folder. */
 export function foundOnDisk(files: Files): FoundReferences {
