@@ -5,17 +5,23 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { pieceInputs } from "../src/archive/Pieces.ts";
+import { modelZooms } from "../src/archive/ModelZooms.ts";
+import { bakePieces, pieceInputs } from "../src/archive/Pieces.ts";
+import { modelCounts, modelShadow, readPiece } from "../src/archive/PieceTile.ts";
 import { DiskFiles } from "../src/cli/Disk.ts";
 import { plotOf } from "../src/cli/main.ts";
 import { objectFiles, objectAt, upload, type ObjectPlace } from "../src/cli/Site.ts";
 import { beginObject, plotCorners } from "../src/cli/Task.ts";
 import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
+import { loadFont } from "../src/generator/Letters.ts";
+import { loadManifold } from "../src/generator/model/Union.ts";
 import { signedArea } from "../src/generator/Vec.ts";
 import { tileAt, tileName } from "../src/map/TileGrid.ts";
+import { assemble } from "../src/modelling/Assemble.ts";
 import type { FeatureCollection } from "../src/osm/TileOsm.ts";
 import { searchWords } from "../src/photos/Subject.ts";
 import { readJSON } from "../src/project/Files.ts";
+import { Palette } from "../src/palette/Palette.ts";
 import type { Environment } from "../src/tools/Environment.ts";
 import { objectScene } from "../src/tools/street/SceneOf.ts";
 import { AgentTools } from "../src/tools/Tools.ts";
@@ -45,6 +51,24 @@ it("is begun on a plot of its size, turned to its bearing, and replaces no build
   expect(signedArea(ring)).toBeGreaterThan(0);
   const { source: piece } = await pieceInputs(env.files, entry.folder, null, new Map());
   expect(piece).toMatchObject({ id: place.id, replaces: [], longitude: lon, latitude: lat });
+});
+
+it("carries its coarsest model as the shadow of its three pieces, and a building carries none", async () => {
+  const env = await empty(), { entry } = await beginObject(env, "Column", place, plot), palette = Palette.from(colours), folder = entry.folder;
+  const deps = { wasm: await loadManifold(), font: await loadFont(), source: new LandmarkSource(await readJSON(env.files, `${folder}landmark.json`)), palette };
+  const code = "b.box({ at: [0, 0], base: 0, size: [6, 6, 30], colour: 'lm_cream' }); b.from(14, () => b.cylinder({ at: [0, 0], base: 29, radius: 2, height: 9, colour: 'lm_cream' }));";
+  const meshes = new Map(await Promise.all(modelZooms.map(async (zoom) => [zoom, (await assemble(deps, [{ name: "column", zoom: 13, code }], zoom)).glb] as const)));
+  const inputs = await pieceInputs(env.files, folder, null, meshes), pieces = await bakePieces(inputs, palette);
+  expect(Object.keys(pieces).sort()).toEqual(["high", "low", "medium"]);
+  const shadows = Object.values(pieces).map((piece) => readPiece(piece).models[0]!).map((m) => ({ shadow: modelShadow(m)!.triangles, shown: modelCounts(m).triangles }));
+  for (const { shadow, shown } of shadows) {
+    expect(shadow).toBeGreaterThan(0);
+    expect(shadow).toBeLessThanOrEqual(50);
+    expect(shown).toBeGreaterThan(shadow);
+  }
+  const house = await bakePieces({ ...inputs, source: { ...inputs.source, object: false, replaces: ["way/1"] } }, palette);
+  expect(Object.keys(house)).toHaveLength(4);
+  for (const piece of Object.values(house)) expect(modelShadow(readPiece(piece).models[0]!)).toBeNull();
 });
 
 it("is gone on with as it is, and set on another plot when one is given", async () => {

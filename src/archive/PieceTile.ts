@@ -76,6 +76,32 @@ export function modelCounts(model: Uint8Array): { vertices: number; triangles: n
   return { vertices: v.getUint32(at.vertexCount, true), triangles: v.getUint32(at.indexCount, true) / 3 };
 }
 
+/** The bits of the colours' count that are no count: the vertices have the drawn windows' columns, and the model casts its own shadow. */
+const windowsFlag = 0x8000, shadowFlag = 0x4000;
+
+/** Where in a model its vertices' columns and its indices begin, what casts its shadow, and where it ends by its own counts. */
+function layout(model: Uint8Array): { columns: number; indices: number; shadow: { vertices: number; triangles: number } | null; end: number } {
+  const v = view(model), count = v.getUint32(at.vertexCount, true), length = v.getUint32(at.indexCount, true);
+  const colours = v.getUint16(at.colours, true);
+  const columns = modelBytes + v.getUint16(at.id, true) + v.getUint32(at.replaced, true) * replacedBytes + (colours & ~(windowsFlag | shadowFlag)) * 3;
+  // The drawn windows' columns are eight more bytes a vertex.
+  const indices = columns + count * (colours & windowsFlag ? 19 : 11), after = indices + length * 2;
+  if (!(colours & shadowFlag)) return { columns, indices, shadow: null, end: after };
+  // The mesh that casts its shadow: its counts, then its positions' columns and its indices'.
+  if (after + 8 > model.length) throw new Error("Invalid model shadow in tile");
+  const vertices = v.getUint32(after, true), shadowIndices = v.getUint32(after + 4, true);
+  if (shadowIndices % 3) throw new Error("Invalid model shadow in tile");
+  return { columns, indices, shadow: { vertices, triangles: shadowIndices / 3 }, end: after + 8 + vertices * 6 + shadowIndices * 2 };
+}
+
+/**
+ * What casts a model's shadow: null for a model of a building, whose building's box casts it, and for an object that
+ * is no building the coarse mesh it carries for that, of no triangle when its own mesh casts it.
+ */
+export function modelShadow(model: Uint8Array): { vertices: number; triangles: number } | null {
+  return layout(model).shadow;
+}
+
 /** The geometry of one model, with its positions decoded in the actual tile's axes.
  * Read only that model, including when checking a joint in an assembled tile. */
 export function modelGeometry(p: PieceContents, model = 0) {
@@ -83,11 +109,8 @@ export function modelGeometry(p: PieceContents, model = 0) {
   if (!bytes) throw new Error("Missing model in tile");
   const v = view(bytes), { minimum, maximum } = modelBox(bytes);
   const count = v.getUint32(at.vertexCount, true), length = v.getUint32(at.indexCount, true);
-  // The top bit of the colours' count says the vertices have the drawn windows' columns, eight more bytes each.
-  const colours = v.getUint16(at.colours, true);
-  const columns = modelBytes + v.getUint16(at.id, true) + v.getUint32(at.replaced, true) * replacedBytes + (colours & 0x7fff) * 3;
-  const indices = columns + count * (colours & 0x8000 ? 19 : 11);
-  if (!length || length % 3 || indices + length * 2 !== bytes.length) throw new Error("Invalid model geometry in tile");
+  const { columns, indices, end } = layout(bytes);
+  if (!length || length % 3 || end !== bytes.length) throw new Error("Invalid model geometry in tile");
   const positions = new Float64Array(count * 3);
   for (let k = 0; k < 3; k++) {
     const low = columns + count * 2 * k, high = low + count, size = maximum[k]! - minimum[k]!;

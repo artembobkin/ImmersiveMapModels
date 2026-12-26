@@ -7,7 +7,9 @@
  * a corner, and for a wall whose windows the map draws where the corner
  * stands counted in windows (`walls`, two a corner, in 256ths of a window's
  * cell), the window (`windows`, 0 for a face with none) and its glass
- * (`glass`, red, green and blue a corner). `replaces` are the buildings it stands in for, "way/123", in the
+ * (`glass`, red, green and blue a corner). `shadow` is the coarse mesh that
+ * casts the shadow of an object that is no building, three numbers a corner
+ * in the same metres, empty for a building's model. `replaces` are the buildings it stands in for, "way/123", in the
  * map tiles of `replaced_zoom`.
  * @param {number} zoom
  * @param {number} x
@@ -26,16 +28,17 @@
  * @param {Uint8Array | number[]} windows
  * @param {Uint8Array | number[]} glass
  * @param {Uint8Array | number[]} table
+ * @param {Float32Array | number[]} shadow
  * @returns {Uint8Array}
  */
-export function bakeFaces(zoom, x, y, id, latitude, longitude, replaced_zoom, replaces, positions, normals, colours, shades, lights, walls, windows, glass, table) {
-    const val12 = +zoom;
-    const val13 = +x;
-    const val14 = +y;
-    const val15 = +latitude;
-    const val16 = +longitude;
-    const val17 = +replaced_zoom;
-    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9, ptr10, len10;
+export function bakeFaces(zoom, x, y, id, latitude, longitude, replaced_zoom, replaces, positions, normals, colours, shades, lights, walls, windows, glass, table, shadow) {
+    const val13 = +zoom;
+    const val14 = +x;
+    const val15 = +y;
+    const val16 = +latitude;
+    const val17 = +longitude;
+    const val18 = +replaced_zoom;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9, ptr10, len10, ptr11, len11;
     try {
         ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         len0 = WASM_VECTOR_LEN;
@@ -59,7 +62,10 @@ export function bakeFaces(zoom, x, y, id, latitude, longitude, replaced_zoom, re
         len9 = WASM_VECTOR_LEN;
         ptr10 = passArray8ToWasm0(table, wasm.__wbindgen_malloc);
         len10 = WASM_VECTOR_LEN;
+        ptr11 = passArrayF32ToWasm0(shadow, wasm.__wbindgen_malloc);
+        len11 = WASM_VECTOR_LEN;
     } catch (e) {
+        if (ptr11) { wasm.__wbindgen_free(ptr11, len11 * 4, 4); }
         if (ptr10) { wasm.__wbindgen_free(ptr10, len10 * 1, 1); }
         if (ptr9) { wasm.__wbindgen_free(ptr9, len9 * 1, 1); }
         if (ptr8) { wasm.__wbindgen_free(ptr8, len8 * 1, 1); }
@@ -73,13 +79,13 @@ export function bakeFaces(zoom, x, y, id, latitude, longitude, replaced_zoom, re
         if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
         throw e;
     }
-    const ret = wasm.bakeFaces(val12, val13, val14, ptr0, len0, val15, val16, val17, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9, ptr10, len10);
+    const ret = wasm.bakeFaces(val13, val14, val15, ptr0, len0, val16, val17, val18, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, ptr7, len7, ptr8, len8, ptr9, len9, ptr10, len10, ptr11, len11);
     if (ret[3]) {
         throw takeFromExternrefTable0(ret[2]);
     }
-    var v18 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    var v19 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    return v18;
+    return v19;
 }
 
 /**

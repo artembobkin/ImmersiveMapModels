@@ -51,6 +51,8 @@ const roundHalfAway = (v: number) => Math.sign(v) * Math.round(Math.abs(v));
 export interface PieceOptions extends Storeys {
   /** Its windows light up as the evening comes, the windows as this kind of building's do (`LitWindows.ts`); without it nothing of it ever does. */
   windows?: WindowProfile;
+  /** The coarse mesh that casts the shadow of an object, which has no building's box to cast it: a model's file, of which the corners alone are taken. A building's model has none. */
+  shadow?: Uint8Array;
 }
 
 /** The model's faces, each its palette colour, on the millimetre grid, the ones too small to draw left out. */
@@ -197,8 +199,9 @@ export async function bakePiece(source: PieceSource, level: PieceLevel, glb: Uin
   const m = pieceFaces(source, glb, palette, name, { ...options, zoom });
   if (!m) return null;
   const tile = tileOf(source.latitude, source.longitude, zoom);
+  const shadow = options.shadow ? (pieceFaces(source, options.shadow, palette, "shadow.glb", { zoom })?.positions ?? new Float32Array()) : new Float32Array();
   try {
-    return bakeFaces(zoom, tile.x, tile.y, source.id, source.latitude, source.longitude, replacedZoom, [...new Set(source.replaces)], m.positions, m.normals, m.colours, m.shades, m.lights, m.walls, m.windows, m.glass, m.table);
+    return bakeFaces(zoom, tile.x, tile.y, source.id, source.latitude, source.longitude, replacedZoom, [...new Set(source.replaces)], m.positions, m.normals, m.colours, m.shades, m.lights, m.walls, m.windows, m.glass, m.table, shadow);
   } catch (e) {
     // The format's own bounds, 65,535 vertices among them, which a heavy model of many separate faces can pass within its triangles.
     throw new Error(`The model for zoom ${zoom} does not fit a map tile (${e instanceof Error ? e.message : String(e)}). Its many small separate faces cost the most: make windows and ornaments fewer and larger there, or begin their parts at a closer zoom.`);
@@ -279,13 +282,14 @@ export async function pieceInputs(files: Files, folder: string, choice: WindowPr
 
 /** Bake without touching project files. The viewer can discard a superseded choice before writing any level. */
 export async function bakePieces({ source, meshes, ...options }: PieceInputs, palette: Palette, report?: (step: PieceProgress) => void): Promise<Pieces> {
-  const pieces: Pieces = {};
+  const pieces: Pieces = {}, shadow = source.object ? meshes.find((m) => m.level === "z13")?.glb : undefined;
+  if (source.object && !shadow) throw new Error("The object has no zoom 13 model to cast its shadow.");
   for (const [index, { level, name, glb }] of meshes.entries()) {
-    // An object's z13 mesh goes into its other pieces as their shadow, once the engine's format has a place for it.
+    // It is in the others, as their shadow.
     if (source.object && level === "z13") continue;
     const step = (fraction: number) => report?.({ zoom: pieceZooms[level], index, total: meshes.length, fraction });
     step(0);
-    const piece = await bakePiece(source, level, glb, palette, name, options);
+    const piece = await bakePiece(source, level, glb, palette, name, shadow ? { ...options, shadow } : options);
     if (piece) pieces[level] = piece;
     step(1);
   }
