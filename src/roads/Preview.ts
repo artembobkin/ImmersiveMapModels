@@ -24,7 +24,8 @@ function marked(m: Mark, a: number, b: number): boolean {
   if (m.kind === "stop-line" || m.kind === "text") return true;
   if (m.kind === "crosswalk") return (b + w / 2) % (m.step ?? 1.2) < (m.step ?? 1.2) / 2;
   const head = (t: number, off: number) => t >= 0 && t <= 1 && Math.abs(off) <= 0.25 * (1 - t);
-  if (Math.abs(b) < 0.08 && (a < l / 4 || m.kind.includes("through"))) return true;
+  // The shaft ends at the turn's own bar, unless the arrow goes on ahead.
+  if (Math.abs(b) < 0.08 && (a < 0.08 || m.kind.includes("through"))) return true;
   const turn = m.kind.includes("right") ? 1 : m.kind.includes("left") ? -1 : 0;
   return (m.kind.includes("through") && head((a - l / 4) / (l / 4), b)) || (turn !== 0 && ((Math.abs(a) < 0.08 && b * turn > 0 && b * turn < w / 4) || head((b * turn - w / 4) / (w / 4), a)));
 }
