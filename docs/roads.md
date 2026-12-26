@@ -5,11 +5,12 @@ A connected piece of road is one JSON file, `<id>.road.json`. A person or an age
 known. `test/control-scene.road.json` is a whole example.
 
 ```sh
-npx tsx src/roads/main.ts FILE.road.json OUT
+npx tsx src/roads/main.ts FILE.road.json OUT [trial]
 ```
 
 `OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. It is a part of
-the generator in the making: nothing is sent anywhere.
+the generator in the making: nothing is sent anywhere. With `trial` it builds what it would refuse for lying over another road, to be looked at and weighed, and
+writes no archive.
 
 ## Space
 
@@ -46,9 +47,10 @@ Sources that disagree are kept in `conflicts`: `{about, values, chosen, why, pic
 - `styles`: colour (`white` or `yellow`; the map's style has the tint), `width`, `dash` and `gap` for a broken line, `pair` for the
   clear space of a double one, and `from`, the zoom it is drawn from. A line's own `from` comes before its style's.
 - `body`: `thickness` and `rails` make a deck of a surface. `structures` has its piers.
-- `areas`: surfaces with no line, as crossings: a `ring` and the height `z` of each corner. On them u is x and v is y.
+- `areas`: surfaces with no line, as crossings: a `ring` and the height `z` of each corner, or one `z` for all of it, and then `holes` too. On them u is x and v is y.
 - `whole`: rings inside which every road is described, the plain streets too. `open`: rings of what is not settled, each with `why`.
-- `surface` of a road or an area: `asphalt`, `concrete`, `boards` or `cycle-lane`.
+- `surface` of a road or an area: `asphalt`, `concrete`, `boards`, `cycle-lane` or `tunnel`: a tunnel is laid flat on
+  the ground, for nothing is drawn below it.
 
 ## Joints
 
@@ -68,10 +70,12 @@ A dash is painted where `(v + phase) mod (dash + gap) < dash`.
 
 ## What is built
 
-For zooms 16, 15, 14 and 13, by tiles: surfaces (place, normal, u, v), and undersides, sides, rails (from zoom 15) and piers (place,
+For zooms 16, 15 and 14, by tiles: surfaces (place, normal, u, v), and undersides, sides, rails (from zoom 15) and piers (place,
 normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
 
-- Edges are within 2 cm, 10 cm, 40 cm and 1 m of the exact curve between two sections.
+- Edges are within 2 cm, 10 cm and 40 cm of the exact curve between two sections. A level area's outline has fewer corners at the coarser
+  zooms: within 3 cm, 20 cm and 1 m.
+- Nothing is under the map's plane: a deck on the ground has a top alone, and one rising from it gets its sides and underside as it rises.
 - Where a road meets the edge of a tile is worked out on the exact surface, never on the zoom's own: both sides, and tiles of different
   zooms, have the same points there. On the cut itself there are points between the road's edges only where the straight way between them
   would be off by 2 cm, and at the corners of the finest tiles.

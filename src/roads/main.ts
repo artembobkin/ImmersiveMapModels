@@ -1,6 +1,7 @@
 // A road's description built and shown: `npx tsx src/roads/main.ts FILE.road.json OUT`.
 // Writes the archive, its tiles one by one, the report and pictures of what
-// is read back from the archive into the folder OUT.
+// is read back from the tiles into the folder OUT. With `trial` after them it builds
+// what would be refused too, and writes no archive.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,10 +15,10 @@ import { opened, packRoads } from "./Pack.ts";
 import { type View, view } from "./Preview.ts";
 import { decodeRoadTile } from "./RoadTile.ts";
 
-const [file, out] = process.argv.slice(2);
+const [file, out, how] = process.argv.slice(2);
 if (!file || !out) throw new Error("give the description and the folder for what comes of it");
 try {
-  const read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read), imaging = nodeImaging();
+  const read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read, how === "trial"), imaging = nodeImaging();
   await mkdir(out, { recursive: true });
   // Everything is packed to be looked at and weighed; the archive has the whole tiles alone.
   const { archive } = packRoads(built, read.road), trial = packRoads(built, read.road, true), written = readArchive(trial.archive!);
@@ -43,7 +44,8 @@ try {
     await writeFile(join(out, `${name}.png`), await imaging.encode(s, "image/png"));
   }
   built.report.tiles.forEach((t, i) => console.log(`${t.zoom}/${t.x}/${t.y}: ${t.objects} objects, ${t.triangles} triangles, ${t.vertices} vertices, ${t.shadowTriangles} triangles of shadow, ${sizes[i]!.bytes} bytes, ${sizes[i]!.gzipped} gzipped${t.missing ? `: NOT IN THE ARCHIVE, ${t.missing}` : ""}`));
-  for (const c of built.report.clearances) console.log(`${c.over} is ${c.metres.toFixed(2)} m clear over ${c.under}`);
+  if (built.report.problems.length) console.log(`${built.report.problems.length} problems, in the report`);
+  for (const c of built.report.clearances.slice(0, 20)) console.log(`${c.over} is ${c.metres.toFixed(2)} m clear over ${c.under}`);
   console.log("numbers:", JSON.stringify(built.report.known), "\npictures in", out);
 } catch (e) {
   if (!(e instanceof RoadRefusal)) throw e;

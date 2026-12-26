@@ -6,7 +6,7 @@ import type { HatchStyle, LineStyle, Mark } from "./Description.ts";
 import { type V3, cross3, dot3, normalize3, sub3, v3 } from "../generator/Vec.ts";
 
 type RGB = readonly [number, number, number];
-const colours = { asphalt: [78, 80, 84], concrete: [150, 148, 142], boards: [150, 122, 92], "cycle-lane": [84, 128, 96], steel: [120, 126, 132], stone: [186, 172, 148], cable: [90, 92, 96], body: [176, 172, 164], rail: [198, 196, 190], pier: [160, 156, 148], ground: [214, 211, 203], white: [240, 240, 236], yellow: [236, 184, 52] } as const satisfies Record<string, RGB>;
+const colours = { asphalt: [78, 80, 84], concrete: [150, 148, 142], boards: [150, 122, 92], "cycle-lane": [84, 128, 96], tunnel: [190, 190, 192], steel: [120, 126, 132], stone: [186, 172, 148], cable: [90, 92, 96], body: [176, 172, 164], rail: [198, 196, 190], pier: [160, 156, 148], ground: [214, 211, 203], white: [240, 240, 236], yellow: [236, 184, 52] } as const satisfies Record<string, RGB>;
 
 const inRing = (ring: readonly (readonly [number, number])[], v: number, u: number) => {
   let is = false;

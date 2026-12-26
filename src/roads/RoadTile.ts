@@ -4,7 +4,7 @@
 
 export const objectKinds = ["deck", "underside", "side", "rail", "pier", "structure"] as const;
 export type ObjectKind = (typeof objectKinds)[number];
-export const materials = ["asphalt", "concrete", "boards", "cycle-lane", "body", "rail", "pier", "steel", "stone", "cable"] as const;
+export const materials = ["asphalt", "concrete", "boards", "cycle-lane", "body", "rail", "pier", "steel", "stone", "cable", "tunnel"] as const;
 export type Material = (typeof materials)[number];
 export const markCodes = { "stop-line": 0, crossing: 1, arrow: 3, text: 4 } as const;
 export const colourCodes = ["white", "yellow"] as const;

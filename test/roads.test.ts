@@ -38,7 +38,7 @@ it("follows an arc and refuses a line that breaks", () => {
 });
 
 it("puts every point of the surface where its u and v say, within a few of the zoom's tolerances", () => {
-  for (const [zoom, most] of [[16, 0.05], [15, 0.25], [14, 1], [13, 2.5]] as const) for (const { o } of surfaces(built, zoom)) {
+  for (const [zoom, most] of [[16, 0.05], [15, 0.25], [14, 1]] as const) for (const { o } of surfaces(built, zoom)) {
     const s = shapes.get(o.road);
     if (!s) continue;
     for (let i = 0; i < o.triangles.length; i += 3) for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
@@ -216,4 +216,24 @@ it("divides a road where it has more marks than an object carries", () => {
   road(d, "street-n").marks = Array.from({ length: 20 }, (_, i) => ({ kind: "stop-line" as const, v: 1 + i * 1.9, u: 0, size: [4, 0.4] as const }));
   const b = buildRoads(readRoads(d)), seen = new Set(surfaces(b, 16).filter(({ o }) => o.road === "street-n").flatMap(({ o }) => { expect(o.marks.length).toBeLessThanOrEqual(most.marks); return o.marks.map((m) => m.v); }));
   expect(seen.size).toBe(20);
+});
+
+it("builds nothing under the ground: a deck on it has a top alone", () => {
+  for (const t of built.tiles) for (const o of t.objects) for (const p of [o.positions, o.shadow?.positions ?? []]) for (let i = 2; i < p.length; i += 3) expect(p[i]!).toBeGreaterThanOrEqual(-1e-9);
+  const d = copy();
+  road(d, "over").profile = [{ v: 0, z: 3 }];
+  road(d, "over").sections = [{ v: 0, left: -4, right: 4 }];
+  Object.assign(d, { roads: d.roads.filter((r) => r.id === "over"), joints: [], structures: [], areas: [] });
+  expect(new Set(buildRoads(readRoads(d)).tiles.flatMap((t) => t.objects.map((o) => o.kind)))).toEqual(new Set(["deck", "rail"]));
+});
+
+it("draws a level area with fewer corners at the coarser zooms, with the same ones at a tile's edge", () => {
+  const d = copy(), round = (r: number, n: number) => Array.from({ length: n }, (_, i) => [r * Math.cos((i * 2 * Math.PI) / n), r * Math.sin((i * 2 * Math.PI) / n)] as [number, number]);
+  Object.assign(d, { roads: [], joints: [], structures: [], areas: [{ id: "ring", level: 0, status: "assumed", why: "a test", ring: round(40, 200), holes: [round(20, 100)], z: 3 }] });
+  const b = buildRoads(readRoads(d)), n = (zoom: number) => b.report.tiles.filter((t) => t.zoom === zoom).reduce((k, t) => k + t.triangles, 0);
+  expect(n(16)).toBeGreaterThan(n(15));
+  expect(n(15)).toBeGreaterThan(n(14));
+  const edge = (zoom: number) => [...new Set(surfaces(b, zoom).flatMap(({ o }) => Array.from({ length: o.positions.length / 3 }, (_, k) => corner(o, k)).filter((p) => Math.abs(p[0]) < 1e-6).map((p) => p[1].toFixed(4))))].map(Number);
+  for (const y of [-40, -20, 20, 40]) for (const zoom of roadZooms) expect(edge(zoom).some((k) => Math.abs(k - y) < 0.02), `${y} at ${zoom}`).toBe(true);
+  expect(b.tiles.every((t) => t.objects.length === 1)).toBe(true);
 });

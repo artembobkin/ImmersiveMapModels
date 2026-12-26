@@ -90,7 +90,7 @@ export function shapesOf(d: RoadDescription): { shapes: Map<string, Shape>; phas
     if (j.area !== undefined) {
       const a = areas.get(j.area);
       if (!a) { wrong(`no area "${j.area}"`); continue; }
-      const corners = row.points.map((q) => a.ring.findIndex(([x, y], i) => Math.hypot(x - q.p.x, y - q.p.y) <= near && Math.abs(a.z[i]! - q.p.z) <= near));
+      const corners = row.points.map((q) => a.ring.findIndex(([x, y], i) => Math.hypot(x - q.p.x, y - q.p.y) <= near && Math.abs(heightOf(a, i) - q.p.z) <= near));
       if (corners.includes(-1)) { wrong(`${j.one[0]}'s ${j.one[1]} has its edges at ${row.points.map((q) => `[${[q.p.x, q.p.y, q.p.z].map((x) => x.toFixed(3)).join(", ")}]`).join(" and ")}, and "${j.area}" has no corners there`); continue; }
       row.points.forEach((q, i) => (q.p = cornerOf(a, corners[i]!)));
       row.open = [false];
@@ -178,4 +178,5 @@ export function shapesOf(d: RoadDescription): { shapes: Map<string, Shape>; phas
   return { shapes, phases };
 }
 
-const cornerOf = (a: Area, i: number): V3 => v3(a.ring[i]![0], a.ring[i]![1], a.z[i]!);
+const cornerOf = (a: Area, i: number): V3 => v3(a.ring[i]![0], a.ring[i]![1], heightOf(a, i));
+const heightOf = (a: Area, i: number) => (typeof a.z === "number" ? a.z : a.z[i]!);

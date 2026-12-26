@@ -23,7 +23,7 @@ export interface HatchStyle { colour: "white" | "yellow"; stripe: number; gap: n
 export interface PaintedLine { id: string; style: string; u: readonly (readonly [v: number, u: number])[]; phase?: number; from?: number }
 /** `size` is across the road and along it; `turn` is degrees clockwise from the road's direction. */
 export interface Mark { kind: MarkKind; v: number; u: number; size: XY; turn?: number; /** A crosswalk's bar and the space after it. */ step?: number; text?: string; from?: number }
-export const deckSurfaces = ["asphalt", "concrete", "boards", "cycle-lane"] as const;
+export const deckSurfaces = ["asphalt", "concrete", "boards", "cycle-lane", "tunnel"] as const;
 export type DeckSurface = (typeof deckSurfaces)[number];
 export interface Hatch { style: string; ring: readonly (readonly [v: number, u: number])[]; from?: number }
 
@@ -45,7 +45,7 @@ export interface Road {
 }
 
 /** A surface with no line of its own, as where streets cross. On it u and v are x and y. */
-export interface Area { id: string; level: number; surface?: DeckSurface; ring: XY[]; z: number[]; marks?: Mark[]; hatches?: Hatch[] }
+export interface Area { id: string; level: number; surface?: DeckSurface; ring: XY[]; holes?: XY[][]; /** The height of each corner, or one of all of it: a flat one is drawn with fewer corners at the coarser zooms. */ z: number[] | number; marks?: Mark[]; hatches?: Hatch[] }
 export interface Pier { id: string; kind: "pier"; under: string; v: number; u?: number; size: XY; foot?: number }
 
 /** One end carried on by the ends of others, left to right as v grows, or by an area. */
@@ -135,7 +135,7 @@ export function readRoads(json: unknown): Read {
   for (const x of [...road.roads, ...(road.areas ?? [])]) if (x.surface && !deckSurfaces.includes(x.surface)) problems.push(`${x.id}: laid with "${x.surface}", and there are ${deckSurfaces.join(", ")}`);
   for (const o of road.open ?? []) if (!o.why || o.ring.length < 3) problems.push(`"open": a ring, and "why" it is not settled`);
   for (const [id, s] of Object.entries(road.styles)) {
-    if (!(s.from >= 13 && s.from <= 16)) problems.push(`style "${id}": "from" is the zoom it is drawn from, 13 to 16`);
+    if (!(s.from >= 14 && s.from <= 16)) problems.push(`style "${id}": "from" is the zoom it is drawn from, 14 to 16`);
     if ((s.dash === undefined) !== (s.gap === undefined)) problems.push(`style "${id}": a broken line has both "dash" and "gap"`);
     // The tile has whole millimetres and centimetres, and a dash rounded would drift along the road.
     if ([s.width * 1000, (s.pair ?? 0) * 1000, (s.dash ?? 1) * 100, (s.gap ?? 1) * 100].some((x, i) => Math.abs(x - Math.round(x)) > 1e-6 || (i !== 1 && x < 1))) problems.push(`style "${id}": widths are whole millimetres, dashes and gaps whole centimetres`);
@@ -148,7 +148,7 @@ export function readRoads(json: unknown): Read {
     marks(r.id, r);
   }
   for (const a of road.areas ?? []) {
-    if (a.z.length !== a.ring.length) problems.push(`${a.id}: ${a.ring.length} corners and ${a.z.length} heights`);
+    if (typeof a.z !== "number" && (a.holes?.length || a.z.length !== a.ring.length)) problems.push(`${a.id}: a height for each corner of its ring, or one for all where it has holes`);
     marks(a.id, a);
   }
   if (problems.length) throw new RoadRefusal(problems);
