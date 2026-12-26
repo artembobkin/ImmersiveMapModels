@@ -1,8 +1,8 @@
 // The roads' builder on the control scene: a turn, a broken line, a fork, a
 // crossing and an overpass over a street, all across the edge of two tiles.
 
-import { expect, it } from "vitest";
-import { type Built, type SurfaceObject, budget, buildRoads, roadZooms } from "../src/roads/Build.ts";
+import { describe, expect, it } from "vitest";
+import { type Built, type SurfaceObject, bridgeBudget, budget, buildRoads, roadZooms } from "../src/roads/Build.ts";
 import { ReferenceLine } from "../src/roads/Curves.ts";
 import { type RoadDescription, readRoads } from "../src/roads/Description.ts";
 import { Plane } from "../src/roads/Plane.ts";
@@ -254,4 +254,79 @@ it("rounds the edge of a deck that asks for it, from zoom 15, and leaves the oth
   const up = (zoom: number) => side(zoom).some((o) => o.normals.some((n, i) => i % 3 === 2 && n > 0.9));
   expect([up(16), up(15), up(14)]).toEqual([true, true, false]);
   expect(side(16, built).some((o) => o.normals.some((n, i) => i % 3 === 2 && n > 0.9))).toBe(false);
+});
+
+it("divides a straight road that a step of it ends on a tile's edge, or that runs along one", () => {
+  const known = { status: "assumed", why: "a test" };
+  for (const [from, to] of [[[-100, 0], [100, 0]], [[-100, 1], [100, 1]], [[-100, 4], [100, 4]], [[0, -100], [0, 100]], [[-100, -100], [100, 100]]] as const) {
+    const d = copy();
+    Object.assign(d, { joints: [], structures: [], areas: [], whole: [], roads: [{ id: "straight", level: 1, kind: "street", ...known, line: [{ to: from }, { to }], profile: [{ v: 0, z: 23 }], sections: [{ v: 0, left: -4, right: 4 }], body: { thickness: 1 } }] });
+    const b = buildRoads(readRoads(d)), area = surfaces(b, 16).reduce((n, { o }) => { for (let i = 0; i < o.triangles.length; i += 3) { const [p, q, r] = o.triangles.slice(i, i + 3).map((k) => corner(o, k)) as unknown as [number[], number[], number[]]; n += ((q[0]! - p[0]!) * (r[1]! - p[1]!) - (q[1]! - p[1]!) * (r[0]! - p[0]!)) / 2; } return n; }, 0);
+    expect(area).toBeCloseTo(Math.hypot(to[0] - from[0], to[1] - from[1]) * 8, 3);
+  }
+});
+
+describe("a large bridge", () => {
+  /** A level road 200 m long, 20 m up, through a tower at its middle, and an arch bridge's rib over it. */
+  const bridged = (change: (b: any, d: any) => void = () => {}) => {
+    const d = copy(), known = { status: "assumed", why: "a test" };
+    const b = {
+      id: "bridge", level: 1, ...known, axis: [[-100, 0], [100, 0]], carries: ["deck"],
+      parts: [
+        { id: "tower", kind: "tower", s: 100, blocks: [{ size: [20, 6], from: 0, to: 60, openings: [{ t: 0, width: 10, from: 19, spring: 30, crown: 38 }] }] },
+        { id: "cable", kind: "cable", from: { s: 0, t: 6, z: 29 }, to: { tower: "tower", t: 6, z: 58 }, sag: 8, thick: 0.4 },
+        { id: "rods", kind: "hangers", of: "cable", from: 10, to: 90, step: 5, thick: 0.1 },
+        { id: "fan", kind: "stays", from: { tower: "tower", t: 6, z: 55 }, to: { first: 90, last: 50, count: 9 }, thick: 0.1 },
+        { id: "rib", kind: "arch", from: { s: 110, t: -6, z: 2 }, to: { s: 190, t: -6, z: 2 }, rise: 30, size: [1, 1.5] },
+        { id: "truss", kind: "truss", t: 4, from: 5, to: 95, below: 1, above: 3, panel: 5, thick: 0.2 },
+        { id: "pier", kind: "pier", s: 195, t: 0, size: [8, 3] },
+      ],
+    };
+    Object.assign(d, { joints: [], structures: [], areas: [], bridges: [b], whole: [], roads: [{ id: "deck", level: 1, kind: "trunk", ...known, line: [{ to: [-100, 0] }, { to: [100, 0] }], profile: [{ v: 0, z: 23 }], sections: [{ v: 0, left: -4, right: 4 }], body: { thickness: 1 } }] });
+    change(b, d);
+    return buildRoads(readRoads(d));
+  };
+  const parts = (b: Built, zoom: number, part: string) => b.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o) => o.road === `bridge/${part}`));
+  const heights = (b: Built, zoom: number, part: string) => parts(b, zoom, part).flatMap((o) => o.positions.filter((_, i) => i % 3 === 2));
+
+  it("meets the deck: rods and stays end on it, and a pier reaches its underside", () => {
+    const b = bridged();
+    expect(Math.min(...heights(b, 16, "rods"))).toBeCloseTo(20, 1);
+    expect(Math.min(...heights(b, 16, "fan"))).toBeCloseTo(20, 0);
+    expect(Math.max(...heights(b, 16, "pier"))).toBeCloseTo(19, 6);
+    expect(Math.min(...heights(b, 16, "pier"))).toBeCloseTo(0, 6);
+    expect(Math.max(...heights(b, 16, "rib"))).toBeGreaterThan(28);
+  });
+
+  it("is coarser by the zoom: rods at 16 alone, openings from 15, towers and cables at every one", () => {
+    const b = bridged(), n = (zoom: number, part: string) => parts(b, zoom, part).reduce((k, o) => k + o.triangles.length / 3, 0);
+    for (const part of ["rods", "fan"]) expect([n(15, part), n(14, part)]).toEqual([0, 0]);
+    expect(n(16, "tower")).toBeGreaterThan(n(15, "tower"));
+    expect(n(15, "tower")).toBeGreaterThan(n(14, "tower"));
+    expect(n(14, "cable")).toBeGreaterThan(0);
+    expect(n(16, "cable")).toBeGreaterThan(n(14, "cable"));
+  });
+
+  it("is closed and faces outwards: the tower's faces enclose its stone less its opening", () => {
+    const [o] = parts(bridged(), 16, "tower"), p = o!.positions, at = (i: number) => [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!] as const;
+    let volume = 0;
+    for (let i = 0; i < o!.triangles.length; i += 3) { const [a, b, c] = o!.triangles.slice(i, i + 3).map(at) as [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]]; volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; }
+    // The ground is at 3, where its foot is left open and adds nothing. A pointed top fills from half to all of its square.
+    expect(volume).toBeGreaterThan(20 * 6 * 57 - 10 * 6 * (38 - 19));
+    expect(volume).toBeLessThan(20 * 6 * 57 - 10 * 6 * (30 - 19) - (10 * 6 * 8) / 2);
+  });
+
+  it("refuses a road through a tower's stone, a cable tied to no stone and rods over no deck", () => {
+    expect(() => bridged((b) => (b.parts[0].blocks[0].openings[0].width = 7))).toThrow(/deck goes through its stone/);
+    expect(() => bridged((b) => (b.parts[1].to.t = 12))).toThrow(/has no stone/);
+    expect(() => bridged((b) => (b.carries = ["none"]))).toThrow(/carries "none"/);
+    expect(() => bridged((b) => (b.parts[2].from = -20))).toThrow(/no deck at s/);
+  });
+
+  it("has a limit of its own, apart from the roads'", () => {
+    const b = bridged((b, d) => { b.parts[5].panel = 0.6; b.parts.push(...Array.from({ length: 9 }, (_, i) => ({ ...b.parts[5], id: `truss-${i}` }))); d.whole = [[[-9000, -9000], [9000, -9000], [9000, 9000], [-9000, 9000]]]; });
+    const heavy = b.report.tiles.filter((t) => t.bridgeTriangles > bridgeBudget);
+    expect(heavy.length).toBeGreaterThan(0);
+    for (const t of heavy) { expect(t.triangles).toBeLessThan(budget[16].most); expect(t.missing).toMatch(/triangles of bridges, over the 12000/); }
+  });
 });

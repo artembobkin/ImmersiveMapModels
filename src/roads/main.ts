@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { nodeImaging } from "../cli/NodeImaging.ts";
 import { v3 } from "../generator/Vec.ts";
-import { buildRoads, roadZooms } from "./Build.ts";
+import { type RoadZoom, bridgeBudget, budget, buildRoads, roadZooms } from "./Build.ts";
 import { RoadRefusal, readRoads } from "./Description.ts";
 import { readArchive, tileNumber } from "./Archive.ts";
 import { opened, packRoads } from "./Pack.ts";
@@ -45,7 +45,7 @@ try {
     s.context.drawPicture(await imaging.fromPixels(view(back.map((r) => r.tile).filter((t) => t.zoom === zoom), { styles, hatchStyles }, at, w, h), w, h), 0, 0, w, h);
     await writeFile(join(out, `${name}.png`), await imaging.encode(s, "image/png"));
   }
-  built.report.tiles.forEach((t, i) => console.log(`${t.zoom}/${t.x}/${t.y}: ${t.objects} objects, ${t.triangles} triangles, ${t.vertices} vertices, ${t.shadowTriangles} triangles of shadow, ${sizes[i]!.bytes} bytes, ${sizes[i]!.gzipped} gzipped, ${t.ofAim.toFixed(2)} of the aim${t.missing ? `: NOT IN THE ARCHIVE, ${t.missing}` : ""}`));
+  built.report.tiles.forEach((t, i) => console.log(`${t.zoom}/${t.x}/${t.y}: ${t.objects} objects, ${t.triangles} triangles of roads of the ${budget[t.zoom as RoadZoom].most} it may have, ${t.bridgeTriangles} of bridges of ${bridgeBudget}, ${t.vertices} vertices, ${t.shadowTriangles} triangles of shadow, ${sizes[i]!.bytes} bytes, ${sizes[i]!.gzipped} gzipped, ${t.ofAim.toFixed(2)} of the roads' aim${t.missing ? `: NOT IN THE ARCHIVE, ${t.missing}` : ""}`));
   if (built.report.problems.length) console.log(`${built.report.problems.length} problems, in the report`);
   for (const c of built.report.clearances.slice(0, 20)) console.log(`${c.over} is ${c.metres.toFixed(2)} m clear over ${c.under}`);
   console.log("numbers:", JSON.stringify(built.report.known), "\npictures in", out);

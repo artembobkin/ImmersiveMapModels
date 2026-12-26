@@ -2,6 +2,7 @@
 // writes and corrects, and all the builder reads. Every measured number says
 // how it is known. `docs/roads.md` is the format.
 
+import { type Bridge, bridgeKinds } from "./Bridge.ts";
 import type { LineStep, XY } from "./Curves.ts";
 import { most } from "./RoadTile.ts";
 
@@ -62,6 +63,7 @@ export interface RoadDescription {
   areas?: Area[];
   joints?: Joint[];
   structures?: Pier[];
+  bridges?: Bridge[];
   /**
    * The ground every road of which is described, and places on it that are not settled. The map draws none of its own roads
    * where it has a road tile, so a tile is written only when its whole square is described and nothing in it is open.
@@ -80,7 +82,7 @@ export class RoadRefusal extends Error {
 export interface Read { road: RoadDescription; known: Record<Status, number> }
 
 /** The parts whose numbers must say how they are known, and the names among them that are no measure of the road. */
-const told = ["ground", "roads", "areas", "structures"], untold = new Set(["level", "phase", "from", "turn", "by"]);
+const told = ["ground", "roads", "areas", "structures", "bridges"], untold = new Set(["level", "phase", "from", "turn", "by"]);
 
 /** A description out of its JSON: numbers taken out of their notes and counted by how they are known. */
 export function readRoads(json: unknown): Read {
@@ -133,6 +135,15 @@ export function readRoads(json: unknown): Read {
     }
   };
   for (const x of [...road.roads, ...(road.areas ?? [])]) if (x.surface && !deckSurfaces.includes(x.surface)) problems.push(`${x.id}: laid with "${x.surface}", and there are ${deckSurfaces.join(", ")}`);
+  for (const b of road.bridges ?? []) {
+    const ids = b.parts.map((p) => p.id);
+    for (const p of b.parts) {
+      if (!bridgeKinds.includes(p.kind)) problems.push(`${b.id}/${p.id}: a part of kind "${p.kind}", and there are ${bridgeKinds.join(", ")}`);
+      if (ids.indexOf(p.id) !== ids.lastIndexOf(p.id)) problems.push(`${b.id}/${p.id}: two parts of one name`);
+      if ("step" in p && !(p.step > 0.5)) problems.push(`${b.id}/${p.id}: "step" is over half a metre`);
+      if (p.kind === "truss" && !(p.panel > 0.5)) problems.push(`${b.id}/${p.id}: "panel" is over half a metre`);
+    }
+  }
   for (const o of road.open ?? []) if (!o.why || o.ring.length < 3) problems.push(`"open": a ring, and "why" it is not settled`);
   for (const [id, s] of Object.entries(road.styles)) {
     if (!(s.from >= 14 && s.from <= 16)) problems.push(`style "${id}": "from" is the zoom it is drawn from, 14 to 16`);

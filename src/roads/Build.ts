@@ -4,6 +4,7 @@
 
 import { constrainedDelaunay } from "../generator/geometry/Triangulate.ts";
 import { type P2, type V3, cross3, normalize3, sub3, v3 } from "../generator/Vec.ts";
+import { type BridgeMesh, bridgeMeshes } from "./Bridge.ts";
 import { Along, type XY } from "./Curves.ts";
 import { type Corner, type Piece, divide } from "./Cut.ts";
 import { type Area, type DeckSurface, type Hatch, type Mark, type Road, RoadRefusal, type Read } from "./Description.ts";
@@ -24,6 +25,8 @@ const railHeight = 0.9;
 const rounding = 0.15, detailFrom = 15;
 /** The triangles a tile of a zoom is to have, and the most it may: over that it is not written. */
 export const budget: Record<RoadZoom, { aim: number; most: number }> = { 16: { aim: 4_000, most: 8_000 }, 15: { aim: 14_000, most: 28_000 }, 14: { aim: 28_000, most: 56_000 } };
+/** The most triangles the bridges' own construction may have in a tile of any zoom, all its bridges together. The decks are roads. */
+export const bridgeBudget = 12_000;
 
 /** A straight stretch of a painted line, by the road's own u and v. */
 export interface LineRecord { style: string; v0: number; v1: number; u0: number; u1: number; phase: number }
@@ -31,11 +34,11 @@ export interface LineRecord { style: string; v0: number; v1: number; u0: number;
 export interface Mesh { positions: number[]; normals: number[]; triangles: number[] }
 interface Any extends Mesh { road: string; level: number; /** Which piece of the road it is of, at its zoom. */ fragment: number; material: Material; shadow?: { positions: number[]; triangles: number[] } }
 export interface SurfaceObject extends Any { kind: "deck"; uv: number[]; lines: LineRecord[]; marks: Mark[]; hatches: Hatch[] }
-export interface PlainObject extends Any { kind: Exclude<ObjectKind, "deck"> }
+export interface PlainObject extends Any { kind: Exclude<ObjectKind, "deck">; /** Of a large bridge's construction, which has a limit of its own. */ bridge?: true }
 export interface Tile { zoom: RoadZoom; x: number; y: number; objects: (SurfaceObject | PlainObject)[]; /** Why the tile is not written, null when it is. */ missing: string | null }
 
 export interface Report {
-  tiles: { zoom: number; x: number; y: number; objects: number; triangles: number; vertices: number; shadowTriangles: number; /** Its triangles as a share of what a tile of its zoom is to have. */ ofAim: number; missing: string | null }[];
+  tiles: { zoom: number; x: number; y: number; objects: number; /** Of its roads, their plain piers among them. */ triangles: number; /** Of its bridges' construction. */ bridgeTriangles: number; vertices: number; shadowTriangles: number; /** Its triangles as a share of what a tile of its zoom is to have. */ ofAim: number; missing: string | null }[];
   /** Where one road goes over another: the least clear height between them. */
   clearances: { over: string; under: string; metres: number }[];
   known: Read["known"];
@@ -96,6 +99,8 @@ function stretchesOf(s: Shape, records: readonly LineRecord[]): number[] {
 }
 
 const distance = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+const isBridge = (o: SurfaceObject | PlainObject) => "bridge" in o && o.bridge === true;
 
 /** `trial` builds what would be refused for lying over another, to look at it and weigh it: no tile of it is whole. */
 export function buildRoads({ road: d, known }: Read, trial = false): Built {
@@ -202,7 +207,10 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
           let lo = v0, hi = v1;
           for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; (pos(m)[axis] - at) * (a[axis] - at) > 0 ? (lo = m) : (hi = m); }
           const q = s.vertex(s[side].at(hi), hi);
-          out.push({ ...q, p: { ...q.p, [axis]: at } });
+          // A step may end on the line, and the next begin there; and an edge may go through a corner of the grid. Either is one point.
+          const same = out.find((o) => Math.abs(o.v - hi) < 1e-6);
+          if (same) same.p = { ...same.p, [axis]: at };
+          else out.push({ ...q, p: { ...q.p, [axis]: at } });
         }
       }
       return out;
@@ -419,19 +427,43 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
     }
   }
 
+  const amiss: string[] = [];
+  for (const b of d.bridges ?? []) for (const zoom of roadZooms) {
+    /** Where the straight way from one point to another goes over the finest tiles' edges, as shares of it. */
+    const crossings = (p: P2, q: P2) => (["x", "y"] as const).flatMap((axis) => gridLines(16, axis, p[axis], q[axis]).map((at) => (at - p[axis]) / (q[axis] - p[axis]))).filter((k) => k > 1e-6 && k < 1 - 1e-6);
+    const said: string[] = [], objects = new Map<string, PlainObject>();
+    for (const m of bridgeMeshes(b, shapes, zoom, ground, crossings, said)) {
+      const t = tileAt(zoom, m.at), key = `${t.x}/${t.y}/${m.part}`;
+      let o = objects.get(key);
+      if (!o) {
+        objects.set(key, (o = { kind: "structure", material: m.material, road: `${b.id}/${m.part}`, level: b.level, fragment: objects.size, bridge: true, positions: [], normals: [], triangles: [] }));
+        t.objects.push(o);
+      }
+      const add = (to: { positions: number[]; triangles: number[] }, from: Pick<BridgeMesh, "positions" | "triangles">) => { const first = to.positions.length / 3; to.positions.push(...from.positions.flatMap((p) => lifted(p))); to.triangles.push(...from.triangles.map((i) => first + i)); };
+      add(o, m);
+      o.normals.push(...m.normals.flatMap((n) => [n.x, n.y, n.z]));
+      if (m.shadow) add((o.shadow ??= { positions: [], triangles: [] }), m.shadow);
+    }
+    if (zoom === 16) amiss.push(...said);
+  }
+
   const levels = new Map<string, { level: number; thick: number }>([...d.roads.map((r) => [r.id, { level: r.level, thick: r.body?.thickness ?? 0 }] as const), ...(d.areas ?? []).map((a) => [a.id, { level: a.level, thick: 0 }] as const)]);
   const least = new Map<string, number>(), shared = new Map<string, number>();
-  for (const at of cells.values()) {
+  /** Where two of them were first found over one another. */
+  const place = new Map<string, string>();
+  for (const [where, at] of cells) {
     if (at.size < 2) continue;
     const all = [...at].sort((a, b) => levels.get(b[0])!.level - levels.get(a[0])!.level || (a[0] < b[0] ? -1 : 1));
     all.forEach(([over, high], i) => all.slice(i + 1).forEach(([below, low]) => {
       const key = `${over}\n${below}`, up = levels.get(over)!, down = levels.get(below)!;
+      if (!place.has(key)) place.set(key, where.split(",").map((k) => (Number(k) * cell).toFixed(0)).join(", "));
       if (up.level === down.level) shared.set(key, (shared.get(key) ?? 0) + cell * cell);
       else least.set(key, Math.min(least.get(key) ?? Infinity, high - up.thick - low));
     }));
   }
-  const problems = [...shared].filter(([, m2]) => m2 > 0.5).map(([k, m2]) => `${k.replace("\n", " and ")} are of one level and lie over each other on ${m2.toFixed(1)} m²`);
-  for (const [k, m] of least) if (m <= 0) problems.push(`${k.replace("\n", " goes over ")} with ${m.toFixed(2)} m between them`);
+  const problems = [...shared].filter(([, m2]) => m2 > 0.5).map(([k, m2]) => `${k.replace("\n", " and ")} are of one level and lie over each other on ${m2.toFixed(1)} m², at ${place.get(k)}`);
+  for (const [k, m] of least) if (m <= 0) problems.push(`${k.replace("\n", " goes over ")} with ${m.toFixed(2)} m between them, at ${place.get(k)}`);
+  problems.push(...amiss);
   for (const t of tiles.values()) for (const o of t.objects) if (o.positions.length / 3 > 65_535) problems.push(`${o.road}: more than 65,535 vertices in one object`);
   if (problems.length && !trial) throw new RoadRefusal(problems);
 
@@ -451,11 +483,12 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
     };
     for (const t of here) {
       const share = shareOf(t, d.whole ?? []), open = (d.open ?? []).filter((o) => shareOf(t, [o.ring]) > 1e-9);
-      const triangles = t.objects.reduce((n, o) => n + o.triangles.length / 3, 0);
+      const [triangles, bridges] = [false, true].map((of) => t.objects.reduce((n, o) => n + (isBridge(o) === of ? o.triangles.length / 3 : 0), 0)) as [number, number];
       if (problems.length) t.missing = "built for a trial, with what is refused";
       else if (share < 1 - 1e-6) t.missing = `${(share * 100).toFixed(1)}% of it is described`;
       else if (open.length) t.missing = `not settled: ${open.map((o) => o.why).join("; ")}`;
       else if (triangles > budget[zoom].most) t.missing = `${triangles} triangles, over the ${budget[zoom].most} a tile of zoom ${zoom} may have`;
+      else if (bridges > bridgeBudget) t.missing = `${bridges} triangles of bridges, over the ${bridgeBudget} a tile may have`;
     }
   }
 
@@ -465,8 +498,8 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
     report: {
       known, problems, clearances: [...least].map(([k, metres]) => { const [over, below] = k.split("\n") as [string, string]; return { over, under: below, metres }; }),
       tiles: list.map((t) => {
-        const sum = (f: (o: Tile["objects"][number]) => number) => t.objects.reduce((n, o) => n + f(o), 0);
-        return { zoom: t.zoom, x: t.x, y: t.y, objects: t.objects.length, triangles: sum((o) => o.triangles.length / 3), vertices: sum((o) => o.positions.length / 3), shadowTriangles: sum((o) => (o.shadow?.triangles.length ?? 0) / 3), ofAim: sum((o) => o.triangles.length / 3) / budget[t.zoom].aim, missing: t.missing };
+        const sum = (f: (o: Tile["objects"][number]) => number) => t.objects.reduce((n, o) => n + f(o), 0), roads = sum((o) => (isBridge(o) ? 0 : o.triangles.length / 3));
+        return { zoom: t.zoom, x: t.x, y: t.y, objects: t.objects.length, triangles: roads, bridgeTriangles: sum((o) => o.triangles.length / 3) - roads, vertices: sum((o) => o.positions.length / 3), shadowTriangles: sum((o) => (o.shadow?.triangles.length ?? 0) / 3), ofAim: roads / budget[t.zoom].aim, missing: t.missing };
       }),
     },
   };

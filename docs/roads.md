@@ -53,6 +53,28 @@ Sources that disagree are kept in `conflicts`: `{about, values, chosen, why, pic
 - `surface` of a road or an area: `asphalt`, `concrete`, `boards`, `cycle-lane` or `tunnel`: a tunnel is laid flat on
   the ground, for nothing is drawn below it.
 
+## Bridges
+
+A bridge is of the roads: its deck is a road with a `body`, and what holds a large one up is in `bridges`:
+`{"id", "level", "axis": [[x, y], [x, y]], "carries": ["road", ...], "parts": [...]}`. Its parts are placed by s, metres along the axis
+from its first point, t, metres to the right of it, and z. The deck's height is taken from the roads it `carries`, so a hanger, a stay, a
+truss and a pier meet it by themselves.
+
+- `tower`: `s`, `t` and `blocks`, each a `size` [across, along], a `top` size when it narrows, `from` and `to`, and `openings` along the
+  bridge (`t`, `width`, `from`, `spring`, `crown`; pointed when the top rises by more than half the width). Blocks may stand in one
+  another: a body, its buttresses, a cornice. `drawn` is the zoom one is drawn from.
+- `cable`: `from` and `to`, each `{"tower", "t", "z"}` or `{"s", "t", "z"}`, `sag`, `lean` for one that leans in at its middle, `thick`, and
+  `drawn` [s, s] for a part of it. `arch`: the same with a `rise` and a `size`.
+- `hangers` of a cable or an arch, and `stays` from a tower to places along the deck.
+- `truss` along the deck, `beams` across it, `pier` from the ground to the deck's underside, a long one being an abutment.
+
+Zoom 14 has towers without openings, main cables and piers; 15 adds openings, cornices and the trusses' upper chords; 16 has everything.
+Thin parts are rods of three sides. The construction has a limit of its own, 12,000 triangles a tile at every zoom, and is no part of
+the roads' count; the deck, its sides and the plain piers of `structures` are. Refused: a road through a tower's or a pier's stone, a
+cable tied where the tower has none, a part with no deck where it needs one.
+
+Measure a bridge as a building: photos from several sides, and what no photo or survey shows is `assumed`.
+
 ## Joints
 
 `{"id", "one": ["main", "end"], "many": [["left", "start"], ["right", "start"]], "lines": [{"from": ["main", "mid"], "to": ["left", "mid"]}]}`
@@ -79,7 +101,7 @@ normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
 - Geometry goes where people look: the road's own surface first, then bridges. The upper edge of a `rounded` deck is one slant
   lit as a round, from zoom 15.
 - A tile is to have 4,000, 14,000 and 28,000 triangles at zooms 16, 15 and 14, and one of more than twice that is not written. The report
-  says how each stands to it.
+  says how each stands to it, and has the bridges' construction on its own.
 - Nothing is under the map's plane: a deck on the ground has a top alone, and one rising from it gets its sides and underside as it rises.
 - Where a road meets the edge of a tile is worked out on the exact surface, never on the zoom's own: both sides, and tiles of different
   zooms, have the same points there. On the cut itself there are points between the road's edges only where the straight way between them
