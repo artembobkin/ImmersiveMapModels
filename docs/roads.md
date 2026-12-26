@@ -1,0 +1,82 @@
+# Roads: the description and what is built of it
+
+A connected piece of road is one JSON file, `<id>.road.json`. A person or an agent writes and corrects it, and the builder
+(`src/roads`) reads it and nothing else: what pictures and measurements showed is written in it as numbers, each saying how it is
+known. `test/control-scene.road.json` is a whole example.
+
+```sh
+npx tsx src/roads/main.ts FILE.road.json OUT    # the report and pictures into OUT
+```
+
+It is a part of the generator in the making: nothing is packed or sent yet.
+
+## Space
+
+- `origin` is a longitude and latitude. Places are metres from it on one plane, x east and y north: Web Mercator scaled to be true
+  to size at the origin. `src/roads/Plane.ts` has the formula, for the description, the builder and the cut alike. A place measured
+  in another system comes in by its longitude and latitude.
+- `z` is metres over the datum the measurements are in; `ground.z` is the map's plane in the same datum. The builder takes one from the
+  other: a tile's heights are over the map's plane.
+- `v` is metres along a road's line, from its start, in plan. `u` is metres across it, positive to the right as v grows.
+- `tilt` is a fraction: the rise of the surface for each metre to the right. 0.02 lifts the right edge, -0.02 the left one.
+- `turn` is in degrees clockwise from the road's direction.
+
+## How each number is known
+
+`status` is on the number, `{"is": 3.35, "status": "measured", "by": ["o1"], "error": 0.1}`, or on anything round it, and the
+nearest holds.
+
+- `measured` has `by`: ids of `observations`, `{id, source, at, date, note}`.
+- `interpolated` is between two measured ones.
+- `assumed` has `why`.
+
+Sources that disagree are kept in `conflicts`: `{about, values, chosen, why, picture}`.
+
+## Parts
+
+- `roads`: `line` (points `{"to": [x, y]}`, with `"arc": radius` for an arc turning right, a negative one left, or
+  `{"through": [[x, y], ...]}` for a measured curve), `profile` (`v`, `z`), `sections` (`v`, `left`, `right`, `tilt`). Between points
+  everything is smooth and never beyond them; `"straight": true` keeps a break at a point.
+- `lines`: painted lines, `u` over the v they exist for. One begins and ends where the paint does.
+- `lanes` are for checking, each between two lines. They are not drawn.
+- `marks`: `arrow-through`, `arrow-left`, `arrow-right`, `arrow-through-left`, `arrow-through-right`, `stop-line`, `crosswalk`,
+  `text`. `size` is across the road and along it. Drawn from zoom 16 unless `from` says otherwise.
+- `hatches`: slanting stripes in a `ring` of [v, u], by a style of `hatchStyles`.
+- `styles`: colour (`white` or `yellow`; the map's style has the tint), `width`, `dash` and `gap` for a broken line, `pair` for the
+  clear space of a double one, and `from`, the zoom it is drawn from. A line's own `from` comes before its style's.
+- `body`: `thickness` and `rails` make a deck of a surface. `structures` has its piers.
+- `areas`: surfaces with no line, as crossings: a `ring` and the height `z` of each corner. On them u is x and v is y.
+- `coverage`: what may hide the map's own roads, by level and kind. Empty until a person has checked the piece: it is then shown over the
+  map's own.
+
+## Joints
+
+`{"id", "one": ["main", "end"], "many": [["left", "start"], ["right", "start"]], "lines": [{"from": ["main", "mid"], "to": ["left", "mid"]}]}`
+
+- One end is carried on by one road or by several, named left to right as v grows. A merging is the same with the starts and ends
+  changed about. v always goes on through a joint.
+- The cut is straight across the `one`, through its end. The others are trimmed to it, so a road leaving at an angle (up to 20°; 0.5° when
+  there is only one) has a slanting end. Their edges must come to the outer edges of the `one`, and to its height, within 1 cm; the
+  builder then gives them the same points. No face is made between them.
+- The wedge: before the nose it is a part of the `one`, painted by its `lines` and `hatches`. At the joint what no road carries on is
+  the nose: an open end, with a wall down when there is a body. Past it there is nothing between the roads.
+- `lines` hands a dash on. A line with a `phase` of its own begins anew by it, and one not handed on begins at 0.
+- `{"one": ["street", "end"], "area": "crossing"}`: the end's edges are corners of the area's ring.
+
+A dash is painted where `(v + phase) mod (dash + gap) < dash`.
+
+## What is built
+
+For zooms 16, 15, 14 and 13, by tiles: surfaces (place, normal, u, v), and undersides, sides, rails (from zoom 15) and piers (place,
+normal), with a coarse mesh that casts the shadow.
+
+- Edges are within 2 cm, 10 cm, 40 cm and 1 m of the exact curve between two sections.
+- Where a road meets the edge of a tile is worked out on the exact surface, never on the zoom's own: both sides, and tiles of different
+  zooms, have the same points there. On the cut itself there are points between the road's edges only where the straight way between them
+  would be off by 2 cm, and at the corners of the finest tiles.
+- An object has at most 8 straight stretches of painted lines, and is divided along the road where there would be more.
+- A pier is whole, in the tile of its middle.
+- Refused: ends that do not meet, roads of one level lying over each other, a road over another with no height between, a number that
+  does not say how it is known.
+- The report has each tile's triangles, vertices and reckoned bytes, the clear height under each overpass, and how many numbers are
+  measured, interpolated and assumed.
