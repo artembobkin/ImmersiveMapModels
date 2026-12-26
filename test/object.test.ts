@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { pieceInputs } from "../src/archive/Pieces.ts";
 import { DiskFiles } from "../src/cli/Disk.ts";
 import { plotOf } from "../src/cli/main.ts";
-import { modelFiles, objectAt, upload, type ObjectPlace } from "../src/cli/Site.ts";
+import { objectFiles, objectAt, upload, type ObjectPlace } from "../src/cli/Site.ts";
 import { beginObject, plotCorners } from "../src/cli/Task.ts";
 import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { signedArea } from "../src/generator/Vec.ts";
@@ -93,10 +93,11 @@ it("is filed where the site says, and sent by its name and place", async () => {
   answers.mockResolvedValueOnce(Response.json({ error: "by someone else" }, { status: 409 }));
   await expect(objectAt("Column", lat, lon)).rejects.toThrow("by someone else");
   const env = await empty(), { entry } = await beginObject(env, "Column", place, plot);
-  for (const name of modelFiles) await env.files.write(entry.folder + name, "x");
+  expect(objectFiles).toHaveLength(13);
+  for (const name of objectFiles) await env.files.write(entry.folder + name, "x");
   await upload(env.files, entry, { object: "Column", at: `${lat},${lon}` });
   const form = answers.mock.lastCall![1]!.body as FormData;
-  expect([form.get("object"), form.get("at"), form.get("tile"), form.has("building")]).toEqual(["Column", "41.9,12.4", place.tile, false]);
+  expect([form.get("object"), form.get("at"), form.get("tile"), form.has("building"), form.has("pieces/z13.tile")]).toEqual(["Column", "41.9,12.4", place.tile, false, false]);
 });
 
 it("has its size given in metres", () => {

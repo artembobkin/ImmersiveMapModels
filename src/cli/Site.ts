@@ -79,6 +79,9 @@ export async function objectAt(name: string, lat: number, lon: number): Promise<
   return got;
 }
 
+/** The files an object is sent with: it is shown from zoom 14 on, so it has none of zoom 13. */
+export const objectFiles: readonly string[] = modelFiles.filter((name) => !name.includes("z13"));
+
 /** What a model stands for on the map: a building by its OSM id, or an object by its name and place. */
 export type Sent = { building: string } | { object: string; at: string };
 
@@ -87,7 +90,7 @@ export async function upload(files: Files, entry: LandmarkEntry, of: Sent): Prom
   const form = new FormData();
   for (const [name, value] of Object.entries(of)) form.set(name, value as string);
   form.set("tile", tileName(entry.tile));
-  for (const name of modelFiles) {
+  for (const name of "object" in of ? objectFiles : modelFiles) {
     const bytes = await files.read(entry.folder + name);
     if (!bytes) throw new Error(`The model has no ${name}: call finish until it accepts the model.`);
     form.set(name, new Blob([bytes as Uint8Array<ArrayBuffer>]), name);

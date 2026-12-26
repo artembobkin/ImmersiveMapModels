@@ -68,9 +68,13 @@ building, model it as that building instead.
   runs along `--bearing`, degrees clockwise from north (0 when left out). Give
   `start` again with a better size when the photos show another, then `use_photos`.
 - It may be of any size: a long bridge is one model, whole.
-- The steps are the same. The archive knows photos of buildings alone, so
-  expect none there and go on to the other sources. The brief says which rules of
-  buildings do not hold for an object: no storeys, no windows but those it has.
+- The map shows it from zoom 14 on. Its shadow is cast by a separate coarse model of
+  under 50 triangles that is never seen: the tools call it zoom 13, and it is needed.
+- The steps are the same. The prompt may have the place already and `its name` in the
+  place of the name: put in what the person calls it, and add `--size`.
+- The archive knows photos of buildings alone, so expect none there and go on to the
+  other sources. The brief says which rules of buildings do not hold for an object:
+  no storeys, no windows but those it has.
 
 ## Rules
 

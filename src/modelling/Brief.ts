@@ -81,7 +81,8 @@ of it, so its place is a point and the "walls" below are the four sides of the P
   on 0, 0. If the plot is far too small or large, so that it frames the photos wrongly, stop and give start again with a better --size and --bearing, then use_photos.
   It stands beside the map's own buildings, roads and water and replaces none. Model it alone, not the square, street or water round it
   nor the houses by it. The map does not set it on relief: its ground is z 0, and its foot goes a little below that.
-  Its SHADOW is cast by its zoom 13 model at every zoom, so that one has its true outline and height, plainly.
+  THE MAP SHOWS IT FROM ZOOM 14 ON. Its SHADOW is cast by a separate coarse model that is never seen on the map, the one the tools
+  call zoom 13: a few plain solids with its true outline and height, under ${may[0]} triangles, of any colour. Where a part is too fine for that, give the shadow a form of its own with if (b.zoom === 13).
   Model the whole of it, however long: it is never cut into pieces. A bridge is its deck, piers, arches or cables and pylons,
   its ends coming down to the ground or the bank, and the water under it is the map's.
   WHAT IS SAID OF BUILDINGS BELOW IS NOT OF IT: storeys, windows on every wall, curtain walls, bare walls, entrances and shops. Give windows and
@@ -309,7 +310,7 @@ ${level.what}
 
 THE ZOOMS: one building, FOUR MODELS, one for each zoom of the map, 13, 14, 15 and 16, built from the same parts. Each zoom shows its
 own model and no other's, so all four are needed. You model zoom 16's, and say what the others leave out.
-  zoom 13 (under ${may[0]} triangles): the building as a mark in the whole city, some millimetres high. One plain body, two or three volumes
+  ${object ? "zoom 13 is for an object its shadow alone, as said above. What follows of it is of buildings.\n  " : ""}zoom 13 (under ${may[0]} triangles): the building as a mark in the whole city, some millimetres high. One plain body, two or three volumes
      where its silhouette is made of them, a crown or a spire it is known by, the main colours. A box is 10 triangles and the kit gives a block's
      glass up to 24 more here, so keep to one glazed block, give the other volumes no openings and round ones 6 to 8 sides.
   zoom 14 (under ${may[1]}): the building in its district. The body, the large volumes standing out of it (stacks of bays, overhanging
@@ -318,7 +319,7 @@ own model and no other's, so all four are needed. You model zoom 16's, and say w
      canopies and porches as plain solids, the plinth. No railings, steps' treads, air conditioners, lamps, small plates. Signs' boards
      only where they are large.
   zoom 16 and nearer (under ${may[3]}): recessed glazing, facade relief, characteristic ornaments and entrances.
-  ${of.known ? `This is a widely known building, as the person said, so its zoom 16 may have ${knownBudget[16]} and its zoom 13 ${knownBudget[13]}. Spend them on what the building is known by, not on more windows: at zoom 13 on its silhouette alone, which there may be of more volumes than the two or three above.`
+  ${object ? "An object has no more than these, however well it is known." : of.known ? `This is a widely known building, as the person said, so its zoom 16 may have ${knownBudget[16]} and its zoom 13 ${knownBudget[13]}. Spend them on what the building is known by, not on more windows: at zoom 13 on its silhouette alone, which there may be of more volumes than the two or three above.`
     : `These are the same for every building, however large. Only a widely known one, which people are sure to look at closely, may have ${knownBudget[16]} at zoom 16 and ${knownBudget[13]} at zoom 13: call known_building when the person says it is one. If you think it is and they have not said so, tell them, and go on within these.`}
   They are the most a building may have, not an aim: a house of a few storeys needs a quarter of them, and a whole city of models has to load
   on a phone. Nothing over them is accepted, nor a model of more than ${mostVertices} vertices at a zoom, which only one of very many small separate

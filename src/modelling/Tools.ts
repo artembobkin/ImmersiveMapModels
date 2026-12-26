@@ -549,6 +549,7 @@ export class ModellingTools {
       }
       case "known_building": {
         // The person's to say, as everything of what to model is. It changes no solid, so nothing looked at has to be looked at again.
+        if (this.env.source.object) return [text(`An object that is no building has the triangles every building has, however well it is known.${this.left(work)}`)];
         if (args["known"] === false) delete work.known;
         else work.known = true;
         await this.save();
@@ -609,7 +610,7 @@ export class ModellingTools {
         if (!built.triangles) return [text(`Zoom ${zoom} is empty: no part of it makes a solid there.${this.left(work)}`)];
         const over = overweight(built.triangles, zoom, work.known);
         const bare = zoom >= 14 && !this.env.source.isMonument ? bareWalls(built, (zoom === 14 && await this.current(work)) || undefined) : [];
-        const words = `Zoom ${zoom}: ${built.summary}. Its budget is ${budgetOf(zoom, work.known)} triangles${over ? ": OVER IT, leave more out" : ""}. Does it read as the same building, with nothing floating where its support was left out? Are its colours those of zoom 16?`
+        const words = (zoom === 13 && this.env.source.object ? "THIS ONE IS SHOWN NOWHERE: it casts the object's shadow. Only its outline and height matter. " : "") + `Zoom ${zoom}: ${built.summary}. Its budget is ${budgetOf(zoom, work.known)} triangles${over ? ": OVER IT, leave more out" : ""}. Does it read as the same building, with nothing floating where its support was left out? Are its colours those of zoom 16?`
           + (zoom <= 14 && !this.env.source.object ? " " + farBands : "")
           + (bare.length ? ` BARE WALLS: ${bare.slice(0, 8).join("; ")}. ${noBareWalls}` : "");
         const night = args["night"] === true ? await this.lighting() : undefined;
@@ -673,7 +674,7 @@ export class ModellingTools {
             + "it accepts the model when nothing changed since this look.\n"
             + "The last picture is the four zooms' models beside each other, 16, 15, 14, 13: the map changes one for another as the person comes nearer. "
             + "Are their colours the same, the building only gaining detail? If one is another colour, correct what that zoom leaves out or fills with one colour. "
-            + (this.env.source.object ? "" : farBands)), ...review.map(jpeg)];
+            + (this.env.source.object ? "The coarsest, 13, is shown nowhere: it casts the object's shadow, so only its outline and height matter, not its colours." : farBands)), ...review.map(jpeg)];
         }
         this.built = finest;
         await this.writeModel(models);

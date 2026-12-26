@@ -35,6 +35,8 @@ export interface PieceSource {
   generated: boolean;
   /** Its own OSM buildings and parts, "way/123". */
   replaces: readonly string[];
+  /** An object that is no building: it is shown from zoom 14 on, and its coarsest mesh is for its shadow alone, never a piece. */
+  object?: boolean;
 }
 
 /** The tile of `zoom` a place lies in, as the baker reckons it. */
@@ -256,6 +258,7 @@ export async function pieceInputs(files: Files, folder: string, choice: WindowPr
     longitude: centre[0] as number, latitude: centre[1] as number,
     altitude: typeof json?.altitude_m === "number" ? json.altitude_m : 0,
     generated: !!pending || inside.includes("recipe.json") || inside.includes("generated.json"),
+    object: !!json?.object,
     // An object stands beside the map's buildings and for none of them.
     replaces: json?.object ? [] : (json?.buildings ?? []).map((b) => b.osm).filter((o): o is string => typeof o === "string"),
   };
@@ -278,6 +281,8 @@ export async function pieceInputs(files: Files, folder: string, choice: WindowPr
 export async function bakePieces({ source, meshes, ...options }: PieceInputs, palette: Palette, report?: (step: PieceProgress) => void): Promise<Pieces> {
   const pieces: Pieces = {};
   for (const [index, { level, name, glb }] of meshes.entries()) {
+    // An object's z13 mesh goes into its other pieces as their shadow, once the engine's format has a place for it.
+    if (source.object && level === "z13") continue;
     const step = (fraction: number) => report?.({ zoom: pieceZooms[level], index, total: meshes.length, fraction });
     step(0);
     const piece = await bakePiece(source, level, glb, palette, name, options);

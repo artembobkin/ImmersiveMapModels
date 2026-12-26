@@ -154,6 +154,7 @@ try {
   const fields = sent[1].toString("latin1");
   assert.match(fields, /name="object"\r\n\r\nColumn\r\n/);
   assert.ok(!fields.includes('name="building"'), "an object is sent as a building");
+  assert.ok(!fields.includes("z13"), "an object is sent with a model of zoom 13");
 
   if (process.argv[2]) await cp(shown, resolve(process.argv[2]), { recursive: true });
   console.log(`All of it works on ${process.platform} ${process.arch}: ${pictures.length} pictures, a model of ${Math.round(sent[0].length / 1024)} KB sent.`);
