@@ -46,7 +46,7 @@ Sources that disagree are kept in `conflicts`: `{about, values, chosen, why, pic
 - `hatches`: slanting stripes in a `ring` of [v, u], by a style of `hatchStyles`.
 - `styles`: colour (`white` or `yellow`; the map's style has the tint), `width`, `dash` and `gap` for a broken line, `pair` for the
   clear space of a double one, and `from`, the zoom it is drawn from. A line's own `from` comes before its style's.
-- `body`: `thickness` makes a deck of a surface. `rails` (`left`, `right`) are left out unless a large bridge is not known without them:
+- `body`: `thickness` makes a deck of a surface. `rounded` rounds off its upper edges: for a large bridge alone, a ramp's are sharp. `rails` (`left`, `right`) are left out unless a large bridge is not known without them:
   each is one plain strip. `structures` has its piers.
 - `areas`: surfaces with no line, as crossings: a `ring` and the height `z` of each corner, or one `z` for all of it, and then `holes` too. On them u is x and v is y.
 - `whole`: rings inside which every road is described, the plain streets too. `open`: rings of what is not settled, each with `why`.
@@ -76,7 +76,7 @@ normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
 
 - Edges are within 2 cm, 10 cm and 40 cm of the exact curve between two sections. A level area's outline has fewer corners at the coarser
   zooms: within 3 cm, 20 cm and 1 m.
-- Geometry goes where people look: the road's own surface first, then bridges. A raised deck's upper edge is rounded off by one slant
+- Geometry goes where people look: the road's own surface first, then bridges. The upper edge of a `rounded` deck is one slant
   lit as a round, from zoom 15.
 - A tile is to have 4,000, 14,000 and 28,000 triangles at zooms 16, 15 and 14, and one of more than twice that is not written. The report
   says how each stands to it.

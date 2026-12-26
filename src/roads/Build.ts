@@ -20,8 +20,8 @@ const outlineTolerance: Record<RoadZoom, number> = { 16: 0.03, 15: 0.2, 14: 1 };
 /** The same for the mesh that casts the shadow, at every zoom: less than any deck is thick. */
 const shadowTolerance = 0.25;
 const railHeight = 0.9;
-/** How far a raised deck's edge is rounded off, out and down, and from which zoom. It is one slant, lit as a round. */
-const rounding = 0.15, roundedFrom = 15;
+/** How far the edge of a deck that is `rounded` goes out and down, in one slant lit as a round, and the zoom rails and it are drawn from. */
+const rounding = 0.15, detailFrom = 15;
 /** The triangles a tile of a zoom is to have, and the most it may: over that it is not written. */
 export const budget: Record<RoadZoom, { aim: number; most: number }> = { 16: { aim: 4_000, most: 8_000 }, 15: { aim: 14_000, most: 28_000 }, 14: { aim: 28_000, most: 56_000 } };
 
@@ -249,7 +249,7 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
 
   /** What makes a slab of a piece of deck: its underside, its sides with the upper edge rounded, and a rail where one is asked for. */
   const bodyOf = (s: Shape, piece: Piece, top: SurfaceObject, zoom: RoadZoom): PlainObject[] => {
-    const { thickness, rails = [], rail } = s.road.body!, of = [s.road.id, s.road.level, top.fragment] as const, down = v3(0, 0, -1), up = v3(0, 0, 1);
+    const { thickness, rails = [], rail, rounded = false } = s.road.body!, slanted = rounded && zoom >= detailFrom, of = [s.road.id, s.road.level, top.fragment] as const, down = v3(0, 0, -1), up = v3(0, 0, 1);
     const below = plain("underside", "body", ...of), body = plain("side", "body", ...of), walls = plain("rail", "rail", ...of);
     const lowest = piece.map((c) => under(c.q.p, thickness));
     for (let i = 0; i < top.triangles.length; i += 3) {
@@ -264,14 +264,14 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
       const out = (q: Vertex) => { const { h } = s.line.at(q.v), k = c.edge === "left" ? -1 : 1; return v3(h.y * k, -h.x * k, 0); };
       const [na, nb] = [out(c.q), out(next.q)];
       if (!grounded(a, b)) {
-        const round = (p: V3, n: V3) => { const by = zoom < roundedFrom ? 0 : Math.max(0, Math.min(rounding, thickness / 3, p.z - ground)); return v3(p.x + n.x * by, p.y + n.y * by, p.z - by); };
+        const round = (p: V3, n: V3) => { const by = !slanted ? 0 : Math.max(0, Math.min(rounding, thickness / 3, p.z - ground)); return v3(p.x + n.x * by, p.y + n.y * by, p.z - by); };
         const [ra, rb] = [round(a, na), round(b, nb)];
         body.fan([lowest[i]!, na], [lowest[j]!, nb], [rb, nb], [ra, na]);
-        if (zoom >= roundedFrom) body.fan([ra, na], [rb, nb], [b, up], [a, up]);
+        if (slanted) body.fan([ra, na], [rb, nb], [b, up], [a, up]);
         // Where the road ends in the air the rounded edge is closed.
         for (const [q, r, low, last] of [[c.q, ra, lowest[i]!, false], [next.q, rb, lowest[j]!, true]] as const) if ([s.start, s.end].some((e) => !e.joined && e.points.includes(q))) last ? body.face(low, q.p, r) : body.face(low, r, q.p);
       }
-      if (!rails.includes(c.edge) || zoom < roundedFrom) return;
+      if (!rails.includes(c.edge) || zoom < detailFrom) return;
       const [at, bt] = [a, b].map((p) => v3(p.x, p.y, p.z + (rail?.height ?? railHeight))) as [V3, V3];
       const inwards = (n: V3) => v3(-n.x, -n.y, 0);
       walls.fan([a, na], [b, nb], [bt, nb], [at, na]);

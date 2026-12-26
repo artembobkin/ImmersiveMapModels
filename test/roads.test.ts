@@ -247,8 +247,11 @@ it("keeps a tile over its limit out of the archive", () => {
   expect(heavy.missing).toMatch(/over the 8000 a tile of zoom 16 may have/);
 });
 
-it("rounds a raised edge from zoom 15 and lights it as one surface", () => {
-  const side = (zoom: number) => built.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o) => o.kind === "side"));
+it("rounds the edge of a deck that asks for it, from zoom 15, and leaves the others sharp", () => {
+  const d = copy();
+  road(d, "over").body!.rounded = true;
+  const b = buildRoads(readRoads(d)), side = (zoom: number, of = b) => of.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o) => o.kind === "side"));
   const up = (zoom: number) => side(zoom).some((o) => o.normals.some((n, i) => i % 3 === 2 && n > 0.9));
   expect([up(16), up(15), up(14)]).toEqual([true, true, false]);
+  expect(side(16, built).some((o) => o.normals.some((n, i) => i % 3 === 2 && n > 0.9))).toBe(false);
 });
