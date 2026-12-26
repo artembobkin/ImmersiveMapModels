@@ -91,6 +91,6 @@ normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
   does not say how it is known.
 - The map draws none of its own roads in the square of a road tile: streets, driveways, footways and cycle paths of every level. So a tile goes into the archive only when its whole square lies in
   `whole` and nothing `open` is in it, and the report says of every other why it is left out.
-- The tiles are the engines' road tiles (IMRD, version 1; `src/roads/RoadTile.ts`) in a PMTiles archive, uncompressed.
+- The tiles are the engines' road tiles (IMRD, version 1, as of the core's commit `b06d4b43e26a`; `src/roads/RoadTile.ts`) in a PMTiles archive, uncompressed.
 - The report has each tile's triangles, vertices and bytes, the clear height under each overpass, and how many numbers are
   measured, interpolated and assumed.

@@ -1,6 +1,8 @@
 // Version 1 of the engines' road tile, IMRD, written and read. The bytes'
 // layout is the format's own, described in the engines' core (`road-tile`),
 // whose reference tiles the tests read and write back to the byte.
+// It is the format of the core's commit
+// b06d4b43e26aa3450512c68ed5a7e70d3486131a.
 
 export const objectKinds = ["deck", "underside", "side", "rail", "pier", "structure"] as const;
 export type ObjectKind = (typeof objectKinds)[number];
