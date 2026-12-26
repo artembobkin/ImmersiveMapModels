@@ -55,8 +55,8 @@ export interface BriefOf {
   size: number;
   /** The person said it is a widely known building. */
   known: boolean;
-  /** It is an object, no building, and may reach so many metres from its place. */
-  object?: { reach: number };
+  /** It is an object, no building. */
+  object?: boolean;
 }
 
 export function brief(of: BriefOf): string {
@@ -80,8 +80,9 @@ of it, so its place is a point and the "walls" below are the four sides of the P
   Take its real size, turn and place from view_above and the photos. When they say otherwise than the plot, trust them: x and y need not be centred
   on 0, 0. If the plot is far too small or large, so that it frames the photos wrongly, stop and give start again with a better --size and --bearing, then use_photos.
   It stands beside the map's own buildings, roads and water and replaces none. Model it alone, not the square, street or water round it
-  nor the houses by it. The map draws no shadow of it and does not set it on relief: its ground is z 0, and its foot goes a little below that.
-  Nothing of it may reach farther than ${object.reach} m from its place. A bridge is its deck, piers, arches or cables and pylons,
+  nor the houses by it. The map does not set it on relief: its ground is z 0, and its foot goes a little below that.
+  Its SHADOW is cast by its zoom 13 model at every zoom, so that one has its true outline and height, plainly.
+  Model the whole of it, however long: it is never cut into pieces. A bridge is its deck, piers, arches or cables and pylons,
   its ends coming down to the ground or the bank, and the water under it is the map's.
   WHAT IS SAID OF BUILDINGS BELOW IS NOT OF IT: storeys, windows on every wall, curtain walls, bare walls, entrances and shops. Give windows and
   glass only where the photos show them. A plain stone or metal face stays plain.`

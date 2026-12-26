@@ -420,7 +420,7 @@ export class ReferenceTools {
     const radius = typeof args["radius"] === "number" ? Math.round(Math.max(30, Math.min(400, args["radius"]))) : searchRadius(scene);
     const page = Number.isInteger(args["page"]) && (args["page"] as number) > 0 ? (args["page"] as number) : 1;
     const newest = source === "archive" ? args["order"] === "newest" : args["order"] !== "best", asked: Asked = { facade, radius, newest, since: sinceTime(args["since"]) };
-    const facades = `"${task.name}" has ${scene.facades.length} facade${scene.facades.length === 1 ? "" : "s"} (from OSM, ${Math.round(scene.top)} m tall): `
+    const facades = `"${task.name}" has ${scene.facades.length} facade${scene.facades.length === 1 ? "" : "s"} (${task.object ? "of the size given" : "from OSM"}, ${Math.round(scene.top)} m tall): `
       + scene.facades.map((f) => `${StreetScene.key(f)} (${Math.round(f.length)} m)`).join(", ") + ".\n" + this.coverage(task, scene) + "\n";
     // The whole search once for its arguments, its pages slices of it.
     const all = JSON.stringify([source, asked]);

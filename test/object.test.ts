@@ -14,6 +14,7 @@ import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { signedArea } from "../src/generator/Vec.ts";
 import { tileAt, tileName } from "../src/map/TileGrid.ts";
 import type { FeatureCollection } from "../src/osm/TileOsm.ts";
+import { searchWords } from "../src/photos/Subject.ts";
 import { readJSON } from "../src/project/Files.ts";
 import type { Environment } from "../src/tools/Environment.ts";
 import { objectScene } from "../src/tools/street/SceneOf.ts";
@@ -68,6 +69,11 @@ it("is searched for by its name, place and plot", async () => {
   }
   expect(asked[1]!.searchParams.get("outline")!.split(";")).toHaveLength(4);
   expect(asked[1]!.searchParams.get("tall")).toBe("30");
+});
+
+it("is searched for near its place when it is longer than a search goes", () => {
+  const long = plotCorners([lon, lat], { ...plot, length: 3000 }), { outline } = searchWords({ name: "Bridge", lat, lon, outline: long, tall: 30 }, { lat, lon });
+  for (const [x, y] of outline!.split(";").map((c) => c.split(",").map(Number))) expect(Math.hypot((x! - lon) * Math.cos((lat * Math.PI) / 180) * 111_320, (y! - lat) * 110_574)).toBeLessThan(600);
 });
 
 it("is not hidden by a building it stands on", async () => {

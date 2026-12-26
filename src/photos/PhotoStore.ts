@@ -154,7 +154,7 @@ export class PhotoStore {
       if (!url) continue;
       const r = await fetch(url).catch((e: unknown) => words(e));
       if (typeof r !== "string" && r.ok) return new Uint8Array(await r.arrayBuffer());
-      tried.push(typeof r === "string" ? r : `its server answered ${r.status}`);
+      tried.push(typeof r === "string" ? r : `its server answered ${r.status}${restOf(r)}`);
     }
     throw new Error(`its picture did not come: ${tried.join("; then ") || "its source gives none"}`);
   }
@@ -190,6 +190,12 @@ export class PhotoStore {
       pose: (w, h) => (p.up !== null ? abovePose(p.lat, p.lon, p.heading, p.up, p.fov ?? 4, w, h) : headingPose(p.lat, p.lon, p.heading, 0, p.fov, w, h)),
     };
   }
+}
+
+/** How long a server that has had too many requests asks to be left alone. */
+function restOf(r: Response): string {
+  const seconds = Number(r.headers.get("Retry-After"));
+  return r.status === 429 && seconds > 0 ? `, too many requests: import it again in ${Math.ceil(seconds / 60)} min and not before, and go on with the rest` : "";
 }
 
 /** A cut from the air as a photo to import. */

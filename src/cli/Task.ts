@@ -116,9 +116,13 @@ export async function beginObject(env: Environment, name: string, place: ObjectP
   await freshPalette(files, env.paletteAt, lat, lon);
   const before = await readJSON<LandmarkJSON & { plot: Plot }>(files, `${folder}landmark.json`), plot = given ?? before?.plot;
   if (!plot) throw new Error("Say how large the object is, in metres: --size LENGTHxWIDTHxHEIGHT, as 12x12x20. A long one's length runs along --bearing, degrees clockwise from north.");
-  if (Math.hypot(plot.length, plot.width) / 2 > place.reach) throw new Error(`An object may reach ${place.reach} m from its place, and one of ${plot.length} by ${plot.width} m reaches farther. Tell the person: the map does not take one so large.`);
+  if (Math.hypot(plot.length, plot.width) / 2 > place.reach) throw new Error(`An object may reach ${place.reach} m from its place, and one of ${plot.length} by ${plot.width} m reaches farther: check --size, it is in metres.`);
   const resized = !!before && !same(before.plot, plot);
-  if (before && !resized) return { entry: (await building(env))!, resized };
+  if (before && !resized) {
+    // How far it may reach is the site's to say, and may have changed.
+    if (before.object?.reach !== place.reach) await writeJSON(files, `${folder}landmark.json`, { ...before, object: { reach: place.reach } });
+    return { entry: (await building(env))!, resized };
+  }
   const outline = plotCorners(place.centre, plot), tags = { name };
   const landmark: LandmarkJSON & { plot: Plot } = {
     id: place.slug, name, tile: place.tile, created: before?.created ?? new Date().toISOString(), centre: place.centre, attribution: "", plot,

@@ -374,7 +374,7 @@ export class ModellingTools {
         const building = this.env.source.buildings.find((b) => !b.part) ?? this.env.source.buildings[0]!;
         const windows = await this.lighting();
         const glazing = { ...storeysOf(this.env.source.buildings), windows };
-        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true, ...(this.env.source.object ? { object: this.env.source.object } : {}) })
+        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true, object: this.env.source.object !== undefined })
           + `\nMap origin [longitude, latitude]: [${this.env.source.centre}].` + going + (await this.facadeChecks(work)).report + this.left(work))];
       }
       case "view_photo": {

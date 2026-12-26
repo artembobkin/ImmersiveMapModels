@@ -148,6 +148,12 @@ async function startObject(options: ReadonlyMap<string, string>, at: { lat: numb
   if (!size && options.has("bearing")) throw new Error("--bearing goes with --size: --size 120x18x10 --bearing 40");
   const plot = size ? plotOf(size, options.get("bearing")) : null, there = await objectAt(name, at.lat, at.lon);
   const folder = join(work, referenceKey(`object/${there.id}`)), { entry, resized } = await beginObject(environment(folder), name, there, plot);
+  // What the map draws already would be drawn twice.
+  const stands = (await buildingsNear(tileCut, there.centre[1], there.centre[0], 60)).filter((b) => b.far < b.across / 2);
+  if (stands.length) {
+    console.log(`BE SURE OF IT: the map's data has this at the very place: ${stands.map((b) => `${b.osm} "${b.label}", ${Math.round(b.across)} m across`).join("; ")}. If that is what is to be modelled, the object would stand in it and both be drawn: `
+      + `immersive start --building ${stands[0]!.osm} --at ${stands[0]!.lat.toFixed(6)},${stands[0]!.lon.toFixed(6)} instead. If the object stands on it or beside it, go on.`);
+  }
   console.log(`"${entry.name}", an object that is no building and replaces none, is begun in ${folder}.${there.yours ? " The map has a model of it by this person, which the new one will replace." : ""}\n`
     + (resized ? "Its size is set anew: call use_photos again if it was called before, and look at view_above.\n" : "") + next);
 }

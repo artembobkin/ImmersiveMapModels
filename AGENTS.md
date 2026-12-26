@@ -67,7 +67,7 @@ building, model it as that building instead.
 - `--size` is in metres: the plot it stands on and its height. A long one's length
   runs along `--bearing`, degrees clockwise from north (0 when left out). Give
   `start` again with a better size when the photos show another, then `use_photos`.
-- It may reach some 250 m from its place. A longer bridge is refused: tell the person.
+- It may be of any size: a long bridge is one model, whole.
 - The steps are the same. The archive knows photos of buildings alone, so
   expect none there and go on to the other sources. The brief says which rules of
   buildings do not hold for an object: no storeys, no windows but those it has.
