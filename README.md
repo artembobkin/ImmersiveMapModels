@@ -13,7 +13,8 @@ One prompt and one key cover them all.
 
 The agent handles the source material, tools, area and level of detail.
 [Road instructions and a local example](docs/road-workflow.md) are included
-in `./immersive road_help`. A road replaces complete map cells. Its author
+in `./immersive road_help`. A road replaces complete map cells, at every
+zoom the map shows roads at. Its author
 can resume the editable source from the same site and revise it.
 
 The building workflow publishes models under CC0 1.0. A building model can be

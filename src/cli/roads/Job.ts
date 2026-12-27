@@ -1,9 +1,10 @@
 // The plane, reviewed extent and site revision travel with the editable
-// description. Only a whole, surveyed cell can replace the flat base.
+// description. Only a whole, surveyed cell can replace the flat base. A
+// project is sent with the whole pyramid of its cells: each cell's own tile,
+// and its part of every tile of the zooms above that its cells are in.
 import { createHash } from "node:crypto";
 import type { XY } from "../../roads/Curves.ts";
 import { type RoadDescription, readRoads } from "../../roads/Description.ts";
-import { bridgeZoom } from "../../roads/Build.ts";
 import { Plane } from "../../roads/Plane.ts";
 import type { ReferenceTask } from "../../tools/References.ts";
 import type { DiskFiles } from "../Disk.ts";
@@ -125,15 +126,9 @@ export function outline(cells: Rectangle, p: Plane): XY[] {
 export function extent(job: Job, doc: Document): XY[] {
   return outline(job.cells, new Plane(...doc.origin));
 }
-export function inJob(cells: Rectangle, z: number, x: number, y: number): boolean {
-  const k = 2 ** (16 - z),
-    [w, n, e, s] = cells;
-  return x * k >= w && (x + 1) * k - 1 <= e && y * k >= n && (y + 1) * k - 1 <= s;
-}
-
-/** Whether the project sends a tile: a whole one inside its cells, and at the bridges' zoom any its cells are in. */
+/** Whether the project sends a tile: every tile of any zoom its cells are in. At the finest zoom that is a cell of
+ * its own, at zooms 15 and 14 its part of the tile, which the map joins with its neighbours', and at 13 its bridges. */
 export function sends(cells: Rectangle, z: number, x: number, y: number): boolean {
-  if (z !== bridgeZoom) return inJob(cells, z, x, y);
   const k = 2 ** (16 - z),
     [w, n, e, s] = cells;
   return x * k <= e && (x + 1) * k - 1 >= w && y * k <= s && (y + 1) * k - 1 >= n;

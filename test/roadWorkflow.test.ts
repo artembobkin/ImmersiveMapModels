@@ -16,7 +16,6 @@ import {
   checkCells,
   emptyDocument,
   extent,
-  inJob,
   sends,
   loadJob,
   modelCells,
@@ -108,7 +107,7 @@ function painted(model: Document, task = job) {
 }
 
 describe("Agent projects", () => {
-  it("converts latitude first, restricts the area and keeps only whole parents", () => {
+  it("converts latitude first, restricts the area and sends every tile the cells are in", () => {
     expect(position("-0.002746582", "0.002746582")).toEqual(at);
     expect(job.id).toBe("road-32768-32768");
     expect(() => position("", "0")).toThrow();
@@ -117,12 +116,15 @@ describe("Agent projects", () => {
     expect(() => checkCells([32768, 32768, 32776, 32776], at)).toThrow(/64/);
     expect(() => checkCells([32769, 32768, 32769, 32768], at)).toThrow(/selected/);
     const cells = [32768, 32768, 32770, 32769] as const;
-    expect(inJob(cells, 15, 16384, 16384)).toBe(true);
-    expect(inJob(cells, 15, 16385, 16384)).toBe(false);
-    expect(inJob(cells, 14, 8192, 8192)).toBe(false);
-    // A tile of zoom 13 has bridges alone: it is sent for a square the cells are only partly in.
-    expect(sends(cells, 14, 8192, 8192)).toBe(false);
+    // A tile of zooms 15 and 14 is sent for a square the cells are only partly in: the project's part of it.
+    expect(sends(cells, 16, 32770, 32769)).toBe(true);
+    expect(sends(cells, 16, 32771, 32769)).toBe(false);
     expect(sends(cells, 15, 16384, 16384)).toBe(true);
+    expect(sends(cells, 15, 16385, 16384)).toBe(true);
+    expect(sends(cells, 15, 16386, 16384)).toBe(false);
+    expect(sends(cells, 15, 16384, 16385)).toBe(false);
+    expect(sends(cells, 14, 8192, 8192)).toBe(true);
+    expect(sends(cells, 14, 8193, 8192)).toBe(false);
     expect(sends(cells, 13, 4096, 4096)).toBe(true);
     expect(sends(cells, 13, 4097, 4096)).toBe(false);
     expect(sends(cells, 13, 4096, 4095)).toBe(false);
@@ -638,7 +640,7 @@ describe("Ground markings and elevated structures", () => {
     expect(painted(model)).toMatchObject({ rows: most.marks + 1, issues: [] });
   });
 
-  it("measures complete bars through a tile seam without adding a partial parent", () => {
+  it("measures complete bars through a tile seam, and sends the project's part of the tiles above", () => {
     const task = { ...job, cells: [32768, 32768, 32769, 32768] as const };
     const model = emptyDocument(task);
     const seam = plane.column(16, 32769);
@@ -653,7 +655,7 @@ describe("Ground markings and elevated structures", () => {
     });
     crossing(model, { id: "straddling", v: 60, stop: "both" });
     const { doc, back } = compile(task, model);
-    expect(back.map((t) => t.tile.zoom)).toEqual([16, 16]);
+    expect(back.map((t) => t.tile.zoom)).toEqual([16, 16, 15, 14]);
     expect(axialReview(doc, back)).toMatchObject({ rows: 1, stops: 2, issues: [] });
   });
 
@@ -691,7 +693,7 @@ describe("Ground markings and elevated structures", () => {
       version = "a".repeat(64);
     const imaging = nodeImaging(),
       template = new URL("../src/roads/paint.html", import.meta.url);
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    const said = vi.spyOn(console, "log").mockImplementation(() => {});
     let archive = new Uint8Array(),
       marks: unknown = null;
     const network = vi.fn(async (_: unknown, init?: RequestInit) => {
@@ -713,9 +715,24 @@ describe("Ground markings and elevated structures", () => {
     expect(await run("finish")).toBe(true);
     expect(network).not.toHaveBeenCalled();
     expect(await run("publish")).toBe(true);
-    expect(network.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+    const posts = () => network.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(posts()).toHaveLength(1);
     expect((await loadJob(files)).job.version).toBe(version);
-  }, 15000);
+    // Its part of every tile of zooms 15 and 14 its cell is in went with it.
+    expect([...readArchive(archive).values()].map((bytes) => decodeRoadTile(bytes).zoom).sort()).toEqual([14, 15, 16]);
+    expect(said.mock.calls.flat().join("\n")).toMatch(/z14: 1 tiles, 1 of them the project's part of a tile with a limit by its share, peak \d+\/3500 triangles, bridge 0\/3000, shadow \d+\/6500/);
+    // A project reviewed and published by a generator that sent other tiles is built anew, unchanged, and sent again.
+    const now = await loadJob(files),
+      last = (await readJSON<{ source: string; map?: string }>(files, "review.json"))!;
+    expect(last.map).toBeTruthy();
+    await files.write("review.json", JSON.stringify({ ...last, source: sha(JSON.stringify([now.job, now.model])) }));
+    await expect(run("publish")).rejects.toThrow(/No unchanged review/);
+    expect(await run("finish")).toBe(true);
+    expect(posts()).toHaveLength(1);
+    expect(await run("publish")).toBe(true);
+    expect(posts()).toHaveLength(2);
+    expect((await readJSON<{ map?: string }>(files, "review.json"))!.map).toBeTruthy();
+  }, 40000);
 
   it("reviews a bridge with its tile of zoom 13: counted, drawn from above and packed as the archive's least zoom", async () => {
     const files = await fresh(),
@@ -760,5 +777,5 @@ describe("Ground markings and elevated structures", () => {
     await saveModel(files, model);
     expect(await files.read("review.json")).toBeNull();
     expect(network).not.toHaveBeenCalled();
-  }, 15000);
+  }, 40000);
 });

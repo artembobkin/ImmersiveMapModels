@@ -24,6 +24,10 @@ flat ground datum. Use `--local` for road previews without a key. Review
 the decoded geometry and markings yourself. When resuming, read `get_task`.
 Use `render_view` or `check` for previews. A first `finish` checks the project.
 A road is put on the map by `publish` alone, when the person asks: `finish` sends nothing.
+Every road project carries its own part of zooms 15, 14 and 13, and the map joins
+neighbours' parts. NEVER remove or merge published projects to get far zooms.
+When the person asks for N road tiles or an area, that means the whole pyramid
+for them: make it, and report what is on the map, not which zooms exist.
 For buildings and other objects use the instructions below.
 
 Every step is a command of `./immersive`. Open and inspect the pictures

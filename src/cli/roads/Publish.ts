@@ -1,3 +1,5 @@
+// What is asked of a road project at its end: the check, the review, and the
+// sending of the reviewed revision to the map, which is read back from it.
 import type { Imaging } from "../../imaging/Images.ts";
 import { readArchive } from "../../roads/Archive.ts";
 import { readJSON, writeJSON } from "../../project/Files.ts";
@@ -57,7 +59,10 @@ interface Review {
   map?: string;
 }
 
-const stamp = (job: Job, model: Document) => digest(JSON.stringify([job, model]));
+/** Which tiles a project is sent with: 2 since it has its part of every tile of zooms 15 and 14 its cells are in.
+ * A review of another set is no review of this one, so `finish` builds an unchanged project anew and `publish` sends it again. */
+const tileSet = 2;
+const stamp = (job: Job, model: Document) => digest(JSON.stringify([tileSet, job, model]));
 async function filesOf(files: DiskFiles) {
   const archive = await files.read(archiveFile),
     marks = await files.read(marksFile);
@@ -76,7 +81,10 @@ async function currentReview(files: DiskFiles, source: string) {
 // exactly what the next finish would do, without accepting or transmitting.
 export async function nextStep(files: DiskFiles, job: Job, model: Document) {
   const reviewed = await currentReview(files, stamp(job, model));
-  if (!reviewed) return "Use check or render_view for a preview. The next finish will prepare a review. Show the result in chat.";
+  if (!reviewed)
+    return job.version
+      ? "On the map, and not reviewed as it is now. finish builds it with every zoom of its cells. publish then puts that on the map."
+      : "Use check or render_view for a preview. The next finish will prepare a review. Show the result in chat.";
   const { last } = reviewed;
   if (!job.site)
     return last.accepted ? "Accepted locally. Nothing was sent." : "Ready for local review. A second finish accepts locally.";

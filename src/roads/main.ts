@@ -4,13 +4,15 @@
 // what would be refused too, withholding the archive if there are problems. NAME=x,y,z,x,y,z is one more
 // picture, from the first place towards the second. Add "paint" for a
 // proof of the actual z16 strokes without launching the map engine.
+// `cells=WEST,NORTH,EAST,SOUTH` builds it as a project of those cells of zoom 16
+// is sent: at zooms 15 and 14 its part of every tile the cells are in.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { nodeImaging } from "../cli/NodeImaging.ts";
 import { v3 } from "../generator/Vec.ts";
-import { bridgeBudget, bridgeZoom, budget, buildRoads, farBudget, roadZooms } from "./Build.ts";
+import { type Cells, bridgeZoom, buildRoads, roadZooms } from "./Build.ts";
 import { RoadRefusal, readRoads } from "./Description.ts";
 import { readArchive, tileNumber } from "./Archive.ts";
 import { buildingMarks, opened, packRoads, replacesOf } from "./Pack.ts";
@@ -18,10 +20,12 @@ import { type View, view } from "./Preview.ts";
 import { reviewPaint } from "./PaintReview.ts";
 import { decodeRoadTile } from "./RoadTile.ts";
 
-const [file, out, ...how] = process.argv.slice(2);
+const [file, out, ...given] = process.argv.slice(2);
 if (!file || !out) throw new Error("give the description and the folder for what comes of it");
+const how = given.filter((h) => !h.startsWith("cells=")), cells = given.find((h) => h.startsWith("cells="))?.slice(6).split(",").map(Number) as Cells | undefined;
+if (cells && !(cells.length === 4 && cells.every(Number.isInteger) && cells[0] <= cells[2] && cells[1] <= cells[3])) throw new Error("give cells=WEST,NORTH,EAST,SOUTH, tiles of zoom 16");
 try {
-  const asTrial = how.includes("trial"), read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read, asTrial), imaging = nodeImaging();
+  const asTrial = how.includes("trial"), read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read, asTrial, cells), imaging = nodeImaging();
   await mkdir(out, { recursive: true });
   // Everything is packed to be looked at and weighed; the archive has the whole tiles alone.
   const { archive } = packRoads(built, read.road), trial = packRoads(built, read.road, true), written = readArchive(trial.archive!);
@@ -62,7 +66,7 @@ try {
     s.context.drawPicture(await imaging.fromPixels(view(back.map((r) => r.tile).filter((t) => t.zoom === zoom), { styles, hatchStyles }, at, w, h), w, h), 0, 0, w, h);
     await writeFile(join(out, `${name}.png`), await imaging.encode(s, "image/png"));
   }
-  built.report.tiles.forEach((t, i) => console.log(`${t.zoom}/${t.x}/${t.y}: ${t.objects} objects, ${t.zoom === bridgeZoom ? `${t.triangles + t.bridgeTriangles} triangles of bridges, their decks and piers, of the ${farBudget} it may have in all` : `${t.triangles} triangles of roads of the ${budget[t.zoom as keyof typeof budget].most} it may have, ${t.bridgeTriangles} of bridges of ${bridgeBudget}`}, ${t.vertices} vertices, ${t.shadowTriangles} triangles of shadow, ${sizes[i]!.bytes} bytes, ${sizes[i]!.gzipped} gzipped, ${t.ofAim.toFixed(2)} of ${t.zoom === bridgeZoom ? "its limit" : "the roads' aim"}${t.missing ? `: NOT IN THE ARCHIVE, ${t.missing}` : ""}`));
+  built.report.tiles.forEach((t, i) => console.log(`${t.zoom}/${t.x}/${t.y}: ${t.objects} objects, ${t.zoom === bridgeZoom ? `${t.triangles + t.bridgeTriangles} triangles of bridges, their decks and piers, of the ${t.most} it may have in all` : `${t.share < 1 ? `a piece, ${(t.share * 100).toFixed(2)}% of the tile, ` : ""}${t.triangles} triangles of roads of the ${t.most} it may have, ${t.bridgeTriangles} of bridges of ${t.bridgeMost}`}, ${t.vertices} vertices, ${t.shadowTriangles} triangles of shadow, ${sizes[i]!.bytes} bytes, ${sizes[i]!.gzipped} gzipped, ${t.ofAim.toFixed(2)} of ${t.zoom === bridgeZoom ? "its limit" : "the roads' aim"}${t.missing ? `: NOT IN THE ARCHIVE, ${t.missing}` : ""}`));
   if (built.report.problems.length) console.log(`${built.report.problems.length} problems, in the report`);
   for (const c of built.report.clearances.slice(0, 20)) console.log(`${c.over} is ${c.metres.toFixed(2)} m clear over ${c.under}`);
   console.log("numbers:", JSON.stringify(built.report.known), "\npictures in", out);

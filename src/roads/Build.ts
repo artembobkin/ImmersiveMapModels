@@ -1,6 +1,8 @@
 // A description built: the roads' surfaces, undersides, sides, rails and piers
 // at each zoom, divided by the tiles of that zoom, and at zoom 13 the bridges
-// alone, simplified. Heights here are over the map's plane. `Pack.ts` makes the engines' tiles of it.
+// alone, simplified. For a project of some cells a tile of zoom 15 or 14 is the
+// project's piece of it: what is in its cells and nothing else. Heights here
+// are over the map's plane. `Pack.ts` makes the engines' tiles of it.
 
 import { constrainedDelaunay } from "../generator/geometry/Triangulate.ts";
 import { type P2, type V3, cross3, normalize3, sub3, v3 } from "../generator/Vec.ts";
@@ -32,6 +34,22 @@ export const budget: Record<StreetZoom, { aim: number; most: number }> = { 16: {
 export const bridgeBudget = 12_000;
 /** The most triangles a tile of the bridges' zoom may have in all, the decks, their bodies, the piers and the construction together, and its shadow as many. */
 export const farBudget = 12_000;
+/** The cells of zoom 16 a project has: west, north, east and south, inclusive. */
+export type Cells = readonly [number, number, number, number];
+/** How many of a project's cells are in a tile, and how many cells the tile has. */
+export function cellsIn(cells: Cells, zoom: number, x: number, y: number): { mine: number; all: number } {
+  const k = 2 ** (16 - zoom), [w, n, e, s] = cells;
+  const across = Math.min(e, (x + 1) * k - 1) - Math.max(w, x * k) + 1, down = Math.min(s, (y + 1) * k - 1) - Math.max(n, y * k) + 1;
+  return { mine: Math.max(across, 0) * Math.max(down, 0), all: k * k };
+}
+/**
+ * What a tile may have of which a project has a `share`. A piece has its share of the tile's triangles. A bridge
+ * stands in few cells, so of its construction a piece may have a quarter of the tile's at least. The shadow may have as many as both.
+ */
+export function limitsOf(zoom: StreetZoom, share = 1): { aim: number; most: number; bridges: number; shadow: number } {
+  const most = Math.ceil(budget[zoom].most * share), bridges = Math.ceil(bridgeBudget * Math.max(share, 0.25));
+  return { aim: budget[zoom].aim * share, most, bridges, shadow: most + bridges };
+}
 
 /** A straight stretch of a painted line, by the road's own u and v. */
 export interface LineRecord { style: string; v0: number; v1: number; u0: number; u1: number; phase: number }
@@ -43,7 +61,12 @@ export interface PlainObject extends Any { kind: Exclude<ObjectKind, "deck">; /*
 export interface Tile { zoom: RoadZoom; x: number; y: number; objects: (SurfaceObject | PlainObject)[]; /** Why the tile is not written, null when it is. */ missing: string | null }
 
 export interface Report {
-  tiles: { zoom: number; x: number; y: number; objects: number; /** Of its roads, their plain piers among them. */ triangles: number; /** Of its bridges' construction. */ bridgeTriangles: number; vertices: number; shadowTriangles: number; /** Its triangles as a share of what a tile of its zoom is to have: at the bridges' zoom all of them, of the most it may. */ ofAim: number; missing: string | null }[];
+  tiles: {
+    zoom: number; x: number; y: number; objects: number; /** Of its roads, their plain piers among them. */ triangles: number; /** Of its bridges' construction. */ bridgeTriangles: number; vertices: number; shadowTriangles: number;
+    /** How much of the tile's square the project has: 1 of a whole tile, and less of a piece. */ share: number;
+    /** The most it may have of each, by its share: at the bridges' zoom `most` is of all its triangles together. */ most: number; bridgeMost: number; shadowMost: number;
+    /** Its triangles as a share of what it is to have: at the bridges' zoom all of them, of the most it may. */ ofAim: number; missing: string | null;
+  }[];
   /** Where one road goes over another: the least clear height between them. */
   clearances: { over: string; under: string; metres: number }[];
   known: Read["known"];
@@ -285,17 +308,28 @@ function aboveGround(d: RoadDescription, shapes: Map<string, Shape>): RoadDescri
   };
 }
 
-/** `trial` builds what would be refused for lying over another, to look at it and weigh it: no tile of it is whole. */
-export function buildRoads({ road: description, known }: Read, trial = false): Built {
+/**
+ * `trial` builds what would be refused for lying over another, to look at it and weigh it: no tile of it is whole.
+ * With a project's `cells` a tile of zoom 15 or 14 is its piece of that tile, cut along the cells' outer edge, and
+ * there is one for every tile of those zooms the cells are in. The map puts the pieces of all projects together.
+ */
+export function buildRoads({ road: description, known }: Read, trial = false, cells?: Cells): Built {
   const { shapes, phases } = shapesOf(description), d = aboveGround(description, shapes);
   const plane = new Plane(d.origin[0], d.origin[1]), ground = d.ground.z;
   const tiles = new Map<string, Tile>();
-  const tileAt = (zoom: RoadZoom, p: P2): Tile => {
-    const [x, y] = plane.grid(zoom, p.x, p.y).map(Math.floor) as [number, number], key = `${zoom}/${x}/${y}`;
+  const tileOf = (zoom: RoadZoom, x: number, y: number): Tile => {
+    const key = `${zoom}/${x}/${y}`;
     let t = tiles.get(key);
     if (!t) tiles.set(key, (t = { zoom, x, y, objects: [], missing: null }));
     return t;
   };
+  const tileAt = (zoom: RoadZoom, p: P2): Tile => tileOf(zoom, ...(plane.grid(zoom, p.x, p.y).map(Math.floor) as [number, number]));
+  /** The outer edge of the project's cells: lines of the finest zoom's grid. */
+  const frame = cells && { x: [plane.column(16, cells[0]), plane.column(16, cells[2] + 1)] as const, y: [plane.row(16, cells[3] + 1), plane.row(16, cells[1])] as const };
+  /** Whether a tile of the zoom is the project's piece of it. At the finest zoom a tile is a cell, and at the bridges' the map keeps its own roads. */
+  const pieced = (zoom: number) => !!frame && zoom < 16 && zoom !== bridgeZoom;
+  /** Whether a place is in what the project sends at a zoom: for a piece, inside its cells. */
+  const kept = (zoom: number, p: P2) => !pieced(zoom) || (p.x > frame!.x[0] && p.x < frame!.x[1] && p.y > frame!.y[0] && p.y < frame!.y[1]);
   /** The lines of a zoom's grid between two values, with the finest zoom's marked: a coarse tile's edge has a vertex wherever a finer one beside it has a corner. */
   const gridLines = (zoom: number, axis: "x" | "y", from: number, to: number): number[] => {
     const side = plane.tileSide(zoom), zero = axis === "x" ? plane.column(zoom, 0) : plane.row(zoom, 0), sign = axis === "x" ? 1 : -1;
@@ -303,13 +337,23 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
     for (let k = Math.ceil(a); k <= Math.floor(b); k++) out.push(axis === "x" ? plane.column(zoom, k) : plane.row(zoom, k));
     return out;
   };
+  /**
+   * The lines a zoom's surfaces are cut by: its grid's, and for a piece the outer edge of the project's cells as well.
+   * That edge is of lines of the finest grid, so a piece is cut there as the finest tiles are, and has the same points.
+   */
+  const cutLines = (zoom: number, axis: "x" | "y", from: number, to: number): number[] => {
+    const lines = gridLines(zoom, axis, from, to);
+    if (!pieced(zoom)) return lines;
+    const [low, high] = from < to ? [from, to] : [to, from];
+    return [...lines, ...frame![axis].filter((at) => at >= low && at <= high && !lines.some((l) => Math.abs(l - at) < 1e-6))];
+  };
 
   /** A piece divided by the tiles of a zoom. `over` is the exact surface over a point, null where the piece is flat. */
   const intoTiles = (zoom: RoadZoom, piece: Piece, over: ((x: number, y: number, near: Vertex) => Vertex) | null): Piece[] => {
     let pieces = [piece];
     for (const axis of ["x", "y"] as const) {
       const other = axis === "x" ? "y" : "x", all = piece.map((c) => c.q.p[axis]);
-      for (const at of gridLines(zoom, axis, Math.min(...all), Math.max(...all))) {
+      for (const at of cutLines(zoom, axis, Math.min(...all), Math.max(...all))) {
         const along = (a: Vertex, b: Vertex): Vertex[] => {
           const put = (w: number, near: Vertex): Vertex => {
             const [x, y] = axis === "x" ? [at, w] : [w, at];
@@ -336,7 +380,8 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
         pieces = pieces.flatMap((p) => divide(p, axis, at, along).flat());
       }
     }
-    return pieces;
+    // Of a piece of a tile, what lies past the project's cells is left out, as the finest tiles there are not sent.
+    return pieced(zoom) ? pieces.filter((p) => kept(zoom, middleOf(p.map((c) => c.q.p)))) : pieces;
   };
 
   const middleOf = (points: readonly V3[]) => ({ x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length });
@@ -387,7 +432,7 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
       const out: Vertex[] = [], steps = Math.ceil(s.line.length / 0.5), pos = (v: number) => s.edge(side, v);
       for (let i = 0; i < steps; i++) {
         const v0 = (i / steps) * s.line.length, v1 = ((i + 1) / steps) * s.line.length, a = pos(v0), b = pos(v1);
-        for (const axis of ["x", "y"] as const) for (const at of gridLines(zoom, axis, a[axis], b[axis])) {
+        for (const axis of ["x", "y"] as const) for (const at of cutLines(zoom, axis, a[axis], b[axis])) {
           let lo = v0, hi = v1;
           for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; (pos(m)[axis] - at) * (a[axis] - at) > 0 ? (lo = m) : (hi = m); }
           const q = s.vertex(s[side].at(hi), hi);
@@ -472,7 +517,7 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
     return [below.m, body.m, walls.m].filter((m) => m.triangles.length);
   };
 
-  const cells = new Map<string, Map<string, number>>();
+  const heights = new Map<string, Map<string, number>>();
   const cell = 0.5;
   /** The heights of a road's surface over a grid of points, for what lies over what. */
   const survey = (o: SurfaceObject) => {
@@ -484,8 +529,8 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
       for (let gx = Math.ceil(Math.min(a.x, b.x, c.x) / cell); gx * cell <= Math.max(a.x, b.x, c.x); gx++) for (let gy = Math.ceil(Math.min(a.y, b.y, c.y) / cell); gy * cell <= Math.max(a.y, b.y, c.y); gy++) {
         const x = gx * cell, y = gy * cell, s = ((b.x - x) * (c.y - y) - (b.y - y) * (c.x - x)) / area, t = ((c.x - x) * (a.y - y) - (c.y - y) * (a.x - x)) / area;
         if (s <= 1e-6 || t <= 1e-6 || s + t >= 1 - 1e-6) continue;
-        const key = `${gx},${gy}`, at = cells.get(key) ?? new Map<string, number>();
-        cells.set(key, at.set(o.road, s * a.z + t * b.z + (1 - s - t) * c.z));
+        const key = `${gx},${gy}`, at = heights.get(key) ?? new Map<string, number>();
+        heights.set(key, at.set(o.road, s * a.z + t * b.z + (1 - s - t) * c.z));
       }
     }
   };
@@ -576,7 +621,7 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
       rows.slice(1).forEach((b, k) => face(rows[k]![i]!, rows[k]![j]!, b[j]!, b[i]!));
       m.shadow.triangles.push(i, j, j + 4, i, j + 4, i + 4);
     }
-    tileAt(zoom, c.p).objects.push(m);
+    if (kept(zoom, c.p)) tileAt(zoom, c.p).objects.push(m);
   };
 
   const plans = d.roads.map((r) => {
@@ -664,8 +709,11 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
   for (const b of d.bridges ?? []) for (const zoom of roadZooms) {
     /** Where the straight way from one point to another goes over the finest tiles' edges, as shares of it. */
     const crossings = (p: P2, q: P2) => (["x", "y"] as const).flatMap((axis) => gridLines(16, axis, p[axis], q[axis]).map((at) => (at - p[axis]) / (q[axis] - p[axis]))).filter((k) => k > 1e-6 && k < 1 - 1e-6);
-    const said: string[] = [], objects = new Map<string, PlainObject>();
+    const said: string[] = [], objects = new Map<string, PlainObject>(), drawn = new Set<string>();
     for (const m of bridgeMeshes(b, shapes, zoom, ground, crossings, said)) {
+      drawn.add(`${b.id}/${m.part}`);
+      // A part is whole in the tile of its place, and in a piece when its place is in the project's cells.
+      if (!kept(zoom, m.at)) continue;
       const t = tileAt(zoom, m.at), key = `${t.x}/${t.y}/${m.part}`;
       let o = objects.get(key);
       if (!o) {
@@ -678,7 +726,6 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
       if (m.shadow) add((o.shadow ??= { positions: [], triangles: [] }), m.shadow);
     }
     if (zoom === 16) amiss.push(...said);
-    const drawn = new Set([...objects.values()].map((o) => o.road));
     for (const p of b.parts) if (p.replaces?.length && !drawn.has(`${b.id}/${p.id}`)) amiss.push(`${b.id}/${p.id}: replaces a building, and has nothing at zoom ${zoom}`);
   }
 
@@ -686,7 +733,7 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
   const least = new Map<string, number>(), shared = new Map<string, number>();
   /** Where two of them were first found over one another. */
   const place = new Map<string, string>();
-  for (const [where, at] of cells) {
+  for (const [where, at] of heights) {
     if (at.size < 2) continue;
     const all = [...at].sort((a, b) => levels.get(b[0])!.level - levels.get(a[0])!.level || (a[0] < b[0] ? -1 : 1));
     all.forEach(([over, high], i) => all.slice(i + 1).forEach(([below, low]) => {
@@ -702,21 +749,32 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
   for (const t of tiles.values()) for (const o of t.objects) if (o.positions.length / 3 > 65_535) problems.push(`${o.road}: more than 65,535 vertices in one object`);
   if (problems.length && !trial) throw new RoadRefusal(problems);
 
+  // A project has its piece of every tile its cells are in, be there nothing of its roads in it.
+  if (cells) for (const zoom of streetZooms) if (pieced(zoom)) {
+    const k = 2 ** (16 - zoom), [w, n, e, s] = cells;
+    for (let x = Math.floor(w / k); x * k <= e; x++) for (let y = Math.floor(n / k); y * k <= s; y++) tileOf(zoom, x, y);
+  }
+  /** How much of a tile's square the project has: all of a whole tile, and of a piece its cells there. */
+  const shares = new Map<Tile, { mine: number; all: number }>();
   for (const zoom of roadZooms) {
     const here = [...tiles.values()].filter((t) => t.zoom === zoom), side = plane.tileSide(zoom);
+    /** How much of the tile's square the rings have, in what the project sends of it. */
     const shareOf = (t: Tile, rings: readonly (readonly XY[])[]) => {
       let twice = 0;
       const west = plane.column(zoom, t.x), south = plane.row(zoom, t.y + 1);
+      const [x0, x1, y0, y1] = pieced(zoom) ? [Math.max(west, frame!.x[0]), Math.min(west + side, frame!.x[1]), Math.max(south, frame!.y[0]), Math.min(south + side, frame!.y[1])] : [west, west + side, south, south + side];
       for (const ring of rings) {
         // The ring is cut to the tile's own square alone: it may reach over thousands of others.
         const flat: Piece = ring.map(([x, y]) => ({ q: { p: v3(x, y, 0), n: v3(0, 0, 1), u: x, v: y }, edge: "row" }));
         let pieces = [twiceArea(flat) < 0 ? flat.reverse() : flat];
-        for (const [axis, at, over] of [["x", west, 1], ["x", west + side, 0], ["y", south, 1], ["y", south + side, 0]] as const) pieces = pieces.flatMap((p) => divide(p, axis, at, () => [])[over]);
+        for (const [axis, at, over] of [["x", x0, 1], ["x", x1, 0], ["y", y0, 1], ["y", y1, 0]] as const) pieces = pieces.flatMap((p) => divide(p, axis, at, () => [])[over]);
         twice += pieces.reduce((n, p) => n + twiceArea(p), 0);
       }
       return twice / 2 / side / side;
     };
     for (const t of here) {
+      const { mine, all } = pieced(zoom) ? cellsIn(cells!, zoom, t.x, t.y) : { mine: 1, all: 1 };
+      shares.set(t, { mine, all });
       const [triangles, bridges] = [false, true].map((of) => t.objects.reduce((n, o) => n + (isBridge(o) === of ? o.triangles.length / 3 : 0), 0)) as [number, number];
       if (problems.length) { t.missing = "built for a trial, with what is refused"; continue; }
       if (zoom === bridgeZoom) {
@@ -726,11 +784,14 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
         else if (shadow > farBudget) t.missing = `${shadow} triangles of shadow, over the ${farBudget} a tile of zoom ${zoom} may have`;
         continue;
       }
-      const share = shareOf(t, d.whole ?? []), open = (d.open ?? []).filter((o) => shareOf(t, [o.ring]) > 1e-9);
-      if (share < 1 - 1e-6) t.missing = `${(share * 100).toFixed(1)}% of it is described`;
+      const share = mine / all, described = shareOf(t, d.whole ?? []) / share, open = (d.open ?? []).filter((o) => shareOf(t, [o.ring]) > 1e-9);
+      const limits = limitsOf(zoom, share), shadow = t.objects.reduce((n, o) => n + (o.shadow?.triangles.length ?? 0) / 3, 0);
+      const whose = mine < all ? `a piece of ${mine} of the ${all} cells of a tile of zoom ${zoom}` : `a tile of zoom ${zoom}`;
+      if (described < 1 - 1e-6) t.missing = `${(described * 100).toFixed(1)}% of ${mine < all ? "the project's cells in it" : "it"} is described`;
       else if (open.length) t.missing = `not settled: ${open.map((o) => o.why).join("; ")}`;
-      else if (triangles > budget[zoom].most) t.missing = `${triangles} triangles, over the ${budget[zoom].most} a tile of zoom ${zoom} may have`;
-      else if (bridges > bridgeBudget) t.missing = `${bridges} triangles of bridges, over the ${bridgeBudget} a tile may have`;
+      else if (triangles > limits.most) t.missing = `${triangles} triangles, over the ${limits.most} ${whose} may have`;
+      else if (bridges > limits.bridges) t.missing = `${bridges} triangles of bridges, over the ${limits.bridges} ${whose} may have`;
+      else if (shadow > limits.shadow) t.missing = `${shadow} triangles of shadow, over the ${limits.shadow} ${whose} may have`;
     }
   }
 
@@ -741,7 +802,8 @@ export function buildRoads({ road: description, known }: Read, trial = false): B
       known, problems, clearances: [...least].map(([k, metres]) => { const [over, below] = k.split("\n") as [string, string]; return { over, under: below, metres }; }),
       tiles: list.map((t) => {
         const sum = (f: (o: Tile["objects"][number]) => number) => t.objects.reduce((n, o) => n + f(o), 0), roads = sum((o) => (isBridge(o) ? 0 : o.triangles.length / 3)), all = sum((o) => o.triangles.length / 3);
-        return { zoom: t.zoom, x: t.x, y: t.y, objects: t.objects.length, triangles: roads, bridgeTriangles: all - roads, vertices: sum((o) => o.positions.length / 3), shadowTriangles: sum((o) => (o.shadow?.triangles.length ?? 0) / 3), ofAim: t.zoom === bridgeZoom ? all / farBudget : roads / budget[t.zoom].aim, missing: t.missing };
+        const { mine, all: of } = shares.get(t)!, share = mine / of, limits = t.zoom === bridgeZoom ? { aim: farBudget, most: farBudget, bridges: farBudget, shadow: farBudget } : limitsOf(t.zoom, share);
+        return { zoom: t.zoom, x: t.x, y: t.y, objects: t.objects.length, triangles: roads, bridgeTriangles: all - roads, vertices: sum((o) => o.positions.length / 3), shadowTriangles: sum((o) => (o.shadow?.triangles.length ?? 0) / 3), share, most: limits.most, bridgeMost: limits.bridges, shadowMost: limits.shadow, ofAim: (t.zoom === bridgeZoom ? all : roads) / limits.aim, missing: t.missing };
       }),
     },
   };

@@ -6,9 +6,11 @@ edits a connected road network in one file, `model.road.json`. The builder
 known. `test/control-scene.road.json` is a whole example.
 
 ```sh
-npx tsx src/roads/main.ts FILE.road.json OUT [trial] [paint]
+npx tsx src/roads/main.ts FILE.road.json OUT [trial] [paint] [cells=WEST,NORTH,EAST,SOUTH]
 npx tsx src/roads/join.ts OUT FOLDER...   # several built folders in one archive
 ```
+
+With `cells`, tiles of zoom 16, it builds what a project of those cells is sent with: see [Pieces](#pieces).
 
 `OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. These low-level commands work locally. The agent publishes a reviewed revision with `./immersive finish`. With `trial` it builds what it would refuse for lying over another road, to be looked at and weighed, and
 withholds the archive on those failures.
@@ -174,7 +176,8 @@ alone: see [Bridges](#bridges).
 - Geometry goes where people look: the road's own surface first, then bridges. The upper edge of a `rounded` deck is one slant
   lit as a round, from zoom 15.
 - A tile is to have 4,000, 14,000 and 28,000 triangles at zooms 16, 15 and 14, and one of more than twice that is not written. The report
-  says how each stands to it, and has the bridges' construction on its own.
+  says how each stands to it, and has the bridges' construction on its own. The shadow's mesh may have as many triangles as the
+  roads and the bridges' construction together.
 - Nothing is under the map's plane: a deck on the ground has a top alone, and one rising from it gets its sides and underside as it rises.
 - Where a road meets the edge of a tile is worked out on the exact surface, never on the zoom's own: both sides, and tiles of different
   zooms, have the same points there. On the cut itself there are points between the road's edges only where the straight way between them
@@ -195,6 +198,29 @@ alone: see [Bridges](#bridges).
 - A tile of zoom 13 is another matter: the map keeps its own roads under it. It is built for every square of zoom 13
   that has something of a bridge, whether the square is described whole or not, and goes into the archive unless it is
   over its limit. The archive's least zoom is then 13. A description with no bridge has no tile of zoom 13.
+- The agent's project is built with its cells, and its tiles of zooms 15 and 14 are then pieces: see [Pieces](#pieces).
 - The tiles are the engines' road tiles (IMRD, version 1, as of the core's commit `b06d4b43e26a`; `src/roads/RoadTile.ts`) in a PMTiles archive, uncompressed.
 - The report has each tile's triangles, vertices and bytes, the clear height under each overpass, and how many numbers are
   measured, interpolated and assumed.
+
+## Pieces
+
+A project has a rectangle of cells, tiles of zoom 16, and is sent with every tile its cells are in. At zoom 16 that is a
+whole tile for each cell. At zooms 15 and 14 it is the project's piece of the tile: an ordinary tile in that tile's
+coordinates, with what lies in the project's own cells and nothing else. The map puts the pieces of all the projects of
+one square together, and hides its own roads in the cells that have a piece. So a project of one cell has its roads at
+every zoom, and never needs its neighbours' description.
+
+- Surfaces, their undersides and sides, areas and the shadow's mesh are cut along the outer edge of the cells. That edge
+  is of lines of the finest grid, and a piece is cut there as the tiles of zoom 16 are: where a road's edge meets the line is
+  worked out on the exact surface, and the points between are those of the finest tiles. A piece of zoom 15, one of
+  zoom 14 and the tile of zoom 16 have the same points on it, and so has the piece of the project on the other side when
+  the two describe the road alike there. A cut makes no wall.
+- A pier, and a part of a bridge's construction, is whole in the piece when its place is in the cells, and left out otherwise.
+- There is a piece for every tile of zooms 15 and 14 the cells are in. One with no road in it is a tile of no objects.
+- A piece is whole when the project's cells in it are in `whole` with nothing `open`.
+- A piece may have its share of the tile's triangles, by its cells there: of the roads 28,000 and 56,000 times the
+  share at zooms 15 and 14, rounded up, so 7,000 and 3,500 for one cell. Of the bridges' construction it may have
+  12,000 times the share, and 3,000 at least, for a bridge stands in few cells. The shadow may have as many as both. The tolerances are the
+  tile's own.
+- Zoom 13 has no pieces: its tile is for every square the cells touch, with the bridges alone.

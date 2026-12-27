@@ -2,7 +2,7 @@
 // crossing and an overpass over a street, all across the edge of two tiles.
 
 import { describe, expect, it } from "vitest";
-import { type Built, type SurfaceObject, bridgeBudget, budget, buildRoads, farBudget, roadZooms, streetZooms } from "../src/roads/Build.ts";
+import { type Built, type Cells, type SurfaceObject, bridgeBudget, budget, buildRoads, cellsIn, farBudget, limitsOf, roadZooms, streetZooms } from "../src/roads/Build.ts";
 import { ReferenceLine } from "../src/roads/Curves.ts";
 import { type RoadDescription, readRoads } from "../src/roads/Description.ts";
 import { Plane } from "../src/roads/Plane.ts";
@@ -705,5 +705,103 @@ describe("a large bridge", () => {
     const heavy = b.report.tiles.filter((t) => t.bridgeTriangles > bridgeBudget);
     expect(heavy.length).toBeGreaterThan(0);
     for (const t of heavy) { expect(t.triangles).toBeLessThan(budget[16].most); expect(t.missing).toMatch(/triangles of bridges, over the 12000/); }
+  });
+});
+
+describe("a project's pieces of the tiles of zooms 15 and 14", () => {
+  // The scene a tile west: the edge it lies across is of two cells of one tile of zoom 15, and of one of zoom 14.
+  const d = copy(), side = built.plane.tileSide(16);
+  d.origin = new Plane(0, 45).place(-side, 0);
+  const west: Cells = [32_766, 23_574, 32_766, 23_574], east: Cells = [32_767, 23_574, 32_767, 23_574], read = readRoads(d);
+  const [ofWest, ofEast, whole] = [buildRoads(read, false, west), buildRoads(read, false, east), buildRoads(read)];
+  const plane = whole.plane, seam = plane.column(16, 32_767);
+  const far = (b: Built, zoom: number) => b.tiles.filter((t) => t.zoom === zoom);
+  /** The points of the decks on the line between the two cells, with all a vertex has. */
+  const onSeam = (b: Built, zoom: number, x: number) => {
+    const out = new Set<string>();
+    for (const t of far(b, zoom)) if (zoom < 16 || t.x === x) for (const o of t.objects) if (o.kind === "deck") for (let k = 0; k < o.positions.length / 3; k++)
+      if (Math.abs(o.positions[k * 3]! - seam) < 1e-6) out.add(`${o.road} ${[o.positions[k * 3 + 1]!, o.positions[k * 3 + 2]!, o.uv[k * 2]!, o.uv[k * 2 + 1]!].map((n) => n.toFixed(6)).join(" ")}`);
+    return out;
+  };
+
+  it("sends its piece of every tile its cells are in, with its share of the tile's limits", () => {
+    expect(cellsIn(west, 15, 16_383, 11_787)).toEqual({ mine: 1, all: 4 });
+    expect(cellsIn([32_764, 23_572, 32_769, 23_574], 14, 8191, 5893)).toEqual({ mine: 12, all: 16 });
+    expect(cellsIn(west, 14, 8192, 5893).mine).toBe(0);
+    expect(limitsOf(15, 0.25)).toEqual({ aim: 3500, most: 7000, bridges: 3000, shadow: 10_000 });
+    expect(limitsOf(14, 1 / 16)).toEqual({ aim: 1750, most: 3500, bridges: 3000, shadow: 6500 });
+    expect(limitsOf(14, 0.5)).toEqual({ aim: 14_000, most: 28_000, bridges: 6000, shadow: 34_000 });
+    expect(limitsOf(14)).toEqual({ aim: 28_000, most: 56_000, bridges: 12_000, shadow: 68_000 });
+    for (const b of [ofWest, ofEast]) {
+      expect(b.report.tiles.filter((t) => t.zoom < 16).map((t) => [t.zoom, t.x, t.y, t.share, t.most, t.bridgeMost, t.shadowMost, t.missing])).toEqual([[15, 16_383, 11_787, 0.25, 7000, 3000, 10_000, null], [14, 8191, 5893, 1 / 16, 3500, 3000, 6500, null]]);
+      // The finest tiles are as they are without cells: whole, each a cell.
+      expect(b.tiles.filter((t) => t.zoom === 16)).toEqual(whole.tiles.filter((t) => t.zoom === 16));
+    }
+  });
+
+  it("has nothing in a piece that is outside the project's cells", () => {
+    for (const [b, cells] of [[ofWest, west], [ofEast, east]] as const) for (const zoom of [15, 14]) {
+      const [x0, x1, y0, y1] = [plane.column(16, cells[0]), plane.column(16, cells[2] + 1), plane.row(16, cells[3] + 1), plane.row(16, cells[1])];
+      const piece = far(b, zoom)[0]!, finest = b.tiles.find((t) => t.zoom === 16 && t.x === cells[0] && t.y === cells[1])!;
+      expect(piece.objects.length).toBeGreaterThan(0);
+      for (const o of piece.objects) for (const p of [o.positions, o.shadow?.positions ?? []]) for (let k = 0; k < p.length; k += 3) {
+        // A pier is whole where its middle is, and a rounded side leans out by its rounding.
+        const loose = o.kind === "pier" ? 5 : o.kind === "deck" ? 1e-6 : 0.2;
+        expect(p[k]!, `${o.kind} of ${o.road} at ${zoom}`).toBeGreaterThan(x0 - loose);
+        expect(p[k]!).toBeLessThan(x1 + loose);
+        expect(p[k + 1]!).toBeGreaterThan(y0 - loose);
+        expect(p[k + 1]!).toBeLessThan(y1 + loose);
+      }
+      // The same roads and piers as the cell's own tile has, and the same ground under them.
+      expect(new Set(piece.objects.map((o) => `${o.kind} ${o.road}`))).toEqual(new Set(finest.objects.filter((o) => zoom >= 15 || o.kind !== "rail").map((o) => `${o.kind} ${o.road}`)));
+      const paved = (t: typeof piece) => t.objects.reduce((n, o) => { if (o.kind !== "deck") return n; for (let i = 0; i < o.triangles.length; i += 3) { const [a, c, e] = [0, 1, 2].map((j) => corner(o, o.triangles[i + j]!)); n += Math.abs((c![0] - a![0]) * (e![1] - a![1]) - (c![1] - a![1]) * (e![0] - a![0])) / 2; } return n; }, 0);
+      expect(Math.abs(paved(piece) / paved(finest) - 1)).toBeLessThan(0.02);
+      // Written, it is in the steps of its own cells in the tile, as the site checks it.
+      const k = 2 ** (16 - zoom), unit = gridTile / k, cx = cells[0] - piece.x * k, cy = cells[1] - piece.y * k;
+      for (const o of decodeRoadTile(encodeRoadTile(roadTileOf(plane, d, piece))).objects) if (o.kind === 0) for (let i = 0; i < o.places.length; i += 3) {
+        expect(o.places[i]!).toBeGreaterThanOrEqual(gridOrigin + cx * unit);
+        expect(o.places[i]!).toBeLessThanOrEqual(gridOrigin + (cx + 1) * unit);
+        expect(o.places[i + 1]!).toBeGreaterThanOrEqual(gridOrigin + (k - 1 - cy) * unit);
+        expect(o.places[i + 1]!).toBeLessThanOrEqual(gridOrigin + (k - cy) * unit);
+      }
+    }
+  });
+
+  it("gives the edge between two projects' pieces the points the finest tiles have there, from either side", () => {
+    const finest = onSeam(whole, 16, 32_766);
+    expect(finest.size).toBeGreaterThanOrEqual(4);
+    expect(onSeam(whole, 16, 32_767)).toEqual(finest);
+    for (const zoom of [15, 14]) {
+      expect(onSeam(ofWest, zoom, 0), `west at ${zoom}`).toEqual(finest);
+      expect(onSeam(ofEast, zoom, 0), `east at ${zoom}`).toEqual(finest);
+      // Without cells the tile is whole and is not cut there at all.
+      expect(onSeam(whole, zoom, 0).size).toBeLessThan(finest.size);
+    }
+  });
+
+  it("is whole when the project's cells in the tile are described, and has an empty piece where it has no road", () => {
+    const one = structuredClone(d), [x0, y0] = [plane.column(16, 32_766), plane.row(16, 23_575)];
+    one.whole = [[[x0, y0], [x0 + side, y0], [x0 + side, y0 + side], [x0, y0 + side]]];
+    expect(buildRoads(readRoads(one)).report.tiles.find((t) => t.zoom === 14)!.missing).toMatch(/% of it is described/);
+    expect(buildRoads(readRoads(one), false, west).report.tiles.filter((t) => t.missing).map((t) => `${t.zoom}/${t.x}/${t.y}`)).toEqual(["16/32766/23575", "16/32767/23574"]);
+    expect(buildRoads(readRoads(one), false, east).report.tiles.find((t) => t.zoom === 14)!.missing).toBe("0.0% of the project's cells in it is described");
+    const wide = buildRoads(read, false, [32_760, 23_574, 32_766, 23_574]), packed = packRoads(wide, d);
+    expect(far(wide, 15).map((t) => [t.x, t.objects.length > 0])).toEqual([[16_380, false], [16_381, false], [16_382, false], [16_383, true]]);
+    expect(far(wide, 14).map((t) => [t.x, t.objects.length > 0])).toEqual([[8190, false], [8191, true]]);
+    expect(wide.report.tiles.find((t) => t.zoom === 14 && t.x === 8191)).toMatchObject({ share: 3 / 16, most: 10_500, bridgeMost: 3000 });
+    const empty = packed.tiles.find((t) => t.zoom === 15 && t.x === 16_380)!;
+    expect(empty.bytes.length).toBe(60);
+    expect(decodeRoadTile(empty.bytes)).toMatchObject({ zoom: 15, x: 16_380, y: 11_787, objects: [] });
+  });
+
+  it("keeps a piece over its share of the limit out of the archive", () => {
+    const heavy = structuredClone(d), star = (n: number, x: number) => Array.from({ length: n }, (_, i) => { const a = (i * 2 * Math.PI) / n, r = i % 2 ? 60 : 50; return [x + r * Math.cos(a), 100 + r * Math.sin(a)] as [number, number]; });
+    Object.assign(heavy, { roads: [], joints: [], structures: [], areas: Array.from({ length: 4 }, (_, i) => ({ id: `star-${i}`, level: i, status: "assumed", why: "a test", ring: star(1000, 100), z: 3 + i })) });
+    const b = buildRoads(readRoads(heavy), false, east), of = (zoom: number) => b.report.tiles.find((t) => t.zoom === zoom)!;
+    expect(of(16).missing).toBeNull();
+    expect(of(15).missing).toBeNull();
+    expect(of(14).triangles).toBeGreaterThan(3500);
+    expect(of(14).missing).toMatch(/triangles, over the 3500 a piece of 1 of the 16 cells of a tile of zoom 14 may have/);
+    expect(buildRoads(readRoads(heavy)).report.tiles.find((t) => t.zoom === 14)!.missing).toBeNull();
   });
 });

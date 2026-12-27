@@ -26,11 +26,21 @@ the work to a z16 cell. To include more cells add `--size 600x180 --bearing 32`
 (metres, degrees clockwise from north) or `--cells WEST,NORTH,EAST,SOUTH`
 (inclusive z16 indices). Use `set_extent '{"cells":[W,N,E,S]}'` to resize,
 then survey again. A project spans up to 64 cells. Include the landings,
-continuations and every other street in the cells being replaced. Each
-complete parent at z15 or z14 is built with its own detail limits.
-Base roads remain where there is no complete tile. A bridge also gets a
-z13 tile for every z13 square the cells touch. It holds the bridge alone,
-simplified, and the base roads stay under it.
+continuations and every other street in the cells being replaced.
+
+Every project carries the whole pyramid of its cells, one cell or sixty-four:
+the tile of each cell at zoom 16, its own part of every tile of zooms 15 and
+14 its cells are in, and at zoom 13 its bridges alone, simplified, with the
+base roads under them. The map joins the parts of neighbouring projects in
+one tile and hides its flat roads in the modelled cells only. A part holds
+nothing outside its project's cells. NEVER remove, merge or enlarge published
+projects to get the far zooms: they are there already. A part may have its
+share of the tile's triangles, by the cells it has there, and `check` says
+how each zoom stands to that.
+
+When the person asks for N road tiles or for an area, that means the whole
+pyramid for them. Make it. Tell the person what is on the map. Do not report
+which zooms exist, and do not hand the question of zooms back to the person.
 
 An existing site model comes back as editable source for its author. A
 new `start` leaves local edits intact. Drafts are in `work/road-X-Y/` with
@@ -140,8 +150,8 @@ Open every printed picture. `view_above`, `view_zoom '{"zoom":15}'` (13 to 16) a
 decoded geometry. Use `center`, `field` (vertical metres from above, degrees
 in perspective), `level`, `id`, `edges` and `tiles` to isolate a problem.
 Inspect the support feet from below and both directions along the deck.
-A small project can preview the coarser geometry even when the full parent
-belongs to the base map. `build/above-13.png` and `view_zoom '{"zoom":13}'`
+`build/above-15.png` and `build/above-14.png` show the project's parts of the
+tiles of those zooms. `build/above-13.png` and `view_zoom '{"zoom":13}'`
 show a bridge as it is seen from afar: its towers, main cables, anchorages,
 carried decks and their piers, with no suspenders, girders or paint. Check
 that this silhouette still reads. A z13 tile holds 12,000 triangles at most,
@@ -181,6 +191,10 @@ project. Never upload the whole work directory, private images or key.
 `remove_roads` with `{"confirm": true}` takes the published project off the
 map, for its author. Call it only when the person asks to remove the roads.
 The local project stays and can be published again.
+
+A project published by an earlier generator has no parts of zooms 15 and 14
+on the map. Bring it up to date with `finish` and then `publish`, the model
+unchanged: `finish` sees that its review is of the old tiles and builds anew.
 
 ## Rehearse without a site
 

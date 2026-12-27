@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { v3 } from "../../generator/Vec.ts";
+// A project built as it would be sent, read back from its tiles, measured and
+// shown. Nothing here leaves the machine.
 import type { Imaging } from "../../imaging/Images.ts";
 import { writeJSON } from "../../project/Files.ts";
 import { readArchive, tileNumber } from "../../roads/Archive.ts";
-import { buildRoads, budget, bridgeBudget, bridgeZoom, farBudget, roadZooms } from "../../roads/Build.ts";
+import { buildRoads, bridgeZoom, roadZooms } from "../../roads/Build.ts";
 import { readRoads } from "../../roads/Description.ts";
 import { buildingMarks, opened, packRoads, replacesOf } from "../../roads/Pack.ts";
 import { reviewPaint } from "../../roads/PaintReview.ts";
@@ -19,12 +21,14 @@ import { axialReview, walkReview } from "./Walks.ts";
 
 export function compile(job: Job, model: Document) {
   const read = readRoads(model),
-    built = buildRoads(read, true);
+    built = buildRoads(read, true, job.cells);
   const selected = built.tiles.filter((t) => sends(job.cells, t.zoom, t.x, t.y));
   // Keep neighbours for the author's continuous curves, but never ship
-  // one extra tile, including a parent spanning someone else's cells.
-  // A tile of zoom 13 has bridges alone and hides no street, so it is
-  // shipped for every square of that zoom the cells are in.
+  // one extra tile. At zooms 15 and 14 the builder makes the project's
+  // part of every tile its cells are in, cut at the cells' outer edge, so
+  // nothing of someone else's cells is in it. A tile of zoom 13 has
+  // bridges alone and hides no street, so it is shipped for every square
+  // of that zoom the cells are in.
   const pilot = { ...built, tiles: selected };
   if (!selected.some((t) => t.zoom === 16 && t.objects.some((o) => o.kind === "deck")))
     throw new Error("No above-ground roads in the work area. Check the origin, levels and coordinates.");
@@ -92,14 +96,6 @@ export async function picture(job: Job, run: Run, imaging: Imaging, args: Args, 
   const zoom = args["zoom"] ?? 16;
   if (typeof zoom !== "number" || !roadZooms.some((z) => z === zoom)) throw new Error("Choose zoom 13, 14, 15 or 16.");
   let tiles = run.back.map((r) => r.tile).filter((t) => t.zoom === zoom);
-  if (!tiles.length) {
-    // Other work outside the frame is not a z14 or z15 replacement.
-    const trial = { ...run.built, tiles: run.neighbours.filter((t) => t.zoom === zoom) };
-    const outside = packRoads(trial, run.doc, true).tiles.map((t) => opened(trial.plane, decodeRoadTile(t.bytes)));
-    tiles = outside.map((t) => t.tile);
-    Object.assign(styles, ...outside.map((t) => t.styles));
-    Object.assign(hatchStyles, ...outside.map((t) => t.hatchStyles));
-  }
   if (args["level"] !== undefined || args["id"] !== undefined) {
     tiles = tiles.map((t) => ({
       ...t,
@@ -169,12 +165,31 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
     const tiles = built.report.tiles.filter((t) => t.zoom === zoom && sends(job.cells, zoom, t.x, t.y));
     if (!tiles.length) return [];
     for (const t of tiles) if (t.missing) issues.push(`${zoom}/${t.x}/${t.y}: ${t.missing}`);
+    // Each against its own limit: a part of a tile may have its share of the tile's.
+    const peak = (count: (t: (typeof tiles)[number]) => number, most: (t: (typeof tiles)[number]) => number) => {
+      const t = tiles.reduce((a, b) => (count(b) / most(b) > count(a) / most(a) ? b : a));
+      return `${count(t)}/${most(t)}`;
+    };
+    const shadow = peak(
+      (t) => t.shadowTriangles,
+      (t) => t.shadowMost,
+    );
     if (zoom === bridgeZoom)
       return [
-        `z${zoom}: ${tiles.length} tiles of bridges alone, peak ${Math.max(...tiles.map((t) => t.triangles + t.bridgeTriangles))}/${farBudget} triangles in all, shadow ${Math.max(...tiles.map((t) => t.shadowTriangles))}/${farBudget}`,
+        `z${zoom}: ${tiles.length} tiles of bridges alone, peak ${peak(
+          (t) => t.triangles + t.bridgeTriangles,
+          (t) => t.most,
+        )} triangles in all, shadow ${shadow}`,
       ];
+    const parts = tiles.filter((t) => t.share < 1).length;
     return [
-      `z${zoom}: ${tiles.length} tiles, peak ${Math.max(...tiles.map((t) => t.triangles))}/${budget[zoom].most} triangles, bridge ${Math.max(...tiles.map((t) => t.bridgeTriangles))}/${bridgeBudget}`,
+      `z${zoom}: ${tiles.length} tiles${parts ? `, ${parts} of them the project's part of a tile with a limit by its share` : ""}, peak ${peak(
+        (t) => t.triangles,
+        (t) => t.most,
+      )} triangles, bridge ${peak(
+        (t) => t.bridgeTriangles,
+        (t) => t.bridgeMost,
+      )}, shadow ${shadow}`,
     ];
   });
   const { report, sheets } = reviewPaint(doc, back);
