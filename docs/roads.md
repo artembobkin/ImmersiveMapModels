@@ -1,17 +1,39 @@
 # Roads: the description and what is built of it
 
-A connected piece of road is one JSON file, `<id>.road.json`. A person or an agent writes and corrects it, and the builder
+For the agent workflow see [Modelling roads](road-workflow.md). The agent
+edits a connected road network in one file, `model.road.json`. The builder
 (`src/roads`) reads it and nothing else: what pictures and measurements showed is written in it as numbers, each saying how it is
 known. `test/control-scene.road.json` is a whole example.
 
 ```sh
-npx tsx src/roads/main.ts FILE.road.json OUT [trial]
+npx tsx src/roads/main.ts FILE.road.json OUT [trial] [paint]
 npx tsx src/roads/join.ts OUT FOLDER...   # several built folders in one archive
 ```
 
-`OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. It is a part of
-the generator in the making: nothing is sent anywhere. With `trial` it builds what it would refuse for lying over another road, to be looked at and weighed, and
-writes no archive.
+`OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. These low-level commands work locally. The agent publishes a reviewed revision with `./immersive finish`. With `trial` it builds what it would refuse for lying over another road, to be looked at and weighed, and
+withholds the archive on those failures.
+
+## Review the paint before opening the map
+
+Use `paint` to produce a plan and measurements for the zoom 16 tiles. The builder decodes the packed bytes and constructs
+the outlines of the lines, symbols and hatched regions in road coordinates. It clips each outline to the surface triangles
+and projects the surviving pieces into the scene using barycentric coordinates. A line that crosses a bend or a tile cut
+follows the same triangles as the map. With `trial`, the plan includes incomplete tiles too.
+
+- Open `OUT/paint.html` as a local file. Select a level or a road, toggle the mesh or the outline overlay, and use the wheel
+  to zoom. Click an issue to reframe the plan. This is a plan view without lighting or pixel filtering. Check camera-dependent
+  occlusion, antialiasing and colour in the renderer.
+- Read `OUT/paint-report.json` in a build check. `joins` measures lateral distance and cyclic dash offset in metres for
+  declared line continuations with both roads present. A missing hit has a null distance. `issues` flags missing hits, joins
+  over 2 cm, phase errors over 5 mm, possible short breaks in solids, parallel dashes out of step and incomplete final
+  crossing bars. The last three checks use the editable description. A deliberate gap may require review. The CLI writes
+  these findings without rejecting the scene. A project can require an empty list and additional coverage tests.
+- Use `OUT/paint.json` for further geometric checks. Each tile lists `decks` by road, fragment, level and material, with
+  xyz positions and triangle indices. Every paint face carries its kind, colour and a flat array of xyz triples in metres.
+  Join pieces of a feature across cuts before measuring its footprint. Keep separate elevations apart.
+- `paintTriangles` counts triangles for a direct triangulation of the clipped pieces, including overlaps. `withPaint` adds
+  the visible meshes. These are estimates for a hypothetical decal mesh without simplification. The archive retains
+  IMRD v1 line and symbol records. The review files stay outside the archive.
 
 ## Space
 
@@ -40,19 +62,39 @@ Sources that disagree are kept in `conflicts`: `{about, values, chosen, why, pic
 - `roads`: `line` (points `{"to": [x, y]}`, with `"arc": radius` for an arc turning right, a negative one left, or
   `{"through": [[x, y], ...]}` for a measured curve), `profile` (`v`, `z`), `sections` (`v`, `left`, `right`, `tilt`). Between points
   everything is smooth and never beyond them; `"straight": true` keeps a break at a point.
-- `lines`: painted lines, `u` over the v they exist for. One begins and ends where the paint does.
+- `lines` use unique names within a road or area and at least two finite `[v,u]` pairs in increasing v order.
+  A line begins and ends where the paint does. The optional `phase` is a distance in metres.
 - `lanes` are for checking, each between two lines. They are not drawn.
 - `marks`: `arrow-through`, `arrow-left`, `arrow-right`, `arrow-through-left`, `arrow-through-right`, `stop-line`, `crosswalk`,
   `text`. `size` is across the road and along it. Drawn from zoom 16 unless `from` says otherwise.
 - `hatches`: slanting stripes in a `ring` of [v, u], by a style of `hatchStyles`.
+- `bands` on a road generate hatches between two existing solid lines. For example,
+  `{"style":"gore","between":["edge-l","edge-r"],"range":[12,55],"wholeStripes":true}`
+  uses the same compiled bends as the left and right outlines between v 12 and 55 m. Each named boundary must be a
+  single solid line covering the entire range. A null entry follows the corresponding kerb with a 20 cm inset.
+  The optional `from` overrides the hatch style's zoom, subject to visibility of both lines.
+  `wholeStripes` defaults to false. When true, both boundaries must progress monotonically across the stripe pattern
+  and at least one complete stripe must fit. The compiler trims the two caps between stripes, then splits long bands
+  into rings of at most 16 points with matching cuts. Adjacent rings share the stripe phase.
 - `styles`: colour (`white` or `yellow`; the map's style has the tint), `width`, `dash` and `gap` for a broken line, `pair` for the
   clear space of a double one, and `from`, the zoom it is drawn from. A line's own `from` comes before its style's.
 - `body`: `thickness` makes a deck of a surface. `rounded` rounds off its upper edges: for a large bridge alone, a ramp's are sharp. `rails` (`left`, `right`) are left out unless a large bridge is not known without them:
   each is one plain strip. `structures` has its piers.
-- `areas`: surfaces with no line, as crossings: a `ring` and the height `z` of each corner, or one `z` for all of it, and then `holes` too. On them u is x and v is y.
+- `areas` describe surfaces such as intersections with a `ring` and one height `z` per corner. A level area can use a single
+  height and include `holes`. By default u is x and v is y. An optional `paintAxis: [[x0,y0],[x1,y1]]` sets the origin and
+  forward direction of the paint in metres. The two points must be more than a centimetre apart. Positive u points right.
+  The frame applies to `lines`, `marks` and `hatches` together. Area lines take a style, a strictly increasing sequence of
+  `[v,u]` pairs in `u`, and optional `phase` in metres and `from` zoom. They are piecewise linear. Tiles keep the same frame
+  and dash phase across their edges, with no extra vertices for paint. Each clipped area must fit the limits below.
+- Each pier in `structures` names the road `under` which it stands. Place it by `v` and optional `u`. Its `size` is width across
+  and length along the road. The default `foot` is the map plane. Set `from` to 14 (default), 15 or 16. An optional
+  `cap: {"width":5,"height":1}` flares the shaft at zoom 16 only. Its width must cover the shaft and fit within the deck
+  at both ends. The head follows the slope and crossfall. The shaft costs eight triangles, the cap another eight.
+  The shadow uses the shaft alone.
 - `whole`: rings inside which every road is described, the plain streets too. `open`: rings of what is not settled, each with `why`.
-- `surface` of a road or an area: `asphalt`, `concrete`, `boards`, `cycle-lane` or `tunnel`: a tunnel is laid flat on
-  the ground, for nothing is drawn below it.
+- A road or area can use `asphalt`, `concrete`, `boards` or `cycle-lane`. Mark buried sections with `surface: "tunnel"`
+  (also supported as a road `kind`). They can define the exact portal cut in a joint. The builder omits their meshes,
+  markings, supports and shadows at every zoom. Split an approach at its portal. Streets above it remain visible.
 
 ## Bridges
 
@@ -61,21 +103,34 @@ A bridge is of the roads: its deck is a road with a `body`, and what holds a lar
 from its first point, t, metres to the right of it, and z. The deck's height is taken from the roads it `carries`, so a hanger, a stay, a
 truss and a pier meet it by themselves.
 
-- `tower`: `s`, `t` and `blocks`, each a `size` [across, along], a `top` size when it narrows, `from` and `to`, and `openings` along the
-  bridge (`t`, `width`, `from`, `spring`, `crown`; pointed when the top rises by more than half the width). Blocks may stand in one
-  another: a body, its buttresses, a cornice. `drawn` is the zoom one is drawn from.
+- Each `tower` has a station `s`, a lateral position `t` and a list of `blocks`. A block extends from `from` to `to` with a
+  `size` [across, along] at its foot and an optional `top` size. A block's own `s` and `t` offset it from the tower.
+  Solid blocks allow a `chamfer` in metres at their four vertical edges. Use separate blocks for buttresses and cornices.
+  `drawn` sets the first zoom for a block. The builder can remove triangles entirely buried in another solid
+  block at the same tower station and lateral position. The shadow shares corners across adjoining faces.
+- A block can have `openings` along the bridge or `sideOpenings` across it. Each has a centre `t` in the tower frame
+  (along the bridge for side openings), a `width` and three heights `from`, `spring` and `crown`. An arch becomes pointed
+  when its rise exceeds half its width. A positive `bevel` frames the opening on both faces from zoom 15.
+  Set `openFrom` to 14 on the tower to keep the openings in the distant silhouette and its shadow.
 - `cable`: `from` and `to`, each `{"tower", "t", "z"}` or `{"s", "t", "z"}`, `sag`, `lean` for one that leans in at its middle, `thick`, and
   `drawn` [s, s] for a part of it. `arch`: the same with a `rise` and a `size`.
-- `hangers` of a cable or an arch, and `stays` from a tower to places along the deck.
-- `truss` along the deck, `beams` across it, `pier` from the ground to the deck's underside, a long one being an abutment.
+- A cable can specify positive `thick14` and `thick15` widths in metres for distant views. Cables and hangers use
+  triangular rods by default. Setting `"section":"square"` makes a band with four flat faces.
+- `hangers` of a cable or arch and `stays` from a tower to the deck appear at zoom 16. Add a subset of the hangers with
+  `"at15":{"every":2,"thick":1.5}` or `"at14":{"every":4,"offset":2,"thick":2.5}`. Each subset starts at the zero-based
+  station `offset` (default 0) in the full row. Use a positive thickness and integers with `every >= 2` and `0 <= offset < every`.
+  Keep the coarser stations within the finer subset so no hanger moves between zooms.
+- A `girder` follows the deck at lateral offset `t` from station `from` to `to`. Give it a `size` [width, height] and the
+  distance `above` from the local surface to its top. Chords meet at tile boundaries and subdivide on grades.
+  A `truss` also runs along the deck, `beams` across it and a `pier` from the ground to the deck's underside.
 
 A part that the map has as a building too names it in `replaces`: `["way/123"]`. The builder writes `replaces.json` beside the archive,
 `{"way/123": "road:<bridge>/<part>"}`, and the map does not draw that building while the road tile is shown. `marks.json` says the same to the
 baker of the buildings' tiles: `[["road:<bridge>/<part>", [x0, y0, x1, y1], ["way/123"]]]`, with the tiles of zoom 15 they are in. Such a part is drawn at
 every zoom. An object's name in the tiles is `road:` and its name here, the same in every tile and at every zoom.
 
-Zoom 14 has towers without openings, main cables and piers; 15 adds openings, cornices and the trusses' upper chords; 16 has everything.
-Thin parts are rods of three sides. The construction has a limit of its own, 12,000 triangles a tile at every zoom, and is no part of
+By default zoom 14 has solid towers, main cables and piers. Zoom 15 adds openings, cornices and the trusses' upper chords.
+Zoom 16 has everything. The construction has a limit of its own, 12,000 triangles a tile at every zoom, and is no part of
 the roads' count; the deck, its sides and the plain piers of `structures` are. Refused: a road through a tower's or a pier's stone, a
 cable tied where the tower has none, a part with no deck where it needs one.
 
@@ -102,8 +157,11 @@ A dash is painted where `(v + phase) mod (dash + gap) < dash`.
 For zooms 16, 15 and 14, by tiles: surfaces (place, normal, u, v), and undersides, sides, rails (from zoom 15) and piers (place,
 normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
 
-- Edges are within 2 cm, 10 cm and 40 cm of the exact curve between two sections. A level area's outline has fewer corners at the coarser
+- Default edge tolerances are 2 cm, 10 cm and 40 cm at zooms 16, 15 and 14. A scene may set `edgeTolerance16` to a value
+  from 0.02 to 0.05 metres without changing the other zooms, shared tile cuts or triangle limits. A level area's outline has fewer corners at the coarser
   zooms: within 3 cm, 20 cm and 1 m.
+  Give neighbouring level areas the same chain of vertices along each shared edge. The builder pins junctions and
+  simplifies the two copies of a chain in the same order, even when their rings run in opposite directions.
 - Geometry goes where people look: the road's own surface first, then bridges. The upper edge of a `rounded` deck is one slant
   lit as a round, from zoom 15.
 - A tile is to have 4,000, 14,000 and 28,000 triangles at zooms 16, 15 and 14, and one of more than twice that is not written. The report
@@ -114,6 +172,12 @@ normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
   would be off by 2 cm, and at the corners of the finest tiles.
 - An object has at most 8 straight stretches of painted lines, 8 marks and 4 hatches, and is divided along the road where there would be
   more. A hatch's ring has at most 16 points.
+  Line fitting preserves the input offsets at the ends of the road. The end segments then extend by 5 m in UV
+  so the paint reaches oblique cuts. The deck clips these extensions.
+  At an internal bend the two linear paint records extend at most 9 cm past the junction on either side
+  so filtering leaves no gap. This preserves the original offsets and dash phase and adds no triangles or records.
+  For a zebra with N whole bars, set the width to (N - 0.5) times the step. Allow for the entire rotated rectangle
+  at a rounded kerb or a median.
 - A pier is whole, in the tile of its middle.
 - Refused: ends that do not meet, roads of one level lying over each other, a road over another with no height between, a number that
   does not say how it is known.

@@ -7,7 +7,7 @@ import { type P2, type V3, cross3, normalize3, sub3, v3 } from "../generator/Vec
 import { type BridgeMesh, bridgeMeshes } from "./Bridge.ts";
 import { Along, type XY } from "./Curves.ts";
 import { type Corner, type Piece, divide } from "./Cut.ts";
-import { type Area, type DeckSurface, type Hatch, type Mark, type Road, RoadRefusal, type Read } from "./Description.ts";
+import { type Area, type DeckSurface, type Hatch, type HatchBand, type HatchStyle, type Mark, type PaintedLine, type Pier, type Read, type Road, type RoadDescription, RoadRefusal } from "./Description.ts";
 import { Plane } from "./Plane.ts";
 import { type Material, type ObjectKind, most } from "./RoadTile.ts";
 import { type EndRow, type Shape, type Vertex, shapesOf } from "./Shape.ts";
@@ -60,12 +60,154 @@ function straightened(of: Along, from: number, to: number, most: number): number
   return out;
 }
 
+/** A stretch as it is painted, and the span from `v0` to `v1` it is counted by where a road is divided. */
+interface Stroke { v0: number; v1: number; line: LineRecord }
+/** A stretch of a road's line: the line's name, and the zoom it is drawn from, 0 for its style's. */
+interface RoadStroke extends Stroke { name: string; from: number }
+
+/** A stretch's u at a v, and past its ends on the same straight way. */
+export const offsetAt = (l: LineRecord, v: number) => l.u0 + (l.u1 - l.u0) * (v - l.v0) / (l.v1 - l.v0);
+
+/** The shader filters both ends of a span. At an interior knot two
+ * half-covered caps leave a dark tick. Extend each linear equation just
+ * over the knot, keeping the exact offsets, dash phase and free ends.
+ * Use the original spans to select records, so the number of lines in a
+ * tile and where a busy road is divided do not change. */
+function strokes(records: LineRecord[]): Stroke[] {
+  const slopes = records.map(({ v0, v1, u0, u1 }) => (u1 - u0) / (v1 - v0));
+  const overlap = (i: number) => {
+    const left = records[i - 1], right = records[i];
+    if (!left || !right) return 0;
+    // Even around a sharp bend the two extra strokes differ by at most 1 cm.
+    return Math.min(0.09, (left.v1 - left.v0) / 4, (right.v1 - right.v0) / 4, 0.01 / Math.max(0.01, Math.abs(slopes[i - 1]! - slopes[i]!)));
+  };
+  return records.map((r, i) => {
+    const { v0, v1 } = r, start = overlap(i), end = overlap(i + 1), slope = slopes[i]!;
+    return { v0, v1, line: { ...r, v0: v0 - start, v1: v1 + end, u0: r.u0 - start * slope, u1: r.u1 + end * slope } };
+  });
+}
+
 /** The painted lines of a road as records, those at its ends going on a little so that a slanting joint is painted to its edge. */
-function recordsOf(road: Road, length: number, phases: ReadonlyMap<string, number>): (LineRecord & { from: number })[] {
+function recordsOf(road: Road, length: number, phases: ReadonlyMap<string, number>): RoadStroke[] {
   return (road.lines ?? []).flatMap((l) => {
     const u = new Along(l.u.map(([v, is]) => ({ v, is }))), first = l.u[0]![0], last = l.u.at(-1)![0];
-    const from = first < 0.01 ? first - 5 : first, to = last > length - 0.01 ? last + 5 : last, ends = straightened(u, from, to, 0.01);
-    return ends.slice(1).map((v1, i) => ({ style: l.style, v0: ends[i]!, v1, u0: u.at(ends[i]!), u1: u.at(v1), phase: phases.get(`${road.id}/${l.id}`)!, from: l.from ?? 0 }));
+    // Fit the measured interval first. Including the extra five metres in
+    // the fit moves the actual endpoints on curves and creates a step at
+    // the joint even when the two input offsets are identical.
+    const ends = straightened(u, first, last, 0.01);
+    const phase = phases.get(`${road.id}/${l.id}`)!;
+    const records = ends.slice(1).map((v1, i) => {
+      const v0 = ends[i]!, u0 = u.at(v0), u1 = u.at(v1), slope = (u1 - u0) / (v1 - v0);
+      const start = i === 0 && first < 0.01 ? 5 : 0;
+      const end = i + 2 === ends.length && last > length - 0.01 ? 5 : 0;
+      return { style: l.style, v0: v0 - start, v1: v1 + end, u0: u0 - start * slope, u1: u1 + end * slope, phase };
+    });
+    return strokes(records).map((s) => ({ ...s, name: l.id, from: l.from ?? 0 }));
+  });
+}
+
+/** The straight stretches of an area's line, which is told by its points alone. */
+const areaStrokes = (l: PaintedLine): Stroke[] => strokes(l.u.slice(1).map(([v1, u1], i) => {
+  const [v0, u0] = l.u[i]!;
+  return { style: l.style, v0, u0, v1, u1, phase: l.phase ?? 0 };
+}));
+
+/** An area's paint has a u and a v of its own: x and y, or v along its `paintAxis` from the axis's first point and u to the right. */
+export function paintFrame(a: Pick<Area, "paintAxis">) {
+  const [[x0, y0], [x1, y1]] = a.paintAxis ?? [[0, 0], [0, 1]];
+  const length = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / length, dy = (y1 - y0) / length;
+  return {
+    uv: (x: number, y: number): XY => [(x - x0) * dy - (y - y0) * dx, (x - x0) * dx + (y - y0) * dy],
+    place: (u: number, v: number): XY => [x0 + u * dy + v * dx, y0 - u * dx + v * dy],
+  };
+}
+
+/** The two sides of a band as [v, u] at the same v's, the left one first, and the zoom the band is drawn from: none before its lines. */
+function bandSides(s: Shape, records: readonly RoadStroke[], d: RoadDescription, band: HatchBand, owner: string): { lo: XY[]; hi: XY[]; zoom: number } {
+  const { between, range: [start, end] } = band, stations = new Set([start, end]);
+  let zoom = band.from ?? d.hatchStyles![band.style]!.from;
+  const boundary = (name: string | null, left: boolean) => {
+    if (name === null) {
+      const edge = left ? s.left : s.right;
+      straightened(edge, start, end, 0.02).forEach((v) => stations.add(v));
+      return (v: number) => edge.at(v) + (left ? 0.2 : -0.2);
+    }
+    const runs = records.filter((r) => r.name === name);
+    const first = runs[0];
+    if (!first || first.v0 > start + 1e-5 || runs.at(-1)!.v1 < end - 1e-5) {
+      throw new RoadRefusal([`${owner}: "${name}" does not cover v ${start} to ${end}`]);
+    }
+    zoom = Math.max(zoom, first.from || d.styles[first.line.style]!.from);
+    for (const { v0 } of runs) if (v0 > start && v0 < end) stations.add(v0);
+    return (v: number) => offsetAt((runs.find((r) => v <= r.v1) ?? runs.at(-1)!).line, v);
+  };
+  const a = boundary(between[0], true), b = boundary(between[1], false), lo: XY[] = [], hi: XY[] = [];
+  for (const v of [...stations].sort((x, y) => x - y)) {
+    const left = a(v), right = b(v);
+    if (right <= left) throw new RoadRefusal([`${owner}: the boundaries cross at v ${v.toFixed(2)}`]);
+    lo.push([v, left]);
+    hi.push([v, right]);
+  }
+  return { lo, hi, zoom };
+}
+
+/** Where a band begins and ends, by a number that grows along both its sides: v, or the place across its stripes. */
+interface BandCut { value: (p: XY) => number; begin: number; finish: number }
+
+/** A square cut across an oblique pattern leaves short triangles of
+ * paint. Trim both sides in the *pattern's* coordinate before cutting
+ * into records. The caps then fall in the gaps between complete bars. */
+function wholeStripes(h: HatchStyle, lo: readonly XY[], hi: readonly XY[], owner: string): BandCut {
+  const period = h.stripe + h.gap, angle = h.turn * Math.PI / 180;
+  const coord = ([v, u]: XY) => v * Math.sin(angle) - u * Math.cos(angle);
+  const sign = Math.sign(coord(lo.at(-1)!) - coord(lo[0]!)), value = (p: XY) => sign * coord(p);
+  for (const side of [lo, hi]) if (side.some((p, i) => i > 0 && value(p) <= value(side[i - 1]!)))
+    throw new RoadRefusal([`${owner}: a whole stripe must cross each boundary once`]);
+  const shift = sign > 0 ? 0 : -h.stripe;
+  const begin = Math.max(value(lo[0]!), value(hi[0]!)), finish = Math.min(value(lo.at(-1)!), value(hi.at(-1)!));
+  const first = Math.ceil((begin - shift) / period) * period + shift;
+  const last = Math.floor((finish - shift - h.stripe) / period) * period + shift;
+  if (first > last + 1e-6) throw new RoadRefusal([`${owner}: no whole stripe fits in this range`]);
+  return { value, begin: Math.max(begin, first - h.gap / 2), finish: Math.min(finish, last + h.stripe + h.gap / 2) };
+}
+
+/** A band as rings of no more points than a hatch may have. The two
+ * boundaries are monotone in the cutting coordinate. Stop when either
+ * would need more than half a record. Reuse the same cut on both sides
+ * even when a cap is longer than a short section. */
+function bandRings(lo: readonly XY[], hi: readonly XY[], { value, begin, finish }: BandCut): XY[][] {
+  const at = (side: readonly XY[], t: number): XY => {
+    const i = side.findIndex((p) => value(p) >= t);
+    if (i <= 0) return i === 0 ? side[0]! : side.at(-1)!;
+    const a = side[i - 1]!, b = side[i]!, f = (t - value(a)) / (value(b) - value(a));
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  };
+  const rings: XY[][] = [];
+  for (let t = begin; t < finish - 1e-8;) {
+    const next = (side: readonly XY[]) => {
+      const i = side.findIndex((p) => value(p) > t + 1e-8);
+      const p = i < 0 ? undefined : side[i + Math.floor(most.hatchPoints / 2) - 2];
+      return p ? value(p) : finish;
+    };
+    const cut = Math.min(next(lo), next(hi), finish);
+    const piece = (side: readonly XY[]) => [at(side, t), ...side.filter((p) => value(p) > t + 1e-8 && value(p) < cut - 1e-8), at(side, cut)];
+    rings.push([...piece(lo), ...piece(hi).reverse()]);
+    t = cut;
+  }
+  return rings;
+}
+
+/** Cut a hatched shoulder or gore out of its two lane boundaries. Work in
+ * the same road coordinates as the line records, before any cuts by tile.
+ * Two consecutive rings share their entire cut and the same stripe phase. */
+function bandsOf(s: Shape, records: readonly RoadStroke[], d: RoadDescription): Hatch[] {
+  return (s.road.bands ?? []).flatMap((band) => {
+    const { style, between, range: [start, end] } = band;
+    const owner = `${s.road.id}: hatch between ${between[0] ?? "left kerb"} and ${between[1] ?? "right kerb"}`;
+    if (end > s.line.length + 0.01) throw new RoadRefusal([`${owner} exceeds the end of the road`]);
+    const { lo, hi, zoom } = bandSides(s, records, d, band, owner);
+    const cut = band.wholeStripes ? wholeStripes(d.hatchStyles![style]!, lo, hi, owner) : { value: (p: XY) => p[0], begin: start, finish: end };
+    return bandRings(lo, hi, cut).map((ring) => ({ style, from: zoom, ring }));
   });
 }
 
@@ -74,12 +216,12 @@ const reach = (m: Mark) => Math.hypot(...m.size) / 2;
 const spanOf = (h: Hatch) => [Math.min(...h.ring.map((q) => q[0])), Math.max(...h.ring.map((q) => q[0]))] as const;
 
 /** Where a road is divided along into objects, so that none has more paint than the format carries. The same at every zoom. */
-function stretchesOf(s: Shape, records: readonly LineRecord[]): number[] {
+function stretchesOf(s: Shape, records: readonly Stroke[], hatches: readonly Hatch[]): number[] {
   const low = Math.max(...s.start.points.map((q) => q.v), 0) + 0.1, high = Math.min(...s.end.points.map((q) => q.v), s.line.length) - 0.1;
   const paint: { name: string; most: number; spans: (readonly [number, number])[] }[] = [
     { name: "painted lines", most: most.lines, spans: records.map((r) => [r.v0, r.v1]) },
     { name: "marks", most: most.marks, spans: (s.road.marks ?? []).map((m) => [m.v - reach(m), m.v + reach(m)]) },
-    { name: "hatches", most: most.hatches, spans: (s.road.hatches ?? []).map(spanOf) },
+    { name: "hatches", most: most.hatches, spans: hatches.map(spanOf) },
   ];
   const steps = [...new Set(paint.flatMap((p) => p.spans.flat()).filter((v) => v > low && v < high))].sort((a, b) => a - b);
   const over = (a: number, b: number) => paint.find((p) => p.spans.filter(([v0, v1]) => v1 > a + 1e-9 && v0 < b - 1e-9).length > p.most);
@@ -102,9 +244,46 @@ const distance = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 const isBridge = (o: SurfaceObject | PlainObject) => "bridge" in o && o.bridge === true;
 
+/** Two areas can traverse the very same kerb in opposite directions. Pin
+ * where the neighbours change, not every sample along the shared curve.
+ * Otherwise each polygon chooses its own chord and the ground shows through.
+ * Says whether a corner of a level area is such a place. */
+function junctionsOf(areas: readonly Area[]): (a: Area, p: P2) => boolean {
+  const junctions = new Set<string>(), beside = new Map<string, [XY, XY]>();
+  const same = (a: XY, b: XY) => a[0] === b[0] && a[1] === b[1];
+  const node = (a: Area, x: number, y: number) => [a.level, a.z, x, y].join(",");
+  for (const a of areas) if (typeof a.z === "number") for (const ring of [a.ring, ...(a.holes ?? [])]) ring.forEach(([x, y], i) => {
+    const key = node(a, x, y), before = ring[(i + ring.length - 1) % ring.length]!, after = ring[(i + 1) % ring.length]!;
+    const pair = beside.get(key);
+    if (!pair) beside.set(key, [before, after]);
+    else if (!(same(pair[0], before) && same(pair[1], after)) && !(same(pair[0], after) && same(pair[1], before))) junctions.add(key);
+  });
+  return (a, p) => junctions.has(node(a, p.x, p.y));
+}
+
+/** What of a description is drawn. A buried road still says where an open
+ * approach is cut at a portal, including a fork with one buried branch, so
+ * the shapes are made of all of it; its surfaces are dropped here, before
+ * tessellation, paint, support placement, shadows and clearance tests. */
+function aboveGround(d: RoadDescription, shapes: Map<string, Shape>): RoadDescription {
+  const buried = new Set(d.roads.filter((r) => r.surface === "tunnel" || r.kind === "tunnel").map((r) => r.id));
+  for (const id of buried) shapes.delete(id);
+  return {
+    ...d,
+    roads: d.roads.filter((r) => !buried.has(r.id)),
+    areas: d.areas?.filter((a) => a.surface !== "tunnel"),
+    structures: d.structures?.filter((p) => !buried.has(p.under)),
+    bridges: d.bridges?.flatMap((b) => {
+      const carries = b.carries.filter((id) => !buried.has(id));
+      return b.carries.length && !carries.length ? [] : [{ ...b, carries }];
+    }),
+  };
+}
+
 /** `trial` builds what would be refused for lying over another, to look at it and weigh it: no tile of it is whole. */
-export function buildRoads({ road: d, known }: Read, trial = false): Built {
-  const plane = new Plane(d.origin[0], d.origin[1]), { shapes, phases } = shapesOf(d), ground = d.ground.z;
+export function buildRoads({ road: description, known }: Read, trial = false): Built {
+  const { shapes, phases } = shapesOf(description), d = aboveGround(description, shapes);
+  const plane = new Plane(d.origin[0], d.origin[1]), ground = d.ground.z;
   const tiles = new Map<string, Tile>();
   const tileAt = (zoom: RoadZoom, p: P2): Tile => {
     const [x, y] = plane.grid(zoom, p.x, p.y).map(Math.floor) as [number, number], key = `${zoom}/${x}/${y}`;
@@ -306,8 +485,9 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
     }
   };
 
-  /** A closed outline with fewer points, none of them farther than `most` from it. What lies on a tile's edge stays. */
-  const fewer = (ring: readonly P2[], most: number): P2[] => {
+  const pinned = junctionsOf(d.areas ?? []);
+  /** A closed outline with fewer points. Tile seams and junctions stay fixed. */
+  const fewer = (area: Area, ring: readonly P2[], most: number): P2[] => {
     const edges = [14, 15, 16].flatMap((z) => (["x", "y"] as const).map((axis) => ({ axis, side: plane.tileSide(z), zero: axis === "x" ? plane.column(z, 0) : plane.row(z, 0) })));
     // Only the finest zoom's grid matters: the others' lines are among its own.
     const grid = edges.slice(4), cut: { p: P2; fixed: boolean }[] = [];
@@ -317,19 +497,31 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
         for (let k = Math.floor(Math.min(a, b)) + 1; k < Math.max(a, b); k++) { const t = (k - a) / (b - a); out.push({ t, p: { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, [axis]: zero + k * side } }); }
         return out;
       });
-      cut.push({ p, fixed: false }, ...on.sort((m, n) => m.t - n.t).map((o) => ({ p: o.p, fixed: true })));
+      cut.push({ p, fixed: pinned(area, p) }, ...on.sort((m, n) => m.t - n.t).map((o) => ({ p: o.p, fixed: true })));
     });
     let first = cut.findIndex((c) => c.fixed);
-    if (first < 0) first = 0;
+    const earlier = (p: P2, q: P2) => p.x < q.x || (p.x === q.x && p.y < q.y);
+    // A ring around an island may have no junction. Pick the same origin
+    // for it and for the hole in its neighbour, even if their order differs.
+    if (first < 0) first = cut.reduce((k, c, i) => earlier(c.p, cut[k]!.p) ? i : k, 0);
     const round = [...cut.slice(first), ...cut.slice(0, first + 1)], keep = new Set([0, round.length - 1]);
     const split = (a: number, b: number): void => {
       if (b - a < 2) return;
-      const p = round[a]!.p, q = round[b]!.p, l = Math.hypot(q.x - p.x, q.y - p.y);
+      const u = round[a]!.p, v = round[b]!.p;
+      const [p, q] = earlier(v, u) ? [v, u] : [u, v], l = Math.hypot(q.x - p.x, q.y - p.y);
       let far = -1, at = a;
-      for (let i = a + 1; i < b; i++) { const c = round[i]!.p, off = round[i]!.fixed ? Infinity : l > 1e-9 ? Math.abs((q.x - p.x) * (c.y - p.y) - (q.y - p.y) * (c.x - p.x)) / l : Math.hypot(c.x - p.x, c.y - p.y); if (off > far) { far = off; at = i; } }
+      for (let i = a + 1; i < b; i++) {
+        const c = round[i]!.p, off = l > 1e-9 ? Math.abs((q.x - p.x) * (c.y - p.y) - (q.y - p.y) * (c.x - p.x)) / l : Math.hypot(c.x - p.x, c.y - p.y);
+        if (off > far || (off === far && earlier(c, round[at]!.p))) { far = off; at = i; }
+      }
       if (far > most) { keep.add(at); split(a, at); split(at, b); }
     };
-    split(0, round.length - 1);
+    let start = 0;
+    for (let i = 1; i < round.length; i++) if (round[i]!.fixed || i === round.length - 1) {
+      keep.add(i);
+      split(start, i);
+      start = i;
+    }
     const out = [...keep].sort((x, y) => x - y).slice(0, -1).map((i) => round[i]!.p);
     return out.filter((p, i) => { const q = out[(i + 1) % out.length]!; return Math.hypot(p.x - q.x, p.y - q.y) > 1e-4; });
   };
@@ -338,7 +530,7 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
   const areaPieces = (a: Area, zoom: RoadZoom): Piece[] => {
     const level = typeof a.z === "number", at = new Map(level ? [] : a.ring.map(([x, y], i) => [`${x},${y}`, (a.z as number[])[i]!])), points = (ring: readonly XY[]) => ring.map(([x, y]) => ({ x, y }));
     for (const most of level ? [outlineTolerance[zoom], outlineTolerance[zoom] / 4, 0] : [null]) {
-      const thin = (ring: readonly XY[]) => (most === null ? points(ring) : fewer(points(ring), most)), ring = thin(a.ring), holes = (a.holes ?? []).map(thin).filter((h) => h.length > 2 && around(h) > 0.05);
+      const thin = (ring: readonly XY[]) => (most === null ? points(ring) : fewer(a, points(ring), most)), ring = thin(a.ring), holes = (a.holes ?? []).map(thin).filter((h) => h.length > 2 && around(h) > 0.05);
       if (ring.length < 3) return [];
       const flat = constrainedDelaunay(ring, holes), size = around(ring) - holes.reduce((n, h) => n + around(h), 0);
       // An outline of fewer points may cross itself: its triangles then do not come to its area.
@@ -353,11 +545,42 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
   };
 
   const twiceArea = (piece: Piece) => piece.reduce((n, { q }, i) => { const b = piece[(i + 1) % piece.length]!.q; return n + q.p.x * b.p.y - b.p.x * q.p.y; }, 0);
+  /** A pier under a deck, whole in the tile of its middle. At the finest zoom its head flares out to its `cap`. */
+  const pierOf = (pier: Pier, zoom: RoadZoom, error: number) => {
+    const s = shapes.get(pier.under);
+    if (!s?.road.body) throw new RoadRefusal([`${pier.id}: under "${pier.under}", which is no road with a body`]);
+    const u = pier.u ?? 0, c = s.vertex(u, pier.v), foot = pier.foot ?? ground, slab = s.road.body.thickness;
+    const cap = zoom === 16 ? pier.cap : undefined, [width, length] = pier.size;
+    // Use the local grade and crossfall at each corner. Bury the head just inside the slab
+    // to accommodate the chord error and the centimetre grid without showing a gap.
+    const ring = (w: number, down?: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+      const v = pier.v + j! * length / 2, across = u + i! * w / 2;
+      if (v < 0 || v > s.line.length || across < s.left.at(v) || across > s.right.at(v)) throw new RoadRefusal([`${pier.id}: outside the deck of ${pier.under}`]);
+      const p = s.at(across, v), top = p.z - slab;
+      if (top - foot < (cap?.height ?? 0) + 0.1 || foot < ground) throw new RoadRefusal([`${pier.id}: the deck over it is ${(top - foot).toFixed(2)} m from its foot`]);
+      return v3(p.x, p.y, down === undefined ? foot : top + Math.min(slab / 2, 2 * error + 0.01) - down);
+    });
+    const { m, face } = plain("pier", "pier", pier.id, s.road.level, 0);
+    const base = ring(width), top = ring(width, 0);
+    const rows = cap ? [base, ring(width, cap.height), ring(cap.width, 0)] : [base, top];
+    // Lighting needs a separate normal on each face. The shadow has
+    // no normals, so all four faces share the same eight corners.
+    m.shadow = { positions: [...base, ...top].flatMap((p) => lifted(p)), triangles: [] };
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      rows.slice(1).forEach((b, k) => face(rows[k]![i]!, rows[k]![j]!, b[j]!, b[i]!));
+      m.shadow.triangles.push(i, j, j + 4, i, j + 4, i + 4);
+    }
+    tileAt(zoom, c.p).objects.push(m);
+  };
+
   const plans = d.roads.map((r) => {
     const s = shapes.get(r.id)!, records = recordsOf(r, s.line.length, phases);
-    return { r, s, records, bounds: stretchesOf(s, records) };
+    const hatches = [...(r.hatches ?? []), ...bandsOf(s, records, d)];
+    return { r: { ...r, hatches }, s, records, bounds: stretchesOf(s, records, hatches) };
   });
   for (const zoom of roadZooms) {
+    const error = zoom === 16 ? d.edgeTolerance16 ?? tolerance[16] : tolerance[zoom];
     const drawn = (style: { from: number } | undefined, own?: number) => (own || style!.from) <= zoom;
     const paint = (of: { marks?: Mark[]; hatches?: Hatch[] }, within: (v0: number, v1: number) => boolean) => ({
       marks: (of.marks ?? []).filter((m) => (m.from ?? 16) <= zoom && within(m.v - reach(m), m.v + reach(m))),
@@ -366,13 +589,13 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
     for (const { r, s, records, bounds } of plans) {
       let fragment = 0;
       const exact = (x: number, y: number, near: Vertex) => s.over(x, y, near);
-      const fine = roadPieces(s, bounds, zoom, tolerance[zoom]), coarse = r.body ? roadPieces(s, bounds, zoom, shadowTolerance) : [];
+      const fine = roadPieces(s, bounds, zoom, error), coarse = r.body ? roadPieces(s, bounds, zoom, shadowTolerance) : [];
       fine.forEach(({ piece, from, to }, stretch) => {
         /** The first underside of the stretch in each tile, which carries the stretch's shadow there. */
         const casters = new Map<Tile, PlainObject>();
         for (const part of intoTiles(zoom, piece, exact)) {
           const low = Math.max(from, Math.min(...part.map((c) => c.q.v))), high = Math.min(to, Math.max(...part.map((c) => c.q.v))), within = (a: number, b: number) => b > low + 1e-9 && a < high - 1e-9;
-          const lines = records.filter((l) => within(l.v0, l.v1) && drawn(d.styles[l.style], l.from)).map(({ from: _, ...l }) => l);
+          const lines = records.filter((l) => within(l.v0, l.v1) && drawn(d.styles[l.line.style], l.from)).map((l) => l.line);
           const top = surface(part, r.id, r.level, r.surface, fragment++, { lines, ...paint(r, within) }), t = tileAt(zoom, middleOf(part.map((c) => c.q.p))), body = r.body ? bodyOf(s, part, top, zoom) : [];
           t.objects.push(top, ...body);
           if (body[0] && !casters.has(t)) casters.set(t, body[0] as PlainObject);
@@ -391,6 +614,9 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
       });
     }
     for (const a of d.areas ?? []) {
+      // Rotate only the shader coordinates. The surveyed polygon and its
+      // triangle count stay the same, including where a stripe crosses tiles.
+      const frame = paintFrame(a), lines = (a.lines ?? []).filter((l) => drawn(d.styles[l.style], l.from)).flatMap(areaStrokes);
       /** What of the area is in each tile, one object of it: its corners once each. */
       const objects = new Map<Tile, { o: SurfaceObject; at: Map<string, number> }>();
       for (const piece of areaPieces(a, zoom)) for (const part of intoTiles(zoom, piece, null)) {
@@ -401,8 +627,11 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
           t.objects.push(mine.o);
         }
         const { o, at } = mine, index = part.map((_, i) => {
-          const [p, n, uv] = [whole.positions.slice(i * 3, i * 3 + 3), whole.normals.slice(i * 3, i * 3 + 3), whole.uv.slice(i * 2, i * 2 + 2)], key = [...p, ...n].map((x) => x.toFixed(5)).join();
-          if (!at.has(key)) { at.set(key, o.positions.length / 3); o.positions.push(...p); o.normals.push(...n); o.uv.push(...uv); }
+          const p = whole.positions.slice(i * 3, i * 3 + 3), n = whole.normals.slice(i * 3, i * 3 + 3), key = [...p, ...n].map((x) => x.toFixed(5)).join();
+          if (!at.has(key)) {
+            at.set(key, o.positions.length / 3); o.positions.push(...p); o.normals.push(...n);
+            o.uv.push(...frame.uv(p[0]!, p[1]!));
+          }
           return at.get(key)!;
         });
         for (let i = 0; i < whole.triangles.length; i += 3) { const k = whole.triangles.slice(i, i + 3).map((j) => index[j]!); if (new Set(k).size === 3) o.triangles.push(...k); }
@@ -410,21 +639,13 @@ export function buildRoads({ road: d, known }: Read, trial = false): Built {
       for (const { o } of objects.values()) {
         const north = o.uv.filter((_, i) => i % 2 === 1), [low, high] = north.reduce(([p, q], y) => [Math.min(p, y), Math.max(q, y)], [Infinity, -Infinity]);
         Object.assign(o, paint(a, (v0, v1) => v1 > low && v0 < high));
+        o.lines = lines.filter((l) => l.v1 > low && l.v0 < high).map((l) => l.line);
+        if (o.lines.length > most.lines) throw new RoadRefusal([`${a.id}: more than ${most.lines} painted line segments in one tile: make two areas of it`]);
         if (o.marks.length > most.marks || o.hatches.length > most.hatches) throw new RoadRefusal([`${a.id}: more than ${most.marks} marks or ${most.hatches} hatches in one tile: make two areas of it`]);
         if (zoom === 16) survey(o);
       }
     }
-    for (const pier of d.structures ?? []) {
-      const s = shapes.get(pier.under);
-      if (!s?.road.body) throw new RoadRefusal([`${pier.id}: under "${pier.under}", which is no road with a body`]);
-      const c = s.vertex(pier.u ?? 0, pier.v), h = s.line.at(pier.v).h, foot = pier.foot ?? ground, { m, face } = plain("pier", "pier", pier.id, s.road.level, 0);
-      const corner = (i: number, z: number) => { const a = ([-1, 1, 1, -1][i]! * pier.size[0]) / 2, b = ([-1, -1, 1, 1][i]! * pier.size[1]) / 2; return v3(c.p.x + h.y * a + h.x * b, c.p.y - h.x * a + h.y * b, z); };
-      const top = c.p.z - s.road.body.thickness;
-      if (top - foot < 0.1) throw new RoadRefusal([`${pier.id}: the deck over it is ${(top - foot).toFixed(2)} m from its foot`]);
-      for (let i = 0; i < 4; i++) face(corner(i, foot), corner((i + 1) % 4, foot), corner((i + 1) % 4, top), corner(i, top));
-      m.shadow = { positions: [...m.positions], triangles: [...m.triangles] };
-      tileAt(zoom, c.p).objects.push(m);
-    }
+    for (const pier of d.structures ?? []) if (zoom >= (pier.from ?? 14)) pierOf(pier, zoom, error);
   }
 
   const amiss: string[] = [];

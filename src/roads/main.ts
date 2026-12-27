@@ -1,8 +1,9 @@
 // A road's description built and shown: `npx tsx src/roads/main.ts FILE.road.json OUT`.
 // Writes the archive, its tiles one by one, the report and pictures of what
 // is read back from the tiles into the folder OUT. With `trial` after them it builds
-// what would be refused too, and writes no archive. NAME=x,y,z,x,y,z is one more
-// picture, from the first place towards the second.
+// what would be refused too, withholding the archive if there are problems. NAME=x,y,z,x,y,z is one more
+// picture, from the first place towards the second. Add "paint" for a
+// proof of the actual z16 strokes without launching the map engine.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -14,12 +15,13 @@ import { RoadRefusal, readRoads } from "./Description.ts";
 import { readArchive, tileNumber } from "./Archive.ts";
 import { buildingMarks, opened, packRoads, replacesOf } from "./Pack.ts";
 import { type View, view } from "./Preview.ts";
+import { reviewPaint } from "./PaintReview.ts";
 import { decodeRoadTile } from "./RoadTile.ts";
 
 const [file, out, ...how] = process.argv.slice(2);
 if (!file || !out) throw new Error("give the description and the folder for what comes of it");
 try {
-  const read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read, how.includes("trial")), imaging = nodeImaging();
+  const asTrial = how.includes("trial"), read = readRoads(JSON.parse(await readFile(file, "utf8"))), built = buildRoads(read, asTrial), imaging = nodeImaging();
   await mkdir(out, { recursive: true });
   // Everything is packed to be looked at and weighed; the archive has the whole tiles alone.
   const { archive } = packRoads(built, read.road), trial = packRoads(built, read.road, true), written = readArchive(trial.archive!);
@@ -34,6 +36,16 @@ try {
   for (const t of trial.tiles) await writeFile(join(out, "tiles", `${t.zoom}-${t.x}-${t.y}.imrd`), t.bytes);
   await writeFile(join(out, "report.json"), JSON.stringify({ ...built.report, tiles: built.report.tiles.map((t, i) => ({ ...t, ...sizes[i] })) }, null, 1));
   const back = built.tiles.map((t) => opened(built.plane, decodeRoadTile(written.get(tileNumber(t.zoom, t.x, t.y))!)));
+  if (how.includes("paint")) {
+    // Only count what we ship. In trial mode incomplete tiles are useful too.
+    const { report, sheets } = reviewPaint(read.road, back.filter((_, i) => asTrial || !built.tiles[i]!.missing));
+    await writeFile(join(out, "paint-report.json"), JSON.stringify(report, null, 1));
+    await writeFile(join(out, "paint.json"), JSON.stringify(sheets));
+    const html = await readFile(new URL("./paint.html", import.meta.url), "utf8");
+    const proof = JSON.stringify({ report, sheets }, (_, v) => typeof v === "number" ? +v.toFixed(5) : v).replaceAll("<", "\\u003c");
+    await writeFile(join(out, "paint.html"), html.replace("/*PROOF*/null", () => proof));
+    console.log("z16 paint:", report.joins.length, "line joins,", report.issues.length, "places to inspect in paint-report.json");
+  }
   const styles = Object.assign({}, ...back.map((r) => r.styles)), hatchStyles = Object.assign({}, ...back.map((r) => r.hatchStyles));
   const all = built.tiles.filter((t) => t.zoom === 16).flatMap((t) => t.objects).flatMap((o) => o.positions), axis = (k: number) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < all.length; i += 3) { lo = Math.min(lo, all[i]!); hi = Math.max(hi, all[i]!); } return [lo, hi] as const; };
   const [x, y, z] = [axis(0), axis(1), axis(2)], cx = (x[0] + x[1]) / 2, cy = (y[0] + y[1]) / 2, across = Math.max((x[1] - x[0]) * 0.65, y[1] - y[0]) * 1.08, w = 1400, h = 910;

@@ -147,6 +147,24 @@ it("draws at each zoom what the styles say, and never more lines in an object th
   expect(() => buildRoads(readRoads(seconds))).toThrow(/more than 8 painted lines/);
 });
 
+it("keeps a portal cut without drawing the tunnel, its piers, paint or shadows at any zoom", () => {
+  const d = copy();
+  road(d, "ramp-l").surface = "tunnel";
+  road(d, "street-n").kind = "tunnel";
+  d.areas![0]!.surface = "tunnel";
+  const read = readRoads(d), open = buildRoads(read);
+  for (const zoom of roadZooms) {
+    const objects = open.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects);
+    const ids = new Set(objects.map((o) => o.road));
+    for (const id of ["ramp-l", "pier-4", "street-n", "crossing"]) expect(ids.has(id)).toBe(false);
+    for (const id of ["over", "ramp-r", "street-s", "pier-5"]) expect(ids.has(id)).toBe(true);
+    const portal = (b: Built) => surfaces(b, zoom).filter(({ o }) => o.road === "over").map(({ o }) => o.positions);
+    expect(portal(open)).toEqual(portal(built));
+  }
+  expect(read.road.roads).toHaveLength(scene.roads.length);
+  expect(open.report.clearances.every(({ over, under }) => over !== "ramp-l" && under !== "street-n")).toBe(true);
+});
+
 it("reports the height clear under the overpass and what each tile weighs", () => {
   const [c] = built.report.clearances;
   expect(c).toMatchObject({ over: "over", under: "street-s" });
@@ -230,6 +248,109 @@ it("divides a road where it has more marks than an object carries", () => {
   expect(seen.size).toBe(20);
 });
 
+describe("paint on a surveyed roadbed", () => {
+  const roadbed = () => {
+    const d = copy();
+    Object.assign(d, { joints: [], structures: [], roads: [], areas: [{
+      id: "avenue", level: 0, status: "assumed", why: "a test", z: 3,
+      ring: [[-37, -20], [37, -20], [37, 20], [-37, 20]],
+      paintAxis: [[-30, -10], [30, 10]],
+      lines: [{ id: "a", style: "dash-white", from: 16, u: [[0, 0], [60, 0]], phase: 1.25 }],
+      marks: [{ kind: "stop-line", v: 31, u: 2, size: [3, 0.4] }],
+    }] });
+    return d;
+  };
+
+  it("keeps the same metric coordinates and phase on both sides of the tile cut without adding triangles", () => {
+    const d = roadbed(), b = buildRoads(readRoads(d)), a = surfaces(b, 16);
+    expect(a).toHaveLength(2);
+    for (const { t, o } of a) {
+      const decoded = decodeRoadTile(encodeRoadTile(roadTileOf(b.plane, d, t))).objects[0]!;
+      expect(decoded.lines).toMatchObject([{ phase: 1.25, v0: 0, v1: 60 }]);
+      expect(decoded.marks).toHaveLength(1);
+      for (let i = 0; i < o.uv.length / 2; i++) {
+        const [x, y] = corner(o, i);
+        expect(decoded.uv[2 * i]).toBeCloseTo((x - 3 * y) / Math.sqrt(10), 4);
+        expect(decoded.uv[2 * i + 1]).toBeCloseTo((3 * x + y + 100) / Math.sqrt(10), 4);
+      }
+    }
+    for (const { o } of surfaces(b, 15)) expect(o.lines).toHaveLength(0);
+    const area = d.areas![0]!;
+    delete area.lines;
+    delete area.paintAxis;
+    const bare = surfaces(buildRoads(readRoads(d)), 16);
+    expect(a.map(({ o }) => [o.positions, o.triangles])).toEqual(bare.map(({ o }) => [o.positions, o.triangles]));
+  });
+
+  it("covers a stripe's internal knot without moving the centre line, the dash phase or either free end", () => {
+    const d = roadbed();
+    d.areas![0]!.lines![0]!.u = [[0, -1], [30, 1], [60, 0]];
+    const b = buildRoads(readRoads(d));
+    for (const { o } of surfaces(b, 16)) {
+      expect(o.lines).toHaveLength(2);
+      const [a, z] = o.lines;
+      expect(a).toMatchObject({ v0: 0, u0: -1, phase: 1.25 });
+      expect(z).toMatchObject({ v1: 60, u1: 0, phase: 1.25 });
+      expect(a!.v1).toBeGreaterThan(30);
+      expect(z!.v0).toBeLessThan(30);
+      for (const l of o.lines) expect(l.u0 + (l.u1 - l.u0) * (30 - l.v0) / (l.v1 - l.v0)).toBeCloseTo(1, 10);
+    }
+  });
+
+  it("refuses an undefined direction, a reversed run and too many lines on a polygon", () => {
+    const d = roadbed(), a = d.areas![0]!;
+    a.paintAxis = [[0, 0], [0, 0]];
+    expect(() => readRoads(d)).toThrow(/paint axis/);
+    Object.assign(a, { paintAxis: [] });
+    expect(() => readRoads(d)).toThrow(/paint axis/);
+    delete a.paintAxis;
+    a.lines![0]!.u = [[0, NaN], [1, 0]];
+    expect(() => readRoads(d)).toThrow(/finite offsets/);
+    a.lines![0]!.u = [[1, 0], [0, 0]];
+    expect(() => readRoads(d)).toThrow(/increasing v/);
+    a.lines = Array.from({ length: most.lines + 1 }, (_, i) => ({ id: "stripe-" + i, u: [[-10, i], [10, i]], style: "solid-white" }));
+    expect(() => buildRoads(readRoads(d))).toThrow(/painted line segments/);
+  });
+});
+
+it("keeps the default tolerance, and simplifies only the finest zoom on request", () => {
+  const d = copy();
+  d.edgeTolerance16 = 0.04;
+  const light = buildRoads(readRoads(d));
+  const size = (b: Built, zoom: number) => surfaces(b, zoom).reduce((n, { o }) => n + o.triangles.length, 0);
+  expect(size(light, 16)).toBeLessThan(size(built, 16));
+  expect(size(light, 15)).toBe(size(built, 15));
+  for (const v of [0, 0.051, NaN]) expect(() => readRoads({ ...d, edgeTolerance16: v })).toThrow(/edgeTolerance16/);
+});
+
+it("puts a flared head under the sloping deck at 16, with a shaft alone in the shadow and at 15", () => {
+  const d = copy(), pier = d.structures![0]!;
+  Object.assign(pier, { from: 15, size: [1.6, 2], cap: { width: 6, height: 1 } });
+  const b = buildRoads(readRoads(d));
+  const at = (zoom: number) => b.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o) => o.road === pier.id));
+  expect(at(14)).toHaveLength(0);
+  expect(at(15)[0]!.triangles).toHaveLength(8 * 3);
+  const head = at(16)[0]!;
+  expect(head.triangles).toHaveLength(16 * 3);
+  expect(head.shadow!.triangles).toHaveLength(8 * 3);
+  expect(head.shadow!.positions).toHaveLength(8 * 3);
+  expect(new Set(head.shadow!.triangles).size).toBe(8);
+  const top = head.positions.flatMap((x, i, p) => i % 3 === 0 && Math.abs(p[i + 1]!) === 3 ? [[x, p[i + 2]!] as const] : []);
+  expect(new Set(top.map((p) => p[1])).size).toBe(2);
+  for (const [x, z] of top) {
+    const deck = shapes.get("over")!.at(0, x + 110).z - d.ground.z;
+    expect(z).toBeGreaterThan(deck - 0.9);
+    expect(z).toBeLessThan(deck);
+  }
+  pier.cap!.width = 12;
+  expect(() => buildRoads(readRoads(d))).toThrow(/outside the deck/);
+  pier.cap!.width = 1;
+  expect(() => readRoads(d)).toThrow(/cap has positive height/);
+  delete pier.cap;
+  Object.assign(pier, { from: 17 });
+  expect(() => readRoads(d)).toThrow(/14, 15 or 16/);
+});
+
 it("builds nothing under the ground: a deck on it has a top alone", () => {
   for (const t of built.tiles) for (const o of t.objects) for (const p of [o.positions, o.shadow?.positions ?? []]) for (let i = 2; i < p.length; i += 3) expect(p[i]!).toBeGreaterThanOrEqual(-1e-9);
   const d = copy();
@@ -248,6 +369,50 @@ it("draws a level area with fewer corners at the coarser zooms, with the same on
   const edge = (zoom: number) => [...new Set(surfaces(b, zoom).flatMap(({ o }) => Array.from({ length: o.positions.length / 3 }, (_, k) => corner(o, k)).filter((p) => Math.abs(p[0]) < 1e-6).map((p) => p[1].toFixed(4))))].map(Number);
   for (const y of [-40, -20, 20, 40]) for (const zoom of roadZooms) expect(edge(zoom).some((k) => Math.abs(k - y) < 0.02), `${y} at ${zoom}`).toBe(true);
   expect(b.tiles.every((t) => t.objects.length === 1)).toBe(true);
+});
+
+it("simplifies both sides of a curved shared edge to the same samples, including a third neighbour", () => {
+  const d = copy();
+  const edge = Array.from({ length: 81 }, (_, i) => [10 + i, 30 + 4 * Math.sin(i * Math.PI / 80) + 0.008 * (i % 2)]);
+  const area = (id: string, ring: number[][]) => ({ id, ring, level: 0, status: "assumed", why: "a test", z: 3 });
+  const north = [...edge, [90, 52], [10, 52]];
+  Object.assign(d, { roads: [], joints: [], structures: [], areas: [
+    area("north", [...north.slice(21), ...north.slice(0, 21)]),
+    area("west", [...edge.slice(0, 38).reverse(), [10, 10], [47, 10]]),
+    area("east", [...edge.slice(37).reverse(), [47, 10], [90, 10]]),
+  ] });
+  const b = buildRoads(readRoads(d));
+  for (const zoom of roadZooms) {
+    const endpoints = [new Set<string>(), new Set<string>()];
+    for (const { o } of surfaces(b, zoom)) for (let k = 0; k < o.positions.length / 3; k++) {
+      const [x, y] = corner(o, k);
+      if (y > 25 && y < 40) endpoints[o.road === "north" ? 0 : 1]!.add([x, y].join(","));
+    }
+    expect(endpoints[0]).toEqual(endpoints[1]);
+    expect(endpoints[0]).toContain(edge[37]!.join(","));
+    expect(endpoints[0]!.size).toBeLessThan(edge.length / 2);
+  }
+});
+
+it("uses one contour for a traffic island and its cutout with different starts and winding", () => {
+  const d = copy(), points = Array.from({ length: 96 }, (_, i) => {
+    const a = i * Math.PI / 48;
+    return [50 + 16 * Math.cos(a), 50 + 11 * Math.sin(a)];
+  });
+  const level = { level: 0, z: 3, status: "assumed", why: "test island" };
+  Object.assign(d, { roads: [], joints: [], structures: [], areas: [
+    { ...level, id: "island", surface: "concrete", ring: points },
+    { ...level, id: "street", ring: [[15, 15], [85, 15], [85, 85], [15, 85]],
+      holes: [[...points.slice(17), ...points.slice(0, 17)].reverse()] },
+  ] });
+  const b = buildRoads(readRoads(d));
+  for (const zoom of roadZooms) {
+    const contour = (id: string) => new Set(surfaces(b, zoom).filter(({ o }) => o.road === id).flatMap(({ o }) =>
+      Array.from({ length: o.positions.length / 3 }, (_, k) => corner(o, k))
+        .filter(([x, y]) => Math.hypot(x - 50, y - 50) < 20).map(([x, y]) => [x, y].join(","))));
+    expect(contour("island").size).toBeGreaterThan(4);
+    expect(contour("street")).toEqual(contour("island"));
+  }
 });
 
 it("keeps a tile over its limit out of the archive", () => {
@@ -299,7 +464,43 @@ describe("a large bridge", () => {
     return buildRoads(readRoads(d));
   };
   const parts = (b: Built, zoom: number, part: string) => b.tiles.filter((t) => t.zoom === zoom).flatMap((t) => t.objects.filter((o) => o.road === `bridge/${part}`));
+
+  it("omits structures entirely when every carried road is underground", () => {
+    const b = bridged((_bridge, d) => { d.roads[0].surface = "tunnel"; });
+    expect(b.tiles.flatMap((t) => t.objects)).toHaveLength(0);
+    expect(b.report.clearances).toHaveLength(0);
+  });
   const heights = (b: Built, zoom: number, part: string) => parts(b, zoom, part).flatMap((o) => o.positions.filter((_, i) => i % 3 === 2));
+
+  it("gives transverse beams a cross section in the plane perpendicular to the beam", () => {
+    const b = bridged((bridge) => bridge.parts.push({ id: "beam", kind: "beams", between: [-4, 4], from: 20, to: 30, step: 10, above: -1, thick: 1 }));
+    expect(parts(b, 15, "beam")).toHaveLength(0);
+    const points = parts(b, 16, "beam").flatMap((o) => o.positions);
+    const xs = points.slice(0, 9).filter((_, i) => i % 3 === 0);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(Math.sqrt(3) / 2);
+    expect(new Set(points.slice(0, 9).filter((_, i) => i % 3 === 1)).size).toBe(1);
+  });
+
+  it("widens the distant silhouette without extra triangles or changes to the near views", () => {
+    const a = bridged(), b = bridged((bridge) => { bridge.parts[1].thick14 = 1.8; });
+    for (const zoom of [15, 16]) expect(parts(b, zoom, "cable")).toEqual(parts(a, zoom, "cable"));
+    const far = (built: Built) => parts(built, 14, "cable");
+    expect(far(b).flatMap((p) => p.triangles)).toEqual(far(a).flatMap((p) => p.triangles));
+    expect(Math.max(...heights(b, 14, "cable")) - Math.max(...heights(a, 14, "cable"))).toBeCloseTo(0.7);
+    expect(() => bridged((bridge) => { bridge.parts[1].thick14 = -1; })).toThrow(/thick14/);
+  });
+
+  it("keeps a sparse subset of the close-up hangers on the same stations at 15 when requested", () => {
+    const b = bridged((bridge) => { bridge.parts[2].at15 = { every: 4, thick: 0.6 }; });
+    // A tile groups the rods in one mesh. Each has two triangular end rings.
+    const stations = (zoom: number) => parts(b, zoom, "rods").flatMap(({ positions: p }) =>
+      Array.from({ length: p.length / 18 }, (_, i) => (p[18 * i]! + p[18 * i + 3]! + p[18 * i + 6]!) / 3)
+    ).sort((x, y) => x - y);
+    expect(stations(14)).toEqual([]);
+    expect(stations(15)).toHaveLength(5);
+    stations(16).filter((_, i) => i % 4 === 0).forEach((s, i) => expect(stations(15)[i]).toBeCloseTo(s));
+    expect(() => bridged((bridge) => { bridge.parts[2].at15 = { every: 0, thick: 0.5 }; })).toThrow(/at15/);
+  });
 
   it("meets the deck: rods and stays end on it, and a pier reaches its underside", () => {
     const b = bridged();
@@ -308,6 +509,95 @@ describe("a large bridge", () => {
     expect(Math.max(...heights(b, 16, "pier"))).toBeCloseTo(19, 6);
     expect(Math.min(...heights(b, 16, "pier"))).toBeCloseTo(0, 6);
     expect(Math.max(...heights(b, 16, "rib"))).toBeGreaterThan(28);
+  });
+
+  it("keeps flat-sided bands visible at each zoom and seats the edge girder on the deck", () => {
+    const b = bridged((bridge) => {
+      Object.assign(bridge.parts[1], { section: "square", thick14: 4, thick15: 2, thick: 1 });
+      Object.assign(bridge.parts[2], { section: "square", at14: { every: 8, thick: 2 }, at15: { every: 4, thick: 1 } });
+      bridge.parts.push({ id: "edge", kind: "girder", from: 0, to: 99, t: 4, size: [1, 2], above: 0.5 });
+    });
+    for (const [zoom, width, count] of [[14, 4, 3], [15, 2, 5], [16, 1, 17]] as const) {
+      expect(Math.max(...heights(b, zoom, "cable"))).toBeCloseTo(55 + width / 2);
+      expect(parts(b, zoom, "rods").flatMap((o) => o.triangles)).toHaveLength(count * 4 * 6);
+      expect(Math.min(...heights(b, zoom, "edge"))).toBeCloseTo(18.5);
+      expect(Math.max(...heights(b, zoom, "edge"))).toBeCloseTo(20.5);
+      for (const part of ["cable", "rods", "edge"]) for (const o of parts(b, zoom, part)) {
+        expect(o.normals.every(Number.isFinite)).toBe(true);
+        for (let i = 0; i < o.triangles.length; i += 3) {
+          const p = o.triangles.slice(i, i + 3).map((index) => o.positions.slice(3 * index, 3 * index + 3));
+          const diff = (x: number[]) => x.map((s, j) => s - p[0]![j]!);
+          const u = diff(p[1]!), v = diff(p[2]!);
+          const cross = u.map((_, j) => u[(j + 1) % 3]! * v[(j + 2) % 3]! - u[(j + 2) % 3]! * v[(j + 1) % 3]!);
+          expect(Math.hypot(...cross)).toBeGreaterThan(0);
+        }
+      }
+    }
+    expect(() => bridged((bridge) => { bridge.parts[2].at14 = { every: 1.5, thick: 1 }; })).toThrow(/at14/);
+    expect(() => bridged((bridge) => { bridge.parts[1].thick15 = 0; })).toThrow(/thick15/);
+    expect(() => bridged((bridge) => bridge.parts.push({ id: "short", kind: "girder", from: 5, to: 5, size: [1, 1] }))).toThrow(/girder/);
+  });
+
+  it("can centre sparse suspenders between the towers without moving them between zooms", () => {
+    const b = bridged((bridge) => {
+      Object.assign(bridge.parts[2], { section: "square", at14: { every: 8, offset: 4, thick: 1 }, at15: { every: 4, thick: 1 } });
+    });
+    const places = (zoom: number) => parts(b, zoom, "rods").flatMap((o) => o.positions);
+    expect(places(14)).toHaveLength(2 * 4 * 4 * 3);
+    const fine = places(15);
+    for (const v of places(14)) expect(fine).toContain(v);
+    for (const offset of [-1, 0.25, 4]) {
+      expect(() => bridged((bridge) => { bridge.parts[2].at14 = { every: 4, offset, thick: 1 }; })).toThrow(/at14 offset/);
+    }
+  });
+
+  it("retains open portals at 14, cuts a side arch across the pier and bevels only the close views", () => {
+    const change = (bridge: any) => {
+      const t = bridge.parts[0];
+      t.openFrom = 14;
+      t.blocks[0].openings[0].bevel = 0.7;
+      bridge.parts.push({ id: "outer", kind: "tower", s: 100, t: -10, blocks: [
+        { from: 5, to: 49, size: [2, 10], drawn: 15, sideOpenings: [{ t: 0, width: 6, from: 8, spring: 31, crown: 41, bevel: 0.5 }] },
+        { from: 49, to: 52, size: [3, 11], top: [4, 12], s: 1, drawn: 16, chamfer: 1 },
+      ] });
+    };
+    const b = bridged(change);
+    expect(parts(b, 14, "outer")).toEqual([]);
+    expect(heights(b, 14, "tower")).toContain(35);
+    expect(heights(b, 16, "tower")).toContain(35.7);
+    const shadow = parts(b, 16, "tower")[0]!.shadow!;
+    expect(shadow).toEqual(parts(b, 14, "tower")[0]!.shadow);
+    expect(shadow.positions.filter((_, i) => i % 3 === 2)).toContain(35);
+    const vertices = Array.from({ length: shadow.positions.length / 3 }, (_, i) => shadow.positions.slice(i * 3, i * 3 + 3).join());
+    expect(new Set(vertices).size).toBe(vertices.length);
+    const [side] = parts(b, 16, "outer");
+    expect(side!.shadow).toBeUndefined();
+    const crown = side!.positions.filter((_, i) => i % 3 === 1 && side!.positions[i + 1] === 38);
+    expect([Math.min(...crown), Math.max(...crown)]).toEqual([9.5, 10.5]);
+    const roof = side!.positions.filter((_, i) => i % 3 === 0 && side!.positions[i + 2] === 49);
+    expect([Math.min(...roof), Math.max(...roof)]).toEqual([-5, 7]);
+    expect(() => bridged((bridge) => { change(bridge); bridge.parts.at(-1).blocks[1].chamfer = 2; })).toThrow(/chamfer/);
+    expect(() => bridged((bridge) => { change(bridge); bridge.parts.at(-1).blocks[0].sideOpenings[0].bevel = 1; })).toThrow(/bevel/);
+  });
+
+  it("prunes faces enclosed in one solid while keeping a block that shows through a portal", () => {
+    const run = (extra: boolean) => bridged((bridge) => {
+      const blocks: any[] = [{ from: 44, to: 54, size: [9, 8], top: [7, 6], chamfer: 1 }];
+      if (extra) blocks.push({ from: 45, to: 52, size: [2, 2], drawn: 16 });
+      bridge.parts.push({ id: "cap", kind: "tower", s: 85, blocks });
+    });
+    const cap = (b: ReturnType<typeof run>) => parts(b, 16, "cap")[0]!;
+    const before = cap(run(false)), after = cap(run(true));
+    expect(after.positions.length).toBe(before.positions.length);
+    expect(after.triangles.length).toBe(before.triangles.length);
+    expect(Math.max(...after.triangles)).toBeLessThan(after.positions.length / 3);
+    const portal = bridged((bridge) => {
+      bridge.parts.push({ id: "niche", kind: "tower", s: 85, blocks: [
+        { from: 44, to: 54, size: [9, 8], openings: [{ t: 0, width: 5, from: 44, spring: 49, crown: 52 }] },
+        { from: 45, to: 48, size: [2, 2] },
+      ] });
+    });
+    expect(heights(portal, 16, "niche")).toContain(48 - scene.ground.z);
   });
 
   it("is coarser by the zoom: rods at 16 alone, openings from 15, towers and cables at every one", () => {
