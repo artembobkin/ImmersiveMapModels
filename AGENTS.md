@@ -11,6 +11,11 @@ For a crossing in front of a selected building, work on the street. For a
 request covering a station and its approaches, keep both projects under
 the same key. Do not ask the person to split the task into tools.
 
+Work only in the conversation the person is in. Never set up anything that
+runs later or again by itself: no scheduled task, automation, reminder or
+cron job, however large the task and however soon the key ends. Do so only
+when the person asks for it in so many words. When you stop, say what is left.
+
 For streets, bridges, roads, crossings, paths or interchanges, use
 `start --road "Name" --at latitude,longitude` and follow
 [the road workflow](docs/road-workflow.md) or `./immersive road_help`.
