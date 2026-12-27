@@ -29,6 +29,7 @@ import {
 } from "../src/cli/roads/Job.ts";
 import { roomFor } from "../src/cli/roads/Piers.ts";
 import { finish } from "../src/cli/roads/Publish.ts";
+import { claimLimits, claimProblems } from "../src/cli/roads/Claims.ts";
 import { digest as sha } from "../src/cli/roads/Job.ts";
 import { readArchive } from "../src/roads/Archive.ts";
 import { addOrtho, focus, plan, roadPhotos } from "../src/cli/roads/References.ts";
@@ -433,6 +434,30 @@ describe("Ground markings and elevated structures", () => {
       expect(middle.some(([r, g, b]) => r! > 185 && g! > 150 && b! < 100)).toBe(true);
     }
   });
+  it("says at the first check what the site would refuse of the buildings a bridge stands for", () => {
+    const model = parseModel(structuredClone(span));
+    const at = model.origin,
+      here = { ...job, at, cells: boxAround(at), id: roadId(at) };
+    const ways = (from: number, count: number) => Array.from({ length: count }, (_, i) => `way/${from + i}`);
+    const part = (id: string) => model.bridges![0]!.parts.find((p) => p.id === id)!;
+    const problems = () => {
+      const { doc, built } = compile(here, model);
+      return claimProblems(doc, built.tiles);
+    };
+    part("first").replaces = ways(1, claimLimits.partBuildings);
+    expect(problems()).toEqual([]);
+    part("first").replaces = ways(1, claimLimits.partBuildings + 1);
+    expect(problems()).toEqual([expect.stringMatching(/first stands for 5 mapped buildings/)]);
+    part("first").replaces = ways(1, 1);
+    part("girder-left").replaces = ways(9, 1);
+    expect(problems()).toEqual([expect.stringMatching(/girder-left: only a tower or a pier/), expect.stringMatching(/girder-left is \d+\.\d m across/)]);
+    delete part("girder-left").replaces;
+    const tower = part("first");
+    if (tower.kind !== "tower") throw new Error("a tower");
+    tower.blocks[0]!.size = [claimLimits.partMetres + 6, 12];
+    expect(problems()).toEqual([expect.stringMatching(/first is 6\d\.\d m across/)]);
+  });
+
   it("recreates two opposite decks with clear arches and reduces the cables on distant tiles", () => {
     const model = parseModel(structuredClone(span));
     const at = model.origin;

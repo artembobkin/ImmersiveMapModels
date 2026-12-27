@@ -10,6 +10,7 @@ import { reviewPaint } from "../../roads/PaintReview.ts";
 import { view, type View } from "../../roads/Preview.ts";
 import { decodeRoadTile } from "../../roads/RoadTile.ts";
 import type { DiskFiles } from "../Disk.ts";
+import { claimProblems } from "./Claims.ts";
 import { coverage } from "./Coverage.ts";
 import { roomFor } from "./Piers.ts";
 import { checked } from "./Author.ts";
@@ -150,6 +151,7 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
       if (road) issues.push(`${pier.id} conflicts with ${road}. Shift this pier or re-lay the deck with its supports.`);
     }
   }
+  issues.push(...claimProblems(doc, built.tiles));
   if (doc.ground.z !== 0) issues.push("Ground on this map is z=0. Measure every rise from it.");
   if (!doc.whole?.length || doc.open?.length)
     issues.push("Resolve every open section and use set_coverage after checking all the streets.");

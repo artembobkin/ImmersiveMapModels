@@ -126,8 +126,10 @@ converts back. Use the reported corners to check every tile seam.
 - Avoid duplicate surfaces, hairline cuts and raised ground. Smooth edges
   and lines together. Check centre markings across tile boundaries. Use
   simple readable towers, substantial cables with a few suspenders, and
-  suppress detail at smaller scales. Only a replacement bridge part can
-  claim a building, by its actual mapped OSM id.
+  suppress detail at smaller scales. Only a tower or a pier of a bridge can
+  claim a building, by its actual mapped OSM id, in `replaces`: 4 buildings a
+  support at most, 16 in a project, and such a support no more than 60 m across
+  from east to west and from north to south. `check` says so before the site does.
 
 ## Review and deliver
 
