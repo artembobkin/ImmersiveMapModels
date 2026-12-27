@@ -3,7 +3,7 @@ import { v3 } from "../../generator/Vec.ts";
 import type { Imaging } from "../../imaging/Images.ts";
 import { writeJSON } from "../../project/Files.ts";
 import { readArchive, tileNumber } from "../../roads/Archive.ts";
-import { buildRoads, budget, bridgeBudget, roadZooms } from "../../roads/Build.ts";
+import { buildRoads, budget, bridgeBudget, bridgeZoom, farBudget, roadZooms } from "../../roads/Build.ts";
 import { readRoads } from "../../roads/Description.ts";
 import { buildingMarks, opened, packRoads, replacesOf } from "../../roads/Pack.ts";
 import { reviewPaint } from "../../roads/PaintReview.ts";
@@ -14,15 +14,17 @@ import { claimProblems } from "./Claims.ts";
 import { coverage } from "./Coverage.ts";
 import { roomFor } from "./Piers.ts";
 import { checked } from "./Author.ts";
-import { type Args, type Document, type Job, coord, digest, extent, inJob, made } from "./Job.ts";
+import { type Args, type Document, type Job, coord, digest, extent, made, sends } from "./Job.ts";
 import { axialReview, walkReview } from "./Walks.ts";
 
 export function compile(job: Job, model: Document) {
   const read = readRoads(model),
     built = buildRoads(read, true);
-  const selected = built.tiles.filter((t) => inJob(job.cells, t.zoom, t.x, t.y));
+  const selected = built.tiles.filter((t) => sends(job.cells, t.zoom, t.x, t.y));
   // Keep neighbours for the author's continuous curves, but never ship
   // one extra tile, including a parent spanning someone else's cells.
+  // A tile of zoom 13 has bridges alone and hides no street, so it is
+  // shipped for every square of that zoom the cells are in.
   const pilot = { ...built, tiles: selected };
   if (!selected.some((t) => t.zoom === 16 && t.objects.some((o) => o.kind === "deck")))
     throw new Error("No above-ground roads in the work area. Check the origin, levels and coordinates.");
@@ -88,7 +90,7 @@ export async function picture(job: Job, run: Run, imaging: Imaging, args: Args, 
   const styles = Object.assign({}, ...run.back.map((t) => t.styles)),
     hatchStyles = Object.assign({}, ...run.back.map((t) => t.hatchStyles));
   const zoom = args["zoom"] ?? 16;
-  if (typeof zoom !== "number" || ![14, 15, 16].includes(zoom)) throw new Error("Choose zoom 14, 15 or 16.");
+  if (typeof zoom !== "number" || !roadZooms.some((z) => z === zoom)) throw new Error("Choose zoom 13, 14, 15 or 16.");
   let tiles = run.back.map((r) => r.tile).filter((t) => t.zoom === zoom);
   if (!tiles.length) {
     // Other work outside the frame is not a z14 or z15 replacement.
@@ -164,9 +166,13 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
         issues.push(`16/${i}/${j} has no surface. Check the extent and the roads in it.`);
     }
   const counts = roadZooms.flatMap((zoom) => {
-    const tiles = built.report.tiles.filter((t) => t.zoom === zoom && inJob(job.cells, zoom, t.x, t.y));
+    const tiles = built.report.tiles.filter((t) => t.zoom === zoom && sends(job.cells, zoom, t.x, t.y));
     if (!tiles.length) return [];
     for (const t of tiles) if (t.missing) issues.push(`${zoom}/${t.x}/${t.y}: ${t.missing}`);
+    if (zoom === bridgeZoom)
+      return [
+        `z${zoom}: ${tiles.length} tiles of bridges alone, peak ${Math.max(...tiles.map((t) => t.triangles + t.bridgeTriangles))}/${farBudget} triangles in all, shadow ${Math.max(...tiles.map((t) => t.shadowTriangles))}/${farBudget}`,
+      ];
     return [
       `z${zoom}: ${tiles.length} tiles, peak ${Math.max(...tiles.map((t) => t.triangles))}/${budget[zoom].most} triangles, bridge ${Math.max(...tiles.map((t) => t.bridgeTriangles))}/${bridgeBudget}`,
     ];
@@ -187,7 +193,7 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
     ...built.report,
     issues,
     tiles: built.report.tiles
-      .filter((t) => inJob(job.cells, t.zoom, t.x, t.y))
+      .filter((t) => sends(job.cells, t.zoom, t.x, t.y))
       .map((t) => ({ ...t, bytes: bytes.get(tileNumber(t.zoom, t.x, t.y)) })),
     cells: job.cells,
     walks: walks.report,
@@ -215,7 +221,7 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
       look: [x, y, h * 0.32],
       field: 46,
     });
-  for (const zoom of [15, 14]) if (back.some((r) => r.tile.zoom === zoom)) await draw("above-" + zoom, { zoom });
+  for (const zoom of [15, 14, 13]) if (back.some((r) => r.tile.zoom === zoom)) await draw("above-" + zoom, { zoom });
   const marks = buildingMarks(built, doc);
   const release = issues.length ? null : packRoads(built, doc).archive;
   if (release) {

@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import type { XY } from "../../roads/Curves.ts";
 import { type RoadDescription, readRoads } from "../../roads/Description.ts";
+import { bridgeZoom } from "../../roads/Build.ts";
 import { Plane } from "../../roads/Plane.ts";
 import type { ReferenceTask } from "../../tools/References.ts";
 import type { DiskFiles } from "../Disk.ts";
@@ -128,6 +129,14 @@ export function inJob(cells: Rectangle, z: number, x: number, y: number): boolea
   const k = 2 ** (16 - z),
     [w, n, e, s] = cells;
   return x * k >= w && (x + 1) * k - 1 <= e && y * k >= n && (y + 1) * k - 1 <= s;
+}
+
+/** Whether the project sends a tile: a whole one inside its cells, and at the bridges' zoom any its cells are in. */
+export function sends(cells: Rectangle, z: number, x: number, y: number): boolean {
+  if (z !== bridgeZoom) return inJob(cells, z, x, y);
+  const k = 2 ** (16 - z),
+    [w, n, e, s] = cells;
+  return x * k <= e && (x + 1) * k - 1 >= w && y * k <= s && (y + 1) * k - 1 >= n;
 }
 
 export function emptyDocument(job: Job): Document {

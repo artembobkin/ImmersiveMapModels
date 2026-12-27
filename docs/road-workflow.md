@@ -28,7 +28,9 @@ the work to a z16 cell. To include more cells add `--size 600x180 --bearing 32`
 then survey again. A project spans up to 64 cells. Include the landings,
 continuations and every other street in the cells being replaced. Each
 complete parent at z15 or z14 is built with its own detail limits.
-Base roads remain where there is no complete tile.
+Base roads remain where there is no complete tile. A bridge also gets a
+z13 tile for every z13 square the cells touch. It holds the bridge alone,
+simplified, and the base roads stay under it.
 
 An existing site model comes back as editable source for its author. A
 new `start` leaves local edits intact. Drafts are in `work/road-X-Y/` with
@@ -133,13 +135,18 @@ converts back. Use the reported corners to check every tile seam.
 
 ## Review and deliver
 
-Open every printed picture. `view_above`, `view_zoom '{"zoom":15}'` and
+Open every printed picture. `view_above`, `view_zoom '{"zoom":15}'` (13 to 16) and
 `render_view '{"eye":[55,-80,30],"look":[0,0,5],"field":42}'` render the
 decoded geometry. Use `center`, `field` (vertical metres from above, degrees
 in perspective), `level`, `id`, `edges` and `tiles` to isolate a problem.
 Inspect the support feet from below and both directions along the deck.
 A small project can preview the coarser geometry even when the full parent
-belongs to the base map.
+belongs to the base map. `build/above-13.png` and `view_zoom '{"zoom":13}'`
+show a bridge as it is seen from afar: its towers, main cables, anchorages,
+carried decks and their piers, with no suspenders, girders or paint. Check
+that this silhouette still reads. A z13 tile holds 12,000 triangles at most,
+and as many in its shadow. `check` names a tile over that limit. Then carry
+fewer roads, or draw small tower blocks and piers from zoom 15.
 
 Use `check` early. With a local survey, `build/coverage.json` lists streets
 and decks missing at any of the probes in the decoded mesh, their ids and

@@ -17,6 +17,7 @@ import {
   emptyDocument,
   extent,
   inJob,
+  sends,
   loadJob,
   modelCells,
   parseModel,
@@ -55,7 +56,7 @@ import { reviewPaint } from "../src/roads/PaintReview.ts";
 import { v3 } from "../src/generator/Vec.ts";
 import { view } from "../src/roads/Preview.ts";
 import { Plane } from "../src/roads/Plane.ts";
-import { most } from "../src/roads/RoadTile.ts";
+import { decodeRoadTile, most } from "../src/roads/RoadTile.ts";
 import { type ReferenceTask, referencePath } from "../src/tools/References.ts";
 import { suspend } from "../src/cli/roads/Suspension.ts";
 import span from "../examples/suspension.road.json" with { type: "json" };
@@ -119,6 +120,12 @@ describe("Agent projects", () => {
     expect(inJob(cells, 15, 16384, 16384)).toBe(true);
     expect(inJob(cells, 15, 16385, 16384)).toBe(false);
     expect(inJob(cells, 14, 8192, 8192)).toBe(false);
+    // A tile of zoom 13 has bridges alone: it is sent for a square the cells are only partly in.
+    expect(sends(cells, 14, 8192, 8192)).toBe(false);
+    expect(sends(cells, 15, 16384, 16384)).toBe(true);
+    expect(sends(cells, 13, 4096, 4096)).toBe(true);
+    expect(sends(cells, 13, 4097, 4096)).toBe(false);
+    expect(sends(cells, 13, 4096, 4095)).toBe(false);
     const m = emptyDocument(job);
     m.whole = [extent({ ...job, cells }, m)];
     expect(modelCells(m)).toEqual(cells);
@@ -475,6 +482,12 @@ describe("Ground markings and elevated structures", () => {
         .flatMap((t) => t.objects)
         .filter((o) => o.material === "cable")
         .reduce((n, o) => n + o.triangles.length / 3, 0);
+    // From afar the bridge is sent by itself: its towers and cables with the decks they carry.
+    const far = back.filter((t) => t.tile.zoom === 13).flatMap((t) => t.tile.objects);
+    expect(new Set(far.map((o) => o.kind))).toEqual(new Set(["deck", "underside", "side", "structure"]));
+    expect(far.every((o) => o.kind !== "deck" || o.lines.length + o.marks.length + o.hatches.length === 0)).toBe(true);
+    expect(cables(13)).toBeGreaterThan(0);
+    expect(cables(13)).toBeLessThan(cables(14));
     expect(cables(14)).toBeGreaterThan(0);
     expect(cables(14)).toBeLessThan(cables(15));
     expect(cables(15)).toBeLessThan(cables(16));
@@ -702,6 +715,24 @@ describe("Ground markings and elevated structures", () => {
     expect(await run("publish")).toBe(true);
     expect(network.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
     expect((await loadJob(files)).job.version).toBe(version);
+  }, 15000);
+
+  it("reviews a bridge with its tile of zoom 13: counted, drawn from above and packed as the archive's least zoom", async () => {
+    const files = await fresh(),
+      model = parseModel(structuredClone(span));
+    const at = model.origin,
+      task = { ...job, at, cells: boxAround(at), id: roadId(at) };
+    const said = vi.spyOn(console, "log").mockImplementation(() => {});
+    await projectFiles(files, task, model);
+    await saveModel(files, model);
+    expect(await finish(files, nodeImaging(), task, model, new URL("../src/roads/paint.html", import.meta.url), local, "check")).toBe(true);
+    expect(said.mock.calls.flat().join("\n")).toMatch(/z13: 1 tiles of bridges alone, peak \d+\/12000 triangles in all, shadow \d+\/12000/);
+    expect(await files.read("build/above-13.png")).not.toBeNull();
+    const archive = (await files.read(archiveFile))!;
+    expect([...archive.subarray(100, 102)]).toEqual([13, 16]);
+    expect([...readArchive(archive).values()].map((bytes) => decodeRoadTile(bytes).zoom)).toContain(13);
+    const report = await readJSON<{ tiles: { zoom: number; missing: string | null }[] }>(files, "build/report.json");
+    expect(report!.tiles.filter((t) => t.zoom === 13)).toEqual([expect.objectContaining({ missing: null })]);
   }, 15000);
 
   it("invalidates review after an edit or archive change and never sends local work", async () => {

@@ -174,7 +174,7 @@ function partProblems(name: string, p: BridgePart): string[] {
   }
   if (p.kind === "girder" && !(p.to > p.from && p.size[0] > 0 && p.size[1] > 0)) problems.push(`${name}: a girder needs a positive length, width and height`);
   if ((p.kind === "cable" || p.kind === "hangers") && p.section !== undefined && p.section !== "square") problems.push(`${name}: section must be square when given`);
-  if (p.kind === "cable") for (const key of ["thick14", "thick15"] as const) {
+  if (p.kind === "cable") for (const key of ["thick13", "thick14", "thick15"] as const) {
     const width = p[key];
     if (width !== undefined && !(Number.isFinite(width) && width > 0)) problems.push(`${name}: ${key} needs a positive thickness`);
   }

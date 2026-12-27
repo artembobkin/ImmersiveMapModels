@@ -28,6 +28,8 @@ export interface Cable {
   /** How far its middle stands to the right of the straight way between its ends: cables lean in towards the deck. */
   lean?: number;
   thick: number;
+  /** Optional symbol width at 13, which is that of 14 unless told. */
+  thick13?: number;
   /** Optional symbol width at 14, for a legible silhouette below a pixel per metre. */
   thick14?: number;
   thick15?: number;
@@ -67,7 +69,7 @@ export interface Bridge { id: string; level: number; axis: readonly [XY, XY]; ca
 export interface BridgeMesh { part: string; material: Material; at: P2; positions: V3[]; normals: V3[]; triangles: number[]; shadow?: { positions: V3[]; triangles: number[] } }
 
 /** How far a cable's chords may be from its curve, by zoom, and an opening's top likewise. */
-const sagitta: Record<number, number> = { 16: 0.12, 15: 0.3, 14: 1 }, archSteps: Record<number, number> = { 16: 6, 15: 3, 14: 1 };
+const sagitta: Record<number, number> = { 16: 0.12, 15: 0.3, 14: 1, 13: 3 }, archSteps: Record<number, number> = { 16: 6, 15: 3, 14: 1 };
 /** How far a girder's underside may be from the deck it follows, between two of its joints. */
 const girderTolerance: Record<number, number> = { 16: 0.045, 15: 0.12, 14: 0.25 };
 
@@ -107,6 +109,8 @@ export function bridgeMeshes(b: Bridge, shapes: ReadonlyMap<string, Shape>, zoom
   };
   const curves = new Map(b.parts.flatMap((p) => (p.kind === "cable" || p.kind === "arch" ? [[p.id, curve(p)] as const] : [])));
 
+  /** From afar, at zoom 13, a tower has the blocks and the openings it has at 14: what is left out there is the rods, the girders and the beams. */
+  const blocksOf = Math.max(zoom, 14);
   const out: BridgeMesh[] = [];
   /** A rod of three sides, or of four when it has a width and a height: the cheapest body that is seen from everywhere. Its ends are left open.
    * The height of a four-sided one that is `upright` lies along the bridge. */
@@ -246,7 +250,7 @@ export function bridgeMeshes(b: Bridge, shapes: ReadonlyMap<string, Shape>, zoom
   // combine parts with the exact same tile owner at every zoom.
   const pruneTower = (m: BridgeMesh, owner: Tower) => {
     const solids = [...towers.values()].filter((t) => t.s === owner.s && (t.t ?? 0) === (owner.t ?? 0))
-      .flatMap((t) => t.blocks.filter((k) => (k.drawn ?? 14) <= zoom && !k.openings && !k.sideOpenings));
+      .flatMap((t) => t.blocks.filter((k) => (k.drawn ?? 14) <= blocksOf && !k.openings && !k.sideOpenings));
     if (!solids.length) return;
     const point = at(owner.s, owner.t ?? 0, 0);
     const inside = m.positions.map((p) => {
@@ -291,7 +295,7 @@ export function bridgeMeshes(b: Bridge, shapes: ReadonlyMap<string, Shape>, zoom
     if (p.kind === "tower") {
       const m: BridgeMesh = { part: p.id, material: p.material ?? "stone", at: at(p.s, p.t ?? 0, 0), positions: [], normals: [], triangles: [] }, coarse: BridgeMesh = { ...m, positions: [], normals: [], triangles: [] };
       for (const k of p.blocks) {
-        if ((k.drawn ?? 14) <= zoom) blockOf(m, p, k, zoom >= (p.openFrom ?? 15), zoom >= 15);
+        if ((k.drawn ?? 14) <= blocksOf) blockOf(m, p, k, blocksOf >= (p.openFrom ?? 15), zoom >= 15);
         if ((k.drawn ?? 14) <= 14) blockOf(coarse, p, k, p.openFrom === 14, false);
         if (zoom === 16) clear(p.id, p.s + (k.s ?? 0), p.t ?? 0, k);
       }
@@ -300,7 +304,7 @@ export function bridgeMeshes(b: Bridge, shapes: ReadonlyMap<string, Shape>, zoom
       if (m.triangles.length) out.push(m);
     } else if (p.kind === "cable" || p.kind === "arch") {
       const c = curves.get(p.id)!;
-      const thick = p.kind === "arch" ? p.size : sectionOf(p, (zoom === 14 ? p.thick14 : zoom === 15 ? p.thick15 : undefined) ?? p.thick);
+      const thick = p.kind === "arch" ? p.size : sectionOf(p, (zoom === 13 ? p.thick13 ?? p.thick14 : zoom === 14 ? p.thick14 : zoom === 15 ? p.thick15 : undefined) ?? p.thick);
       if (c.to > c.from) rod(p.id, p.material ?? (p.kind === "cable" ? "cable" : "steel"), chords(c.from, c.to, c.bend).map((s) => { const q = c.place(s); return at(s, q.t, q.z); }), thick);
     } else if (p.kind === "hangers") {
       const c = curves.get(p.of);
@@ -322,7 +326,7 @@ export function bridgeMeshes(b: Bridge, shapes: ReadonlyMap<string, Shape>, zoom
         rod(p.id, "cable", [deck.p, at(top.s, top.t, top.z)], p.thick);
       }
     } else if (p.kind === "truss" || p.kind === "beams" || p.kind === "girder") {
-      if ((p.kind === "truss" && zoom < 15) || (p.kind === "beams" && zoom < 16)) continue;
+      if ((p.kind === "truss" && zoom < 15) || (p.kind === "beams" && zoom < 16) || (p.kind === "girder" && zoom < 14)) continue;
       const height = (s: number, t: number) => { const d = deckAt(s, t); if (!d) wrong(p.id, `no deck at s ${s.toFixed(1)}`); return d?.p.z ?? null; };
       if (p.kind === "beams") {
         for (const s of stations(p.from, p.to, p.step)) { const z = height(s, (p.between[0] + p.between[1]) / 2); if (z === null) break; rod(p.id, "steel", [at(s, p.between[0], z + p.above), at(s, p.between[1], z + p.above)], p.thick); }

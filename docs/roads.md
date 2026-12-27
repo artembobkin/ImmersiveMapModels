@@ -114,7 +114,8 @@ truss and a pier meet it by themselves.
   Set `openFrom` to 14 on the tower to keep the openings in the distant silhouette and its shadow.
 - `cable`: `from` and `to`, each `{"tower", "t", "z"}` or `{"s", "t", "z"}`, `sag`, `lean` for one that leans in at its middle, `thick`, and
   `drawn` [s, s] for a part of it. `arch`: the same with a `rise` and a `size`.
-- A cable can specify positive `thick14` and `thick15` widths in metres for distant views. Cables and hangers use
+- A cable can specify positive `thick13`, `thick14` and `thick15` widths in metres for distant views. Zoom 13 uses the
+  width of zoom 14 unless it has its own. Cables and hangers use
   triangular rods by default. Setting `"section":"square"` makes a band with four flat faces.
 - `hangers` of a cable or arch and `stays` from a tower to the deck appear at zoom 16. Add a subset of the hangers with
   `"at15":{"every":2,"thick":1.5}` or `"at14":{"every":4,"offset":2,"thick":2.5}`. Each subset starts at the zero-based
@@ -127,11 +128,18 @@ truss and a pier meet it by themselves.
 A part that the map has as a building too names it in `replaces`: `["way/123"]`. The builder writes `replaces.json` beside the archive,
 `{"way/123": "road:<bridge>/<part>"}`, and the map does not draw that building while the road tile is shown. `marks.json` says the same to the
 baker of the buildings' tiles: `[["road:<bridge>/<part>", [x0, y0, x1, y1], ["way/123"]]]`, with the tiles of zoom 15 they are in. Such a part is drawn at
-every zoom. An object's name in the tiles is `road:` and its name here, the same in every tile and at every zoom.
+every zoom, 13 too. An object's name in the tiles is `road:` and its name here, the same in every tile and at every zoom.
 
 By default zoom 14 has solid towers, main cables and piers. Zoom 15 adds openings, cornices and the trusses' upper chords.
-Zoom 16 has everything. The construction has a limit of its own, 12,000 triangles a tile at every zoom, and is no part of
-the roads' count; the deck, its sides and the plain piers of `structures` are. Refused: a road through a tower's or a pier's stone, a
+Zoom 16 has everything. The construction has a limit of its own, 12,000 triangles a tile at zooms 14 to 16, and is no part of
+the roads' count; the deck, its sides and the plain piers of `structures` are.
+
+Zoom 13 is the bridge seen from afar, and its tile has bridges alone. A tower has the blocks and openings it has at
+zoom 14, and the piers of the bridge stand as they do there. A cable or an arch is of longer chords, within 3 m of its
+curve. Hangers, stays, trusses, beams and girders are left out. Of the roads it has those a bridge `carries`, with
+their undersides and sides, and the piers of `structures` under them that are drawn at zoom 14. Their edges are
+within 1.5 m of the exact ones, and they have no paint. All of it together has 12,000 triangles a tile at most, and
+the shadow as many. Refused: a road through a tower's or a pier's stone, a
 cable tied where the tower has none, a part with no deck where it needs one.
 
 Measure a bridge as a building: photos from several sides, and what no photo or survey shows is `assumed`.
@@ -155,7 +163,8 @@ A dash is painted where `(v + phase) mod (dash + gap) < dash`.
 ## What is built
 
 For zooms 16, 15 and 14, by tiles: surfaces (place, normal, u, v), and undersides, sides, rails (from zoom 15) and piers (place,
-normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
+normal), with a coarse mesh that casts the shadow, laid at the deck's underside. For zoom 13, by tiles, the same of the bridges
+alone: see [Bridges](#bridges).
 
 - Default edge tolerances are 2 cm, 10 cm and 40 cm at zooms 16, 15 and 14. A scene may set `edgeTolerance16` to a value
   from 0.02 to 0.05 metres without changing the other zooms, shared tile cuts or triangle limits. A level area's outline has fewer corners at the coarser
@@ -183,6 +192,9 @@ normal), with a coarse mesh that casts the shadow, laid at the deck's underside.
   does not say how it is known.
 - The map draws none of its own roads in the square of a road tile: streets, driveways, footways and cycle paths of every level. So a tile goes into the archive only when its whole square lies in
   `whole` and nothing `open` is in it, and the report says of every other why it is left out.
+- A tile of zoom 13 is another matter: the map keeps its own roads under it. It is built for every square of zoom 13
+  that has something of a bridge, whether the square is described whole or not, and goes into the archive unless it is
+  over its limit. The archive's least zoom is then 13. A description with no bridge has no tile of zoom 13.
 - The tiles are the engines' road tiles (IMRD, version 1, as of the core's commit `b06d4b43e26a`; `src/roads/RoadTile.ts`) in a PMTiles archive, uncompressed.
 - The report has each tile's triangles, vertices and bytes, the clear height under each overpass, and how many numbers are
   measured, interpolated and assumed.
