@@ -21,6 +21,8 @@ const { metafile } = await build({
 
 // Each by the path its reader gives, from the reader's own place.
 const assets = {
+  "paint.html": "src/roads/paint.html",
+  "road-workflow.md": "docs/road-workflow.md",
   "pkg/archive_wasm_bg.wasm": "src/archive/pkg/archive_wasm_bg.wasm",
   "fonts/LiberationSans-Bold.ttf": "src/generator/fonts/LiberationSans-Bold.ttf",
   "fonts/LiberationSans-LICENSE.txt": "src/generator/fonts/LiberationSans-LICENSE.txt",

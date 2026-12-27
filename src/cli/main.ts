@@ -1,6 +1,7 @@
-// The command an agent models a building with, one call a run:
+// The command an agent models with, one call a run:
 //
 //   immersive start --key KEY [--building way/123 --at lat,lon] [--site https://...]
+//   immersive start --road "Name" --at lat,lon [--size 600x300] [--bearing 40]
 //   immersive start --object "Name" --at lat,lon --size 12x12x20 [--bearing 40] [--described "a thing made up"]
 //   immersive find '{"at": [lat, lon], "name": "..."}'
 //   immersive <command> ['{"json": "arguments"}'] [--args arguments.json] [--file code=part.js]
@@ -26,6 +27,13 @@ import { buildingsNear, farthest } from "./Find.ts";
 import { foundOnDisk, modelled, objectAt, paletteAt, tileCut, upload, type Sent } from "./Site.ts";
 import { begin, beginObject, building, usePhotos, wholeOf, type Plot } from "./Task.ts";
 
+import { roadProject, startRoad } from "./roads/Begin.ts";
+import { roadCommand } from "./roads/Commands.ts";
+import { type Job, jobFile } from "./roads/Job.ts";
+
+const source = import.meta.url.endsWith(".ts");
+const paintPage = new URL(source ? "../roads/paint.html" : "./paint.html", import.meta.url);
+const roadHelp = new URL(source ? "../../docs/road-workflow.md" : "./road-workflow.md", import.meta.url);
 const publicSite = "https://immersivemap.dev";
 const work = resolve(import.meta.dirname, "../../work");
 const accessFile = "access.json";
@@ -58,6 +66,7 @@ export async function readLine(line: readonly string[]): Promise<Asking> {
       args = { ...args, ...argumentsOf(word) };
       continue;
     }
+    if (word === "--local") { options.set("local", "yes"); continue; }
     const value = rest[++i];
     if (value === undefined) throw new Error(`${word} needs a value.`);
     if (word === "--args") args = { ...args, ...argumentsOf(await readFile(value, "utf8")) };
@@ -65,7 +74,7 @@ export async function readLine(line: readonly string[]): Promise<Asking> {
       const m = /^(\w+)=(.+)$/.exec(value);
       if (!m) throw new Error("--file is an argument's name and the file it is read from: --file code=part.js");
       args[m[1]!] = await readFile(m[2]!, "utf8");
-    } else if (["--key", "--site", "--building", "--object", "--at", "--size", "--bearing", "--described"].includes(word)) options.set(word.slice(2), value);
+    } else if (["--key", "--site", "--building", "--object", "--at", "--size", "--bearing", "--described", "--road", "--cells"].includes(word)) options.set(word.slice(2), value);
     else throw new Error(`No option ${word}.`);
   }
   return { command, args, options };
@@ -83,7 +92,8 @@ function help(): string {
     const { properties = {}, required = [] } = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return `${t.name}\n  ${t.description}\n  Arguments: ${Object.keys(properties).length ? JSON.stringify(properties) + (required.length ? ` Required: ${required.join(", ")}.` : "") : "none"}`;
   });
-  return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key, and begin the building, or go on with it. Once the key is kept, --key may be left out.\n\n"
+  return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key for all models. Once the key is kept, --key may be left out.\n\n"
+    + 'immersive start --road "Name" --at lat,lon [--size LENGTHxWIDTH] [--file model=place.road.json] [--local]\n  Begin or resume roads, a bridge or a junction. Use immersive road_help for tools, survey, review and publication.\n\n'
     + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES] [--described \"WORDS\"]\n  Begin an object that is no building and replaces none: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.\n\n"
     + `find\n  The buildings round a place, each with its OSM id, its name, and whether the map has a model of it. \`at\` [latitude, longitude], \`name\` words of its name or address, \`radius\` metres (150 by default, ${farthest} at most).\n\n`
     + "use_photos\n  After finish_references: set the imported photos about the building, to model it from. Again after any later import.\n  Arguments: none\n\n"
@@ -139,7 +149,7 @@ export function plotOf(size: string, bearing = "0"): Plot {
 }
 
 const next = "1. Find its photos: search_references in the archive first, then in the other sources, import_references the good ones from every side, review_reference_frames, finish_references.\n"
-  + "2. use_photos, then get_task, and follow it until finish accepts the model. It is then put on the public map.\n"
+  + "2. use_photos, then get_task, and follow it through the first complete preview. Call finish again to publish only when the person asks.\n"
   + "immersive help tells every command.";
 
 /** Whether a name is a bridge's: its first or its last word says so ("Pont Neuf", "Tower Bridge"), and not one in the middle, as of a monument to a bridge's builders. */
@@ -152,7 +162,7 @@ export function isBridge(name: string): boolean {
 async function startObject(options: ReadonlyMap<string, string>, at: { lat: number; lon: number }): Promise<void> {
   const name = options.get("object")!.trim(), size = options.get("size");
   if (!size && options.has("bearing")) throw new Error("--bearing goes with --size: --size 30x18x10 --bearing 40");
-  if (isBridge(name)) throw new Error("A bridge is part of the roads and is not modelled as an object of its own yet: tell the person, and stop here.");
+  if (isBridge(name)) throw new Error("A bridge belongs to the roads. Continue with immersive start --road NAME --at latitude,longitude and immersive road_help.");
   const words = options.get("described")?.trim();
   if (words === "") throw new Error("--described is what the person wants to stand there, in their words.");
   const plot = size ? plotOf(size, options.get("bearing")) : null, there = await objectAt(name, at.lat, at.lon);
@@ -165,7 +175,7 @@ async function startObject(options: ReadonlyMap<string, string>, at: { lat: numb
   }
   console.log(`"${entry.name}", an object that is no building and replaces none, is begun in ${folder}.${there.yours ? " The map has a model of it by this person, which the new one will replace." : ""}\n`
     + (resized ? `Its size is set anew: ${made ? "" : "call use_photos again if it was called before, and "}look at view_above.\n` : "")
-    + (made ? "It is a thing made up: no photo is searched for. Call get_task, and follow it until finish accepts the model. It is then put on the public map.\nimmersive help tells every command." : next));
+    + (made ? "It is a thing made up: no photo is searched for. Call get_task, and follow it through the first complete preview. Call finish again to publish only when the person asks.\nimmersive help tells every command." : next));
 }
 
 /** The key kept for the commands after it, once the site takes it, and the building begun when one is named. */
@@ -177,15 +187,15 @@ async function start(access: SiteAccess, options: ReadonlyMap<string, string>): 
   if (object !== undefined && (!object.trim() || !at)) throw new Error("An object is begun by its name and the place of its middle: --object \"Name\" --at latitude,longitude");
   if (osm && !at) throw new Error("Say where the building is too: --at latitude,longitude, as find gives them.");
   await modelled([osm ?? "way/1"]);
-  await mkdir(work, { recursive: true });
-  await writeFile(join(work, accessFile), JSON.stringify(access), { mode: 0o600 });
-  await chmod(join(work, accessFile), 0o600);
+  await keep(access);
   if (object !== undefined && at) {
     await startObject(options, at);
     return true;
   }
   if (!osm || !at) {
-    console.log("The key is good. Now the building: ask the person which, if they have not said. Find out its latitude and longitude, then\n"
+    console.log("The key is good. Follow the person's request. If the place or subject is missing ask what they want to model and where. Choose the tools yourself. Show the result in chat. Publish only on request.\n"
+      + "Road, bridge, cycle path or junction: immersive start --road \"Name\" --at latitude,longitude and immersive road_help.\n"
+      + "For a building use "
       + "immersive find '{\"at\": [latitude, longitude], \"name\": \"words of its name\"}'\n"
       + "What is no building (a monument, a fountain, a sculpture) is begun as an object: immersive start --object \"Name\" --at latitude,longitude --size LENGTHxWIDTHxHEIGHT");
     return true;
@@ -224,16 +234,39 @@ async function sentAs(env: Environment, entry: LandmarkEntry, folder: string): P
   return object ? { object: name, at: `${centre[1]},${centre[0]}` } : { building: basename(folder).replace("-", "/") };
 }
 
+async function keep(access: SiteAccess) {
+  await mkdir(work, { recursive: true });
+  await writeFile(join(work, accessFile), JSON.stringify(access), { mode: 0o600 });
+  await chmod(join(work, accessFile), 0o600);
+}
+
 async function run(line: readonly string[]): Promise<boolean> {
   const { command, args, options } = await readLine(line);
   if (command === "help") {
     console.log(help());
     return true;
   }
-  const kept = await readFile(join(work, accessFile), "utf8").then((t) => JSON.parse(t) as SiteAccess, () => null);
+  if (command === "road_help") {
+    console.log(await readFile(roadHelp, "utf8"));
+    return true;
+  }
+  if (["building", "object", "road"].filter((key) => options.has(key)).length > 1) throw new Error("Name only one project.");
+  if (options.has("local") && (command !== "start" || !options.has("road") || options.has("key") || options.has("site")))
+    throw new Error("Use --local only with start --road, without --key or --site.");
+  if (options.has("site") && !(command === "start" && options.has("key"))) throw new Error("Use --site with start --key.");
+  if (options.has("cells") && !(command === "start" && options.has("road"))) throw new Error("Use --cells with start --road.");
+  const roads = command === "start" || command === "find" ? null : await roadProject(work, options, begunFolder);
+  const local = options.has("local") || (roads && (await readJSON<Job>(new DiskFiles(roads), jobFile))?.site === null);
+  const kept = local ? null : await readFile(join(work, accessFile), "utf8").then((t) => JSON.parse(t) as SiteAccess, () => null);
   const access: SiteAccess = command === "start" && options.has("key") ? { site: siteAddress(options.get("site") ?? publicSite), key: options.get("key")! } : kept ?? { site: publicSite, key: "" };
-  if (!access.key) throw new Error("Give the key of the prompt: immersive start --key KEY");
+  if (!local && !access.key) throw new Error("Give the key of the prompt: immersive start --key KEY");
   host(() => access);
+  if (command === "start" && options.has("road")) {
+    await startRoad(work, options, args, access);
+    if (!local && options.has("key")) await keep(access);
+    return true;
+  }
+  if (roads) return roadCommand(roads, environment(roads), access, command, args, paintPage, show);
   if (command === "start") return await start(access, options);
   if (command === "find") return await find(args);
   const folder = await folderOf(options);

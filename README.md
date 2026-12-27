@@ -1,18 +1,28 @@
 # ImmersiveMap Models
 
-The generator of ImmersiveMap's 3D buildings. An AI agent runs it on your
-machine: it finds photos of a building, models the building in JavaScript, looks
-at its own model beside the photos, and puts it on the public map.
+Tell your agent what to model and where. It can make a building, a monument,
+a road or a complete bridge with its approaches, supports and markings.
+One prompt and one key cover them all.
 
-1. Open [the map](https://immersivemap.dev/map/), press **I want to
-   model a building** and copy the prompt. Choose the building on the map first if
-   you want it named in the prompt.
-2. Paste the prompt to your agent, and tell it what to model if you clicked none.
-3. The agent answers with the address of the model on the map.
+1. Copy the modelling prompt from [the map](https://immersivemap.dev/map/).
+2. Paste it into your agent and describe the result you want. For example,
+   "Model the junction beside the station, including the pedestrian islands.
+   Show me the markings before you publish."
+3. Ask for corrections in the conversation. When you ask for publication,
+   the agent puts the checked revision on the map and gives you its link.
 
-A model is given to the map under CC0 1.0, free for anyone to use. It can be
+The agent handles the source material, tools, area and level of detail.
+[Road instructions and a local example](docs/road-workflow.md) are included
+in `./immersive road_help`. A road replaces complete map cells. Its author
+can resume the editable source from the same site and revise it.
+
+The building workflow publishes models under CC0 1.0. A building model can be
 replaced by its author. A building that has a model by someone else cannot be
 modelled. The key in the prompt is yours and lasts a week.
+
+The road layer serves compiled tiles. The site keeps the editable road
+source for revisions. Record the source and attribution of survey data.
+Reference images and local surveys stay in the working folder.
 
 Things that are no buildings (a monument, a fountain, a sculpture) can be
 modelled too, by their name and place: a real one from its photos, or one you make
@@ -37,8 +47,7 @@ pictures. Both are checked by their hashes, and deleting the folder removes them
 Without git, download the repository as a ZIP. A bare Linux needs `curl` or `wget`,
 and Alpine its own Node.js: `apk add nodejs`.
 
-What an agent has to know is in [AGENTS.md](AGENTS.md). Everything of a building
-is in `work/`, which you can delete once its model is on the map.
+What an agent has to know is in [AGENTS.md](AGENTS.md). Projects and their local references are in `work/`. Keep them for edits.
 
 ## Development
 
@@ -47,7 +56,7 @@ npm install
 npm run typecheck
 npm test
 npm run build      # src/ into dist/, which ./immersive runs: commit both
-npm run smoke      # a building from beginning to end, on a site of the test's own
+npm run smoke      # buildings and objects on a test site, plus a local road review
 ```
 
 `IMMERSIVE_SOURCE=1 ./immersive ...` runs `src/` without building it. CI does the

@@ -37,7 +37,7 @@ import { aerialsFound, searchAir } from "./sources/Air.ts";
 import { searchArchive } from "./sources/ArchiveSearch.ts";
 import { Pictures, poseFacing, sourceTitle, type Found } from "./sources/Found.ts";
 import { describe, photosRound, siteFound, type Asked } from "./sources/SiteSearch.ts";
-import type { Subject } from "../photos/Subject.ts";
+import type { ObjectSubject, Subject } from "../photos/Subject.ts";
 import { objectScene, reachOf, sceneOf, searchRadius } from "./street/SceneOf.ts";
 import { photoDate } from "./street/StreetPhoto.ts";
 import { StreetScene } from "./street/StreetScene.ts";
@@ -48,7 +48,7 @@ export interface ReferenceTask {
   /** Its OSM id, or an object's "object/X-Y-slug". */
   building: string;
   /** An object, which the map's data does not have: its name and place, `outline` the plot it stands on. */
-  object?: { name: string; lat: number; lon: number };
+  object?: Pick<ObjectSubject, "name" | "lat" | "lon" | "streetBuildings">;
   name: string;
   /** The building's outline, [longitude, latitude] each. */
   outline: [number, number][];

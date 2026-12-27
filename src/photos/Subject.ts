@@ -10,6 +10,8 @@ export interface ObjectSubject {
   outline: readonly (readonly [number, number])[];
   /** Metres. */
   tall: number;
+  /** Buildings around a road focus, used only to find candidates in the street archive. */
+  streetBuildings?: readonly string[];
 }
 
 /** A building's OSM id, or an object. */
@@ -41,5 +43,6 @@ const archiveRadius = 400;
 /** The archive's address of the photos of it. */
 export function archiveAddress(of: Subject): string {
   const query: Record<string, string> = typeof of === "string" ? { building: of } : { object: of.name, at: place(of), radius: String(archiveRadius) };
+  if (typeof of !== "string" && of.streetBuildings?.length) query["near"] = of.streetBuildings.join(",");
   return `/api/internal/streets/of?${new URLSearchParams(query)}`;
 }

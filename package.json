@@ -1,7 +1,7 @@
 {
   "name": "immersive-map-models",
   "version": "0.1.0",
-  "description": "The generator of ImmersiveMap's 3D buildings: an AI agent models a building with it on its own machine and puts the model on the public map.",
+  "description": "Agent tools for modelling buildings, objects, roads and bridges locally and publishing them on ImmersiveMap.",
   "license": "MIT",
   "private": true,
   "type": "module",

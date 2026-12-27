@@ -112,7 +112,7 @@ export const definitions: ToolDefinition[] = [
   { name: "render_view", description: "After view_photo, compare the current model beside the photo from its camera. Required for each documented facade after the last edit. If the model is out of frame, correct the camera with place_photo or use a different view.", inputSchema: { type: "object", properties: { photo: { type: "integer" } }, required: ["photo"] } },
   { name: "view_zoom", description: "Compare zoom 13, 14 or 15 with 16 from two sides and check its triangle count. Set night to true to check the windows, illuminated trim and uplighting with the building's lighting profile.",
     inputSchema: { type: "object", properties: { zoom: { type: "integer", enum: [13, 14, 15] }, night: { type: "boolean" } }, required: ["zoom"] } },
-  { name: "finish", description: "Check the facade sources, render_view comparisons, window relief and glazing at all zooms. The first call after a change shows the whole model from its four corners to look over; the next call, with nothing changed since, accepts it: its four models, one a zoom, are built and kept, and it is put on the public map. Otherwise it says what is left.", inputSchema: { type: "object", properties: {} } },
+  { name: "finish", description: "Check the facade sources, render_view comparisons, window relief and glazing at all zooms. The first call after a change shows the whole model from its four corners to look over. Share the preview in chat. Only on request call finish again with nothing changed. This accepts all four zooms and publishes the model. Otherwise it says what is left.", inputSchema: { type: "object", properties: {} } },
 ];
 
 export class ModellingTools {
@@ -675,8 +675,8 @@ export class ModellingTools {
           return [text("Not accepted yet: look at the whole model from its four corners first, every side, the ones no photo shows too. "
             + (this.env.source.object ? "" : "Is any wall missing or open, the floor or the far side seen through it? ")
             + "Does anything float or end in the air? "
-            + `Does each side read as ${this.env.source.object?.described ? "the person described it" : "the photos show it"}? Fix what is wrong with set_part. If nothing is, call finish again: `
-            + "it accepts the model when nothing changed since this look.\n"
+            + `Does each side read as ${this.env.source.object?.described ? "the person described it" : "the photos show it"}? Fix what is wrong with set_part. Show the preview in chat. `
+            + "Only when asked to publish, call finish again with nothing changed since this look.\n"
             + "The last picture is the four zooms' models beside each other, 16, 15, 14, 13: the map changes one for another as the person comes nearer. "
             + "Are their colours the same, the building only gaining detail? If one is another colour, correct what that zoom leaves out or fills with one colour. "
             + (this.env.source.object ? "The coarsest, 13, is shown nowhere: it casts the object's shadow, so only its outline and height matter, not its colours." : farBands)), ...review.map(jpeg)];

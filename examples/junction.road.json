@@ -1,0 +1,703 @@
+{
+  "areas": [],
+  "bridges": [],
+  "format": 1,
+  "ground": {
+    "status": "assumed",
+    "why": "The flat map is the local datum.",
+    "z": 0
+  },
+  "hatchStyles": {
+    "island": {
+      "colour": "white",
+      "from": 16,
+      "gap": 1.55,
+      "stripe": 0.38,
+      "turn": 45
+    }
+  },
+  "id": "practice-junction",
+  "joints": [],
+  "observations": [],
+  "open": [],
+  "origin": [
+    0.002746582,
+    -0.002746582
+  ],
+  "roads": [
+    {
+      "id": "main",
+      "kind": "carriageway",
+      "level": 0,
+      "line": [
+        {
+          "to": [
+            -310,
+            0
+          ]
+        },
+        {
+          "to": [
+            310,
+            0
+          ]
+        }
+      ],
+      "lines": [
+        {
+          "id": "left",
+          "style": "edge",
+          "u": [
+            [
+              0,
+              -6.72
+            ],
+            [
+              282.375,
+              -6.72
+            ]
+          ]
+        },
+        {
+          "id": "left-after-289.625",
+          "style": "edge",
+          "u": [
+            [
+              289.625,
+              -6.72
+            ],
+            [
+              620,
+              -6.72
+            ]
+          ]
+        },
+        {
+          "id": "lane-1",
+          "style": "divider",
+          "u": [
+            [
+              0,
+              -3.5
+            ],
+            [
+              282.375,
+              -3.5
+            ]
+          ]
+        },
+        {
+          "id": "lane-1-after-289.625",
+          "style": "divider",
+          "u": [
+            [
+              289.625,
+              -3.5
+            ],
+            [
+              620,
+              -3.5
+            ]
+          ]
+        },
+        {
+          "id": "lane-2",
+          "style": "double",
+          "u": [
+            [
+              0,
+              0
+            ],
+            [
+              282.375,
+              0
+            ]
+          ]
+        },
+        {
+          "id": "lane-2-after-289.625",
+          "style": "double",
+          "u": [
+            [
+              289.625,
+              0
+            ],
+            [
+              620,
+              0
+            ]
+          ]
+        },
+        {
+          "id": "lane-3",
+          "style": "divider",
+          "u": [
+            [
+              0,
+              3.5
+            ],
+            [
+              282.375,
+              3.5
+            ]
+          ]
+        },
+        {
+          "id": "lane-3-after-289.625",
+          "style": "divider",
+          "u": [
+            [
+              289.625,
+              3.5
+            ],
+            [
+              620,
+              3.5
+            ]
+          ]
+        },
+        {
+          "id": "right",
+          "style": "edge",
+          "u": [
+            [
+              0,
+              6.72
+            ],
+            [
+              282.375,
+              6.72
+            ]
+          ]
+        },
+        {
+          "id": "right-after-289.625",
+          "style": "edge",
+          "u": [
+            [
+              289.625,
+              6.72
+            ],
+            [
+              620,
+              6.72
+            ]
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "from": 16,
+          "kind": "crosswalk",
+          "size": [
+            13.4389,
+            3.05
+          ],
+          "step": 1.1686,
+          "turn": 0,
+          "u": 0,
+          "v": 286
+        },
+        {
+          "kind": "stop-line",
+          "size": [
+            6.5,
+            0.45
+          ],
+          "u": 3.5,
+          "v": 282.825
+        },
+        {
+          "kind": "stop-line",
+          "size": [
+            6.5,
+            0.45
+          ],
+          "u": -3.5,
+          "v": 289.175
+        }
+      ],
+      "profile": [
+        {
+          "v": 0,
+          "z": 0
+        }
+      ],
+      "sections": [
+        {
+          "left": -7,
+          "right": 7,
+          "v": 0
+        }
+      ],
+      "status": "assumed",
+      "surface": "asphalt",
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "body": {
+        "rails": [
+          "left",
+          "right"
+        ],
+        "rounded": false,
+        "thickness": 1
+      },
+      "id": "over",
+      "kind": "bridge",
+      "level": 1,
+      "line": [
+        {
+          "to": [
+            -72,
+            -312
+          ]
+        },
+        {
+          "through": [
+            [
+              -12,
+              -58
+            ],
+            [
+              20,
+              52
+            ],
+            [
+              35,
+              310
+            ]
+          ]
+        }
+      ],
+      "lines": [
+        {
+          "id": "left",
+          "style": "yellow",
+          "u": [
+            [
+              0,
+              -5.22
+            ],
+            [
+              634.4556430986619,
+              -5.22
+            ]
+          ]
+        },
+        {
+          "id": "lane-1",
+          "style": "divider",
+          "u": [
+            [
+              0,
+              -1.833
+            ],
+            [
+              634.4556430986619,
+              -1.833
+            ]
+          ]
+        },
+        {
+          "id": "lane-2",
+          "style": "divider",
+          "u": [
+            [
+              0,
+              1.833
+            ],
+            [
+              634.4556430986619,
+              1.833
+            ]
+          ]
+        },
+        {
+          "id": "right",
+          "style": "edge",
+          "u": [
+            [
+              0,
+              5.22
+            ],
+            [
+              634.4556430986619,
+              5.22
+            ]
+          ]
+        }
+      ],
+      "profile": [
+        {
+          "v": 0,
+          "z": 7
+        }
+      ],
+      "sections": [
+        {
+          "left": -5.5,
+          "right": 5.5,
+          "v": 0
+        }
+      ],
+      "status": "assumed",
+      "surface": "asphalt",
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    }
+  ],
+  "structures": [
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-1",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 29.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-2",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 65.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-3",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 101.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-4",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 137.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-5",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 173.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-6",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 209.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-7",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 245.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-8",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 281.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-9",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 312.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-10",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 353.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-11",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 389.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-12",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 425.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-13",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 461.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-14",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 497.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-15",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 533.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-16",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 569.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    },
+    {
+      "cap": {
+        "height": 0.64,
+        "width": 8.14
+      },
+      "from": 16,
+      "generated": "lay",
+      "id": "over-pier-17",
+      "kind": "pier",
+      "size": [
+        2.2,
+        1.15
+      ],
+      "status": "assumed",
+      "under": "over",
+      "v": 605.228,
+      "why": "Draft dimensions and regular lane spacing, check against the survey."
+    }
+  ],
+  "styles": {
+    "divider": {
+      "colour": "white",
+      "dash": 3,
+      "from": 16,
+      "gap": 6,
+      "width": 0.17
+    },
+    "double": {
+      "colour": "yellow",
+      "from": 16,
+      "pair": 0.16,
+      "width": 0.14
+    },
+    "edge": {
+      "colour": "white",
+      "from": 16,
+      "width": 0.18
+    },
+    "yellow": {
+      "colour": "yellow",
+      "from": 16,
+      "width": 0.18
+    }
+  },
+  "whole": [
+    [
+      [
+        -305.7481093108654,
+        -305.7481161504984
+      ],
+      [
+        305.7481162697077,
+        -305.7481161504984
+      ],
+      [
+        305.7481162697077,
+        305.7481094300747
+      ],
+      [
+        -305.7481093108654,
+        305.7481094300747
+      ]
+    ]
+  ],
+  "training": true
+}

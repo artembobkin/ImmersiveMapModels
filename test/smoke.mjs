@@ -168,6 +168,19 @@ try {
   await ok("finish", null, /look at the whole model/, ...whale);
   await ok("finish", null, /On the public map/, ...whale);
 
+  // In the same checkout the agent can review a road without changing
+  // a building, sending a practice model or losing the building key.
+  const road = ["--road", "road-32768-32768"], before = sent.length;
+  await ok("road_help", null, /trace_ground/);
+  await ok("start", null, /road-32768-32768/, "--local", "--road", "Practice junction", "--at", "-0.002746582,0.002746582", "--file", "model=" + join(root, "examples", "junction.road.json"));
+  await ok("get_task", null, /Local only/, ...road);
+  await ok("check", null, /0 paint issues/, ...road);
+  await ok("finish", null, /second finish/, ...road);
+  await ok("finish", null, /Accepted locally/, ...road);
+  assert.equal((await run("upload", null, ...road)).status, 1);
+  assert.equal(sent.length, before);
+  await ok("get_task", null, /"a red whale"/, ...whale);
+
   if (process.argv[2]) await cp(shown, resolve(process.argv[2]), { recursive: true });
   console.log(`All of it works on ${process.platform} ${process.arch}: ${pictures.length} pictures, a model of ${Math.round(sent[0].length / 1024)} KB sent.`);
 } finally {

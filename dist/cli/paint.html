@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Разметка · ImmersiveMap</title>
+<style>
+:root{font:14px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif;color:#203036;background:#e9eeeb;--green:#086456;--line:#dce3df;--muted:#60716f}
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:286px 1fr;height:100vh;height:100dvh;overflow:hidden}
+aside{overflow:auto;background:#fff;z-index:2;border-right:1px solid #d8dfdb}
+section,header{padding:18px 21px;border-bottom:1px solid var(--line)}
+header{padding-top:23px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:620;color:var(--green)}
+.brand svg{background:var(--green);border-radius:7px;padding:4px}
+#switch{margin-left:auto;text-decoration:none;color:var(--green);font-size:12px;font-weight:600;padding:5px 8px;border-radius:7px;background:#e2f3ec}
+#switch:hover{background:#d1eadf}
+h1{font-size:23px;letter-spacing:-.7px;margin:15px 0 3px;line-height:1.15}
+h2{font-size:11px;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;margin:0 0 10px}
+p{margin:0;color:var(--muted);font-size:12px}
+#metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:13px 0 2px;font-size:12px;color:var(--muted)}
+strong{display:block;color:#1c3133;font-size:19px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #cdd7d2;border-radius:8px;padding:7px 10px;cursor:pointer}
+button:hover,select:hover{background:#f0f5f2}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid #3eaa90;outline-offset:-3px}
+select{width:100%;margin-bottom:7px}
+nav{display:grid;gap:3px}
+nav button{border:0;font-weight:500;text-align:left;display:flex;align-items:center;gap:11px;padding:8px;margin:0 -8px}
+nav small{font:11px ui-monospace,monospace;color:var(--muted)}
+nav button[aria-current=true]{background:#e2f3ec;color:var(--green);font-weight:620}
+nav button[aria-current=true] small{color:inherit}
+nav button[aria-current=true]::after{content:"";margin-left:auto;width:6px;height:6px;border-radius:50%;background:#13836c}
+label{display:flex;align-items:center;gap:8px;margin:8px 0 0;cursor:pointer}
+input{accent-color:var(--green);width:16px;height:16px;margin:0}
+#issues{max-height:144px;overflow:auto}
+#issues button{text-align:left;width:100%;color:#8e4519;margin-top:5px}
+#status{font-weight:560;color:var(--green);margin:12px 0 0;display:flex;align-items:center;gap:7px}
+#status::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+main{position:relative;min-width:0;min-height:0;background-color:#e8eeeb;background-image:radial-gradient(#cbd6d0 .8px,transparent .8px);background-size:20px 20px}
+canvas{position:absolute;width:100%;height:100%;cursor:grab;touch-action:none;display:block}
+canvas:active{cursor:grabbing}
+.card{position:absolute;border:1px solid #132f261a;background:#fffffff5;box-shadow:0 3px 14px #1c3e2914;border-radius:10px}
+#tag{top:16px;left:16px;padding:10px 14px;max-width:calc(100% - 95px);pointer-events:none}
+#subject{font-size:15px;display:block;font-weight:650;overflow-wrap:anywhere}
+#readout{font:11px/1.4 ui-monospace,monospace;color:#58706b;margin-top:4px}
+.controls{top:16px;right:16px;display:grid;overflow:hidden}
+.controls button{font-size:21px;line-height:1;width:39px;height:39px;padding:0;border:0;border-radius:0}
+.controls button+button{border-top:1px solid var(--line)}
+#legend{display:flex;align-items:center;gap:16px;bottom:15px;left:16px;padding:8px 13px;font-size:12px;pointer-events:none}
+#ruler{text-align:center;border-bottom:2px solid #1c3133;font-weight:600;white-space:nowrap}
+#legend span+span{display:flex;align-items:center;gap:6px}
+#legend i{width:10px;height:10px;background:#84909a;border-radius:3px}
+#legend span:last-child i{background:#4d5a6b}
+#measure{display:flex;align-items:center;gap:9px;bottom:15px;right:16px;font-size:13px;padding:9px 13px;color:var(--green);font-weight:600}
+#measure[data-far=true]{--green:#a64312}
+#measure[aria-pressed=true]{background:var(--green);color:white}
+#measure svg{flex:none}
+#measure span{padding-left:9px;border-left:1px solid #b8c9c5;font-variant-numeric:tabular-nums}
+#menu{display:none}
+[hidden]{display:none!important}
+@media(max-height:860px){
+ section,header{padding:12px 19px}
+ h1{margin-top:10px;font-size:21px}
+ h2{margin-bottom:7px}
+ nav button{padding:5px 8px}
+ nav{gap:1px}
+ select{padding:5px 8px}
+ label{margin-top:6px}
+}
+@media(max-width:760px){
+ body{grid-template-columns:1fr}
+ aside{display:none;position:absolute;inset:58px auto 8px 8px;width:min(292px,88vw);border-radius:12px;box-shadow:0 8px 25px #172e282b}
+ aside.open{display:block}
+ #menu{display:block;position:absolute;left:10px;top:12px;font-size:13px;z-index:3}
+ #tag{top:12px;left:105px;padding:7px 10px;max-width:calc(100% - 175px)}
+ #subject{font-size:13px}
+ #readout{font-size:10px}
+ .controls{top:12px;right:10px}
+ #legend{left:10px;gap:9px;font-size:11px}
+ #measure{right:10px;font-size:12px;gap:6px;padding:9px 10px}
+}
+@media(max-width:550px),(min-width:761px) and (max-width:840px){
+ #measure:not([hidden])+#legend span+span{display:none}
+ #measure:not([hidden])+#legend{padding:8px}
+}
+@media(max-width:346px){#measure:not([hidden])+#legend{display:none}}
+</style>
+<button id="menu" aria-controls="panel" aria-expanded="false">Настройки</button>
+<aside id="panel">
+<header>
+<div class="brand"><svg width="25" height="25" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="white" stroke-width="2"><path d="M2 19 6 1M18 19 14 1"/><path d="M10 19V1" stroke-dasharray="4 3"/></g></svg>ImmersiveMap</div>
+<h1>Разметка дорог</h1>
+<p id="dataset"></p>
+<div id="metrics"><div><strong id="joined"></strong>стыков линий</div><div><strong id="worst"></strong>макс. сдвиг</div></div>
+<div id="status"></div>
+<div id="issues"></div>
+</header>
+<section id="views"><h2>Участки</h2><nav id="bookmarks"></nav></section>
+<section>
+<h2>Видимость</h2>
+<select id="layer" aria-label="Ярус"><option value="all">Все ярусы</option><option value="ground">Улицы внизу</option><option value="raised">Мосты и эстакады</option></select>
+<select id="road" aria-label="Показать одну дорогу"><option value="">Все дороги</option></select>
+<label><input type="checkbox" id="markings" checked>Разметка</label>
+<label><input type="checkbox" id="mesh">Сетка полотна</label>
+<label><input type="checkbox" id="wire">Контуры разметки</label>
+</section>
+<section><h2>Как смотреть</h2>
+<p>Колесо меняет масштаб. Перетаскивайте карту мышью. Нажмите на дорогу, чтобы оставить только её. Повторный клик или Esc вернёт остальные дороги.</p>
+<p style="margin-top:9px">Вид сверху по данным IMRD. Цвета обозначают высоту и материал. Тени, здания и сглаживание движка отключены.</p>
+</section>
+</aside>
+<main>
+<canvas id="map" aria-label="Векторный вид дорог сверху" tabindex="0"></canvas>
+<div id="tag" class="card"><b id="subject">Весь участок</b><div id="readout"></div></div>
+<div class="controls card">
+<button id="plus" title="Приблизить" aria-label="Приблизить">+</button>
+<button id="minus" title="Отдалить" aria-label="Отдалить">−</button>
+<button id="reset" title="Вся сцена" aria-label="Вся сцена">⌖</button>
+</div>
+<button id="measure" class="card" hidden aria-pressed="false" title="Расстояние от крайней полосы зебры до ближайшего края асфальта. Включите и выберите метку на плане.">
+<svg width="17" height="16" viewBox="0 0 18 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1 1v14M17 1v14M3.5 8h11M7 4.5 3.5 8 7 11.5M11 4.5l3.5 3.5-3.5 3.5"/></svg>
+Отступы зебр<span id="reading"></span></button>
+<div id="legend" class="card"><span id="ruler"></span><span><i></i>Улицы</span><span><i></i>Эстакады</span></div>
+</main>
+<script>
+"use strict";
+const data=/*PROOF*/null;
+const kerbs=/*KERBS*/null;
+const views=/*BOOKMARKS*/[];
+const comparison=/*COMPARISON*/null;
+const $=id=>document.getElementById(id), map=$("map"), ctx=map.getContext("2d");
+const {report,sheets}=data, fmt=v=>v.toLocaleString("ru-RU",{maximumFractionDigits:2});
+const all=sheets.flatMap(s=>s.decks);
+const layer=$("layer"), road=$("road");
+const other=comparison?.links.find(([suffix])=>location.pathname.endsWith(suffix));
+if(other){
+  const a=document.createElement("a");
+  a.id="switch";a.textContent=comparison.previous?"Сейчас ↗":"До правок ↗";
+  a.title="Открыть тот же участок в другой версии";
+  document.querySelector(".brand").append(a);
+  if(comparison.previous){
+    document.querySelector("h1").textContent="До правок";
+    document.title="До правок · "+document.title;
+  }
+}
+const light={asphalt:"#84909a",concrete:"#9fa5a5",boards:"#b88153","cycle-lane":"#3e9879"};
+const dark={...light,asphalt:"#4d5a6b",concrete:"#909aa1"};
+let w,h,ratio,scale=1,dx=0,dy=0,cos=1,sin=0,drag=null,shown=[],request=0,current="",pin;
+function path(group,key){
+  if(!group.has(key))group.set(key,new Path2D());
+  return group.get(key);
+}
+for(const d of all){
+  const p=d.positions;
+  d.z=0;
+  d.x0=d.y0=Infinity;
+  d.x1=d.y1=-Infinity;
+  d.surface=new Path2D();
+  for(let i=0;i<p.length;i+=3){
+    d.x0=Math.min(d.x0,p[i]); d.y0=Math.min(d.y0,p[i+1]);
+    d.x1=Math.max(d.x1,p[i]); d.y1=Math.max(d.y1,p[i+1]); d.z+=p[i+2];
+  }
+  d.z*=3/p.length;
+  d.flat=Math.abs(d.z)<.05;
+  for(let i=0;i<d.triangles.length;i+=3){
+    const a=d.triangles[i]*3,b=d.triangles[i+1]*3,c=d.triangles[i+2]*3;
+    d.surface.moveTo(p[a],p[a+1]); d.surface.lineTo(p[b],p[b+1]); d.surface.lineTo(p[c],p[c+1]); d.surface.closePath();
+  }
+  d.paint=new Map();
+  for(const f of d.faces){
+    const p=f.points, poly=path(d.paint,f.colour==="white"?"#fffcf5":"#ffcf42");
+    poly.moveTo(p[0],p[1]);
+    for(let i=3;i<p.length;i+=3)poly.lineTo(p[i],p[i+1]);
+    poly.closePath();
+  }
+}
+all.sort((a,b)=>a.z-b.z);
+for(const k of [...new Set(all.map(d=>d.level))].sort((a,b)=>a-b))layer.add(new Option("Уровень "+k,k));
+for(const name of [...new Set(all.map(d=>d.road))].sort((a,b)=>a.localeCompare(b,"en",{numeric:true})))road.add(new Option(name,name));
+$("dataset").textContent=report.id+" · z16 · тайлов "+sheets.length;
+$("joined").textContent=report.joins.length;
+const gaps=report.joins.map(j=>j.gap).filter(n=>n!==null);
+$("worst").textContent=gaps.length ? fmt(Math.max(...gaps)*1000)+" мм" : "нет данных";
+$("status").textContent=report.issues.length ? "На проверку · "+report.issues.length : kerbs?"Стыки без замечаний":"Предупреждений нет";
+if(report.issues.length)$("status").style.color="#a64b0d";
+for(const issue of report.issues){
+  const label={gap:"Разрыв",phase:"Ритм",join:"Стык",bar:"Край перехода",coverage:"Обрезана полоса",landing:"Край тротуара",conflict:"Наложение"}[issue.kind];
+  const b=document.createElement("button");
+  b.textContent=label+" · "+issue.road+(issue.metres===null?" · нет линии":" · "+fmt(issue.metres)+" м");
+  b.onclick=()=>{focusAt(...issue.at,40,0,label); pin=issue.at; redraw();};
+  $("issues").append(b);
+}
+function local(x,y){
+  x=(x-w/2)/scale; y=(y-h/2)/scale;
+  return [dx+cos*x+sin*y,dy+sin*x-cos*y];
+}
+// Optional survey of the decoded street triangles. Keep it separate
+// from the paint paths so that the clean view remains an exact proof.
+const measure=$("measure");
+let measuring=false, nearest=null, visibleEnds=[];
+function toggleMeasure(on){
+  measuring=on;nearest=null;
+  measure.setAttribute("aria-pressed",String(on));redraw();
+}
+measure.onclick=()=>toggleMeasure(!measuring);
+function nearestEnd(x,y){
+  let best=null, distance=20;
+  for(const row of visibleEnds){
+    const [a,b,c,d]=row;
+    const u=c-a,v=d-b;
+    const t=Math.min(1,Math.max(0,((x-a)*u+(y-b)*v)/(u*u+v*v||1)));
+    const r=Math.hypot(x-a-t*u,y-b-t*v);
+    if(r<distance){distance=r;best=row;}
+  }
+  return best;
+}
+function drawEnds(){
+  measure.hidden=true;visibleEnds=[];
+  if(!kerbs || scale<3 || !$("markings").checked || road.value || !["all","ground","0"].includes(layer.value))return;
+  function screen(x,y){
+    return [w/2+scale*((x-dx)*cos+(y-dy)*sin),h/2+scale*((x-dx)*sin-(y-dy)*cos)];
+  }
+  let worst=null;
+  for(const reading of kerbs){
+    const [x,y,X,Y,gap]=reading;
+    const [a,b]=screen(x,y);
+    if(a<0||a>w||b<0||b>h)continue;
+    const row=[a,b,...screen(X,Y),gap,reading];
+    visibleEnds.push(row);
+    if(!worst || gap>worst[4])worst=row;
+  }
+  if(!worst)return;
+  const hover=visibleEnds.find(r=>r[5]===nearest), selected=hover||worst;
+  function length(m){return m<1?Math.round(m*100)+" см":fmt(m)+" м";}
+  measure.hidden=false;
+  measure.dataset.far=String(selected[4]>.55);
+  $("reading").textContent=(hover?"":"до ")+length(selected[4]);
+  if(!measuring)return;
+  ctx.save();ctx.scale(ratio,ratio);ctx.lineCap="round";
+  function marker([x,y,X,Y,gap],active){
+    const color=gap>.55?"#b54710":"#006858";
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);
+    ctx.strokeStyle="white";ctx.lineWidth=active?7:5;ctx.stroke();
+    ctx.strokeStyle=color;ctx.lineWidth=active?4:2.5;ctx.stroke();
+    if(!active)return;
+    const a=(x+X)/2,b=(y+Y)/2;
+    ctx.beginPath();ctx.arc(a,b,10,0,Math.PI*2);
+    ctx.lineWidth=4;ctx.strokeStyle="white";ctx.stroke();
+    ctx.lineWidth=2.5;ctx.strokeStyle=color;ctx.stroke();
+    const text=length(gap);
+    ctx.font="600 13px system-ui";
+    const width=ctx.measureText(text).width+18;
+    const left=Math.max(4,Math.min(a-width/2,w-width-4)),top=b>=49?b-45:b+18;
+    ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(left,top,width,26,7);ctx.fill();
+    ctx.fillStyle="white";ctx.textBaseline="middle";ctx.fillText(text,left+9,top+13);
+  }
+  for(const row of visibleEnds)if(row!==selected)marker(row,false);
+  marker(selected,true);
+  ctx.restore();
+}
+function draw(){
+  request=0;
+  const half=Math.hypot(w,h)/(2*scale), selected=road.value, mode=layer.value;
+  shown=all.filter(d=>d.x0<=dx+half && d.x1>=dx-half && d.y0<=dy+half && d.y1>=dy-half &&
+    (!selected || d.road===selected) && (mode==="all" || (mode==="ground" ? d.flat : mode==="raised" ? !d.flat : d.level===Number(mode))));
+  ctx.resetTransform(); ctx.clearRect(0,0,map.width,map.height);
+  ctx.scale(ratio,ratio); ctx.translate(w/2,h/2); ctx.transform(scale*cos,scale*sin,scale*sin,-scale*cos,0,0); ctx.translate(-dx,-dy);
+  const wire=$("wire").checked, mesh=$("mesh").checked;
+  ctx.lineJoin="round";
+  for(const d of shown){
+    ctx.fillStyle=(d.flat?light:dark)[d.material]||"#78828e";
+    ctx.fill(d.surface);
+    if(mesh){ctx.strokeStyle="#a0e4fa88";ctx.lineWidth=.75/scale;ctx.stroke(d.surface);}
+    if($("markings").checked) for(const [colour,p] of d.paint){
+      ctx.fillStyle=colour; ctx.fill(p);
+      if(wire){ctx.lineWidth=.9/scale;ctx.strokeStyle="#ff755f";ctx.stroke(p);}
+    }
+  }
+  if(pin){ctx.beginPath();ctx.arc(...pin,14/scale,0,Math.PI*2);ctx.strokeStyle="#ff664b";ctx.lineWidth=3/scale;ctx.stroke();}
+  ctx.resetTransform();
+  drawEnds();
+  const ideal=75/scale, unit=10**Math.floor(Math.log10(ideal));
+  const length=unit*(ideal/unit>=5?5:ideal/unit>=2?2:1);
+  $("ruler").textContent=fmt(length)+" м";
+  $("ruler").style.width=length*scale+"px";
+  $("readout").textContent=selected || fmt(scale)+" пикс./м";
+  if(other){
+    const camera=[dx,dy,Math.min(w,h*1.45)/scale,Math.atan2(sin,cos)*180/Math.PI];
+    const flags=["markings","mesh","wire"].map(id=>Number($(id).checked)).join("");
+    const params=new URLSearchParams({camera:camera.map(n=>n.toFixed(6)).join(","),layer:mode,road:selected,flags});
+    if(measuring)params.set("measure","1");
+    const target=comparison.alternateViews?.includes(current)&&other[2]?other[2]:other[1];
+    $("switch").href=target+"#"+(current||"all")+"?"+params;
+  }
+}
+function redraw(){if(!request)request=requestAnimationFrame(draw);}
+function focusAt(x,y,span,bearing,title,key=""){
+  dx=x;dy=y;scale=Math.min(w,h*1.45)/span;
+  cos=Math.cos(bearing*Math.PI/180);sin=Math.sin(bearing*Math.PI/180);
+  current=key;pin=null;nearest=null;
+  $("subject").textContent=title;
+  layer.value="all";road.value="";
+  for(const b of $("bookmarks").children)b.setAttribute("aria-current",String(b.dataset.key===key));
+  menu(false);redraw();
+}
+function fit(rows=all){
+  if(!rows.length){focusAt(0,0,200,0,"Нет дорожных поверхностей");return;}
+  const x=Math.min(...rows.map(d=>d.x0)), y=Math.min(...rows.map(d=>d.y0));
+  const width=Math.max(...rows.map(d=>d.x1))-x, height=Math.max(...rows.map(d=>d.y1))-y;
+  focusAt(x+width/2,y+height/2,1,0,rows===all?"Весь участок":rows[0].road);
+  scale=.9*Math.min(w/width,h/height);redraw();
+}
+function zoom(by,x=w/2,y=h/2){
+  const [a,b]=local(x,y);
+  scale=Math.max(.01,Math.min(240,scale*by));
+  const [c,d]=local(x,y);dx+=a-c;dy+=b-d;redraw();
+}
+function resize(){
+  const old=Math.min(w,h*1.45);
+  w=map.clientWidth;h=map.clientHeight;ratio=Math.min(3,window.devicePixelRatio||1);
+  map.width=Math.round(w*ratio);map.height=Math.round(h*ratio);
+  if(old)scale*=Math.min(w,h*1.45)/old;
+  redraw();
+}
+function select(view){
+  const [key,title,x,y,span,bearing]=view;
+  focusAt(x,y,span,bearing,title,key);
+}
+function bookmark(view){
+  // Focus exactly once. An asynchronous hashchange after select() used
+  // to reset a layer chosen immediately after a bookmark.
+  const key=view?.[0]||"all";
+  if(location.hash!=="#"+key)history.pushState(null,"","#"+key);
+  if(view)select(view);else fit();
+}
+function menu(open){
+  $("panel").classList.toggle("open",open);$("menu").setAttribute("aria-expanded",String(open));
+}
+function hideOthers(name){
+  road.value=name;pin=null;redraw();
+  $("subject").textContent=name||views.find(v=>v[0]===current)?.[1]||"Весь участок";
+}
+$("menu").onclick=()=>menu(!$("panel").classList.contains("open"));
+$("plus").onclick=()=>zoom(1.55);
+$("minus").onclick=()=>zoom(1/1.55);
+$("reset").onclick=()=>bookmark();
+$("views").hidden=!views.length;
+for(const [i,view] of views.entries()){
+  const b=document.createElement("button"),n=document.createElement("small");
+  n.textContent=String(i+1).padStart(2,"0");b.dataset.key=view[0];b.append(n,view[1]);
+  b.onclick=()=>bookmark(view);
+  $("bookmarks").append(b);
+}
+for(const id of ["wire","mesh","markings"])$(id).onchange=redraw;
+layer.onchange=()=>{hideOthers("");menu(false);};
+road.onchange=()=>{
+  const id=road.value;
+  if(id){fit(all.filter(d=>d.road===id));hideOthers(id);}
+  else hideOthers("");
+};
+map.addEventListener("wheel",e=>{
+  e.preventDefault();zoom(Math.exp(-.0025*e.deltaY),e.offsetX,e.offsetY);
+},{passive:false});
+map.onpointerdown=e=>{map.setPointerCapture(e.pointerId); drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx,dy};};
+function pick(x,y){
+  const [a,b]=local(x,y);
+  for(let i=shown.length-1;i>=0;i--){
+    const d=shown[i];
+    if(d.x0<=a&&a<=d.x1&&d.y0<=b&&b<=d.y1&&ctx.isPointInPath(d.surface,a,b))return d;
+  }
+}
+map.onpointermove=e=>{
+  if(drag && drag.id===e.pointerId){
+    const x=(drag.x-e.clientX)/scale,y=(drag.y-e.clientY)/scale;
+    dx=drag.dx+cos*x+sin*y;dy=drag.dy+sin*x-cos*y;redraw();
+  }else if(!drag){
+    if(measuring && e.pointerType==="mouse"){
+      const end=nearestEnd(e.offsetX,e.offsetY)?.[5]||null;
+      if(nearest!==end){nearest=end;redraw();}
+    }
+    const d=pick(e.offsetX,e.offsetY);
+    $("readout").textContent=d?d.road+" · "+fmt(d.z)+" м":fmt(scale)+" пикс./м";
+  }
+};
+map.onpointerup=e=>{
+  if(drag?.id===e.pointerId && Math.hypot(drag.x-e.clientX,drag.y-e.clientY)<4){
+    const end=measuring && nearestEnd(e.offsetX,e.offsetY);
+    if(end){nearest=end[5];redraw();}
+    else hideOthers(road.value?"":pick(e.offsetX,e.offsetY)?.road||"");
+  }
+  drag=null;
+};
+map.onpointercancel=()=>{drag=null;};
+window.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){hideOthers("");menu(false);}
+  if(e.target===road||e.target===layer)return;
+  if(e.key==="+"||e.key==="=")zoom(1.5);
+  if(e.key==="-")zoom(1/1.5);
+  const i=Number(e.key)-1;
+  if(views[i])bookmark(views[i]);
+});
+function openView(){
+  const [key,query]=location.hash.slice(1).split("?");
+  const v=views.find(v=>v[0]===key)||(!key&&views[0]);
+  if(v)select(v);else fit();
+  // Keep the map at precisely the same place when comparing two decoded
+  // archives. A road may have been renamed or removed in the other one.
+  if(!query)return;
+  const params=new URLSearchParams(query),camera=(params.get("camera")||"").split(",").map(Number);
+  toggleMeasure(params.get("measure")==="1" && !!kerbs);
+  if(camera.length!==4||!camera.every(Number.isFinite)||camera[2]<.01||camera[2]>1e6)return;
+  focusAt(...camera,v?.[1]||"Выбранный участок",v?.[0]||"");
+  for(const select of [layer,road]){
+    const value=params.get(select.id);
+    if(value&&[...select.options].some(o=>o.value===value))select.value=value;
+  }
+  const flags=params.get("flags");
+  if(/^[01]{3}$/.test(flags))["markings","mesh","wire"].forEach((id,i)=>$(id).checked=flags[i]==="1");
+  if(road.value)hideOthers(road.value);
+}
+resize();openView();
+window.addEventListener("resize",resize);
+window.addEventListener("hashchange",openView);
+</script>
+</html>

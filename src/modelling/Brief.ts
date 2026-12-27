@@ -364,7 +364,8 @@ ask for speed, or for the finest model you can make, work so. Nothing here asks 
    never verifies a street facade. Report the sources actually used and any unverified sides.
 4. finish. After the checks its first call shows the whole model from its four corners: look at every side, the ones no photo shows too,
    for a wall that is missing or open (the floor or the far side seen through it), anything floating, a side unlike the
-   photos. It shows the four zooms' models beside each other as well: their colours must be the same. Fix what is wrong and call finish again; when nothing is, call it again at once: with nothing changed since
-   that look it builds the four models and puts them on the public map. finish does NOT accept a zoom that is empty or
+   photos. It shows the four zooms' models beside each other as well: their colours must be the same. Fix what is wrong and review again.
+   Show the preview in chat. Only when the person asks to publish, call finish again with nothing changed since that
+   look. It builds the four models and puts them on the public map. finish does NOT accept a zoom that is empty or
    over its triangles: leave more out of it and call it again.`;
 }
