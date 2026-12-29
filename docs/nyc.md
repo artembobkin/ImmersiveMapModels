@@ -164,6 +164,28 @@ from east. The default 0 puts the fronts to the south. Each house belongs
 to the tile containing its own front centre. Pass `at` again to update the
 tile export after editing a recipe.
 
+To open the fictional Kent Avenue row beside Domino Park, run these commands
+from Models on a Mac with Xcode and the Swift engine in the same workspace.
+
+```sh
+./immersive nyc '{"name":"kent-avenue","at":[40.7151944,-73.9667045],"bearing":-71.093,"yaw":-21,"pitch":25,"darkness":0.55,"viewer":"ru"}' --file recipe=examples/kent-avenue.nyc
+../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/kent-avenue.tiles"
+```
+
+The launcher embeds the local layer in `work/nyc/kent-avenue.app`. Open it
+again directly on this Mac. The surrounding map comes from the normal tile
+service. Use Command-B to hide or show the houses. Command-1 through Command-4
+show the neighbourhood, front, courtyard and roof of the tallest house.
+Rebuild the app after regenerating the street to replace the embedded copy.
+
+For stills from the same Swift renderer, pass an output prefix to the app.
+This writes an evening view of the roofs and street views in daylight, at
+dusk and at night. Include the map attribution when sharing these images.
+
+```sh
+work/nyc/kent-avenue.app/Contents/MacOS/BuildingPreview --export "$PWD/work/nyc/kent-avenue"
+```
+
 In the Swift engine, `folder` is a local file URL for the `.tiles` directory.
 
 ```swift
