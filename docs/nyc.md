@@ -81,7 +81,7 @@ repetition, even for details that share the same mesh.
 
 | Zoom | Individual houses | Triangles per house | Placements per house | Houses per tile |
 | --- | --- | ---: | ---: | ---: |
-| 13 | Larger houses, painted windows and entrances | 40 | 20 | 1280 |
+| 13 | Larger houses, light roofs, painted windows and entrances | 28 | 14 | 1280 |
 | 14 | Painted facades with cornices and roof silhouettes | 50 | 25 | 640 |
 | 15 | Simple openings, awnings and steps | 224 | 72 | 320 |
 | 16 | Rounded edges, recessed openings and roof details | 768 | 160 | 160 |

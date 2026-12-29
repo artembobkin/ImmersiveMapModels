@@ -203,7 +203,7 @@ export function compile(h: House, zoom: NycZoom, forms = new Forms()): Geometry 
 // neighbour shares a frame. Limit both submitted triangles (including
 // repetitions) and placement records, before the tile reaches the GPU.
 export const mapLimits = {
-  13: { houses: 1280, triangles: 40, parts: 20 },
+  13: { houses: 1280, triangles: 28, parts: 14 },
   14: { houses:  640, triangles: 50, parts: 25 },
   15: { houses:  320, triangles: 224, parts: 72 },
   16: { houses:  160, triangles: 768, parts: 160 },
@@ -225,7 +225,7 @@ const mapGrades: Record<15 | 16, Quality[]> = {
 // Keep a complete painted house if even the simplest trim would overflow.
 // Both streams use the same room addresses for the night lights.
 export function mapHouse(h: House, z: HouseZoom, forms: Forms, painted?: Geometry) {
-  let fallback = painted ?? paintedHouse(h, z === 13 ? 12 : 13, setback, forms);
+  let fallback = z === 13 ? paintedHouse(h, "overview", setback, forms) : painted ?? paintedHouse(h, 13, setback, forms);
   const limit = mapLimits[z];
   const fits = (g: Geometry) => g.count <= limit.triangles && g.parts.length <= limit.parts;
   // A tank's triangular cap can fit the triangle limit yet use too many

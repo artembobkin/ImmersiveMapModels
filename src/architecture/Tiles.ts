@@ -171,10 +171,10 @@ export function firstHouseZoom({ house, latitude }: Placed): HouseZoom {
 export function buildingTiles(name: string, houses: House[], levels: Level[], at: Place, bearing: number) {
   const places = houses.map((h) => placed(h, name, at, bearing));
   const result = [];
+  const fallback = levels.find((l) => l.z === 13)!.models;
   for (const { z } of levels) {
     if (z === 12) continue;
     const cells = new Map<string, { key: ReturnType<typeof address>; items: Parameters<typeof pack>[1] }>();
-    const fallback = levels.find((l) => l.z === (z === 13 ? 12 : 13))!.models;
     places.forEach((place, i) => {
       if (z < firstHouseZoom(place)) return;
       const key = address(place, z);
