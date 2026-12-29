@@ -10,17 +10,18 @@ body{margin:0;background:#e8efed;color:#193330;font:15px -apple-system,BlinkMacS
 main{height:100vh;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;padding:22px 28px 26px;gap:8px}
 header,footer,.group,button,.brand{display:flex;align-items:center}
 header,footer{justify-content:space-between;gap:12px}
-.brand{gap:12px;font-weight:650;font-size:18px;letter-spacing:-.5px}
+.brand{min-width:0;gap:12px;font-weight:650;font-size:18px;letter-spacing:-.5px}
 .brand b{color:#72847f;font-weight:400}
-h1{margin:0;font:inherit}
+h1{margin:0;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.brand svg{width:34px;height:34px;stroke:none;fill:#214d47}
+.brand svg{flex:none;width:34px;height:34px;stroke:none;fill:#214d47}
 button,.group{border:0;border-radius:12px;background:#ffffffeb;box-shadow:0 2px 6px #183b3310}
 button{padding:0 14px;min-height:40px;justify-content:center;gap:8px;color:inherit;font:inherit;font-weight:550;cursor:pointer}
 .group{padding:4px;gap:2px}
 .group button{box-shadow:none;min-width:40px;padding:0 11px;border-radius:9px;background:none}
 button:hover,.group button:hover{background:#f4f7f2}
 button[aria-pressed=true],.group button[aria-pressed=true]{background:#214d47;color:white}
+button:disabled{opacity:0.42;cursor:default}
 button:focus-visible,canvas:focus-visible{outline:3px solid #ed845e;outline-offset:2px}
 section{min-height:0;position:relative}
 canvas{position:absolute;width:100%;height:100%;inset:0;outline:0;touch-action:none;cursor:grab}
@@ -136,7 +137,7 @@ async function start() {
     uniform highp sampler2DShadow shadows;
     out vec4 result;
     float shadow(){
-      if(any(greaterThan(abs(projected.xy-0.5),vec2(0.499)))) return 1.0;
+      if(any(greaterThan(abs(projected-0.5),vec3(0.499)))) return 1.0;
       float sum=0.0;
       for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
         sum+=texture(shadows,projected+vec3(vec2(i,j)*(ground?1.8:0.8)/2048.0,-0.00035));
@@ -167,7 +168,11 @@ async function start() {
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
-  const uniform = name => gl.getUniformLocation(program,name);
+  const locations = new Map();
+  function uniform(name) {
+    if(!locations.has(name))locations.set(name,gl.getUniformLocation(program,name));
+    return locations.get(name);
+  }
   const images = await Promise.all(assets.images.map(async data => {
     const image = new Image();
     image.src = "data:image/png;base64,"+data;
@@ -250,13 +255,18 @@ async function start() {
     return {eye,matrix};
   }
   let zoom=16,yaw=-26,pitch=21,scale=1,x=0,y=0,relief=true;
+  let shadowKey;
   function draw(){
     const light=camera(Number(slider.value),47,1,1,0,0,true);
     const cam=camera(yaw,pitch,canvas.width/canvas.height,scale,x,y);
     gl.uniform3fv(uniform("sun"),light.eye);
     gl.uniform3fv(uniform("eye"),cam.eye);
     gl.uniformMatrix4fv(uniform("lightView"),false,light.matrix);
+    // The shadows move only when the model or sun changes.
+    const nextShadow=zoom+"/"+slider.value;
     for(const depth of [true,false]){
+      if(depth && shadowKey===nextShadow)continue;
+      shadowKey=nextShadow;
       gl.bindFramebuffer(gl.FRAMEBUFFER,depth?framebuffer:null);
       gl.bindTexture(gl.TEXTURE_2D,depth ? null : shadowMap);
       gl.viewport(0,0,depth?2048:canvas.width,depth?2048:canvas.height);
@@ -281,6 +291,7 @@ async function start() {
   }
   function select(z){
     zoom=z;
+    get("#relief").disabled=z===13;
     document.querySelectorAll("#levels button").forEach(b=>b.setAttribute("aria-pressed",Number(b.textContent)===zoom));
     const count=levels[z-13].reduce((sum,p)=>sum+p.count/3,0);
     get("#stats").textContent=say("Houses","Домов")+" "+assets.houses+"  /  "+say("Triangles","Треугольников")+" "+count.toLocaleString(assets.language);
