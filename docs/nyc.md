@@ -60,9 +60,21 @@ later individual model always takes precedence. The receipt in
 person requests removal, use `nyc_remove` with the same name and target.
 The local project remains editable.
 
-To inspect a live publication, pass the returned URL template as
-`--source` to the preview executable. The embedded tiles then provide
-camera framing only. The engine fetches all the buildings over the network.
+To open the published layer in Swift, give `launch.sh` the recipe's
+`.tiles` folder and the HTTPS template from the receipt. For example,
+after publishing Williamsburg to `preview`, run
+
+```sh
+../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/williamsburg.tiles" \
+  --source 'https://tiles.immersivemap.dev/buildings/preview/2/{z}/{x}/{y}.mvt'
+```
+
+This opens `work/nyc/williamsburg.server.app`. The builder reads the local
+tiles once to frame the views and identify the selected houses. The app
+stores only the framing, selection, name and server address. It fetches the
+buildings from the server each time it needs tiles. Reopen the app directly
+to see the layer again. Use Command-1 for the block, Command-5 for a street
+view and Command-B to hide or show the selected houses.
 
 ## Build and review
 
