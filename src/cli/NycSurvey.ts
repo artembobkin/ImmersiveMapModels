@@ -39,7 +39,10 @@ async function source(files: DiskFiles, layer: "roads" | "buildings", x: number,
 
 // Public z15 buildings have complete, separate footprints, heights in
 // metres, stable feature ids and model marks. The base map adds streets.
-async function survey(files: DiskFiles, at: Place, radius: number) {
+// A mark of the block's own earlier publication does not protect its lot:
+// a block surveyed again keeps the houses it already has on the map.
+async function survey(files: DiskFiles, at: Place, radius: number, name: string) {
+  const own = "nyc/" + name + "/";
   const base = tileAt(...at), frame = new TileProjection(base), c = frame.metres(...at);
   const candidates = new Map<string, Footprint>(), protectedIds = new Set<string>(), roads: Segment[] = [], shops: Point[] = [];
   const reach = radius + 57, size = frame.size;
@@ -73,7 +76,7 @@ async function survey(files: DiskFiles, at: Place, radius: number) {
           const type = Math.floor(f.id / 2 ** 44), number = f.id % 2 ** 44;
           if (!number || (type !== 2 && type !== 3)) continue;
           const osm = (type === 2 ? "way/" : "relation/") + number;
-          if (tags.model || tags.bridge) protectedIds.add(osm);
+          if (tags.bridge || (tags.model && !String(tags.model).startsWith(own))) protectedIds.add(osm);
           const polygons = f.loadGeometry(), outline = polygons[0];
           if (!outline || outline.length < 4) continue;
           const ring = outline.map(convert);
@@ -99,7 +102,7 @@ export async function block(files: DiskFiles, args: Record<string, unknown>) {
       (street !== undefined && (typeof street !== "string" || !street.trim())) ||
       Object.keys(preview).some((k) => !["viewer", "size", "zoom", "darkness", "yaw", "pitch"].includes(k)))
     throw new Error("nyc_block needs name, NYC at [lat,lon], radius 10–300 metres, limit 1–48 and an optional street name.");
-  const result = planBlock(await survey(files, at, radius), name, radius, limit, street?.trim());
+  const result = planBlock(await survey(files, at, radius, name), name, radius, limit, street?.trim());
   const { recipe, bearing, sites } = result.project;
   console.log("OSM survey © OpenStreetMap contributors. Selected " + Object.keys(sites!).length +
     ", other eligible houses " + result.remaining + ". Skipped " + JSON.stringify(result.counts));

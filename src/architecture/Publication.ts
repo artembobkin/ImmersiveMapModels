@@ -23,6 +23,9 @@ export function describe(project: Project) {
   return { name: project.name, houses };
 }
 
+/** The houses `ids` of one cell. The caller chose them, by the first zoom
+ * each had when its block was published and by the cell's limit, and that
+ * choice is not made again here: the thresholds may have moved since. */
 export function buildCell(module: WebAssembly.Module, projects: Project[], z: HouseZoom, x: number, y: number, ids: string[]) {
   if (!ids.length || ids.length > houseLimit(z)) throw new Error("Invalid procedural cell size at zoom " + z);
   initSync({ module });
@@ -30,7 +33,7 @@ export function buildCell(module: WebAssembly.Module, projects: Project[], z: Ho
   const items: Parameters<typeof streams>[1] = [];
   for (const p of projects) {
     for (const place of owners(p)) {
-      if (!wanted.has(place.id) || z < firstHouseZoom(place)) continue;
+      if (!wanted.has(place.id)) continue;
       const a = address(place, z);
       if (a.x !== x || a.y !== y) throw new Error("Misplaced house " + place.id);
       items.push({ place, ...mapHouse(place.house, z, cells) });
