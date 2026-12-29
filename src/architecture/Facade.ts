@@ -2,6 +2,7 @@ import type { V3 } from "../render/Camera.ts";
 import { roomHash } from "../render/WindowLights.ts";
 import { floorBase, openingSize, type House, type Opening } from "./Layout.ts";
 import { awning, brass, cream, iron, paint, palette, rail, tint, type Paint } from "./Materials.ts";
+import { paintedGrid } from "./Painted.ts";
 import { room } from "./Rooms.ts";
 import type { Frame } from "./Mesh.ts";
 
@@ -12,7 +13,7 @@ const glass = [0x416688, 0x54819d, 0x405976, 0x72a3b5, 0x527994, 0x367491].map((
 /** A single cell fills its entire piece of the wall. The arch and its
  * surround use the same divisions, from lower left counter-clockwise. */
 function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: number, top: number,
-  sill: number, head: number, width: number, kind: Opening, detail: Detail, pane: Paint) {
+  sill: number, head: number, width: number, kind: Opening, detail: Detail, pane: Paint, modular: boolean) {
   const x = (a + b) / 2, l = x - width / 2, r = x + width / 2;
   const { trim, sash, door } = palette(h);
   const entry = kind === "door", store = kind === "store", factory = kind === "factory";
@@ -21,10 +22,12 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
   const count = rise ? (detail === 3 ? 8 : detail ? 4 : 3) : 1;
   const contour = (inset: number, z: number): V3[] => {
     const dx = width / 2 - inset;
+    // A proportional arch scales to every opening with one mesh.
+    const arch = modular && rise ? (head - sill - 2 * inset) * 0.26 : rise;
     const points: V3[] = [[x - dx, sill + inset, z], [x + dx, sill + inset, z]];
     for (let i = 0; i <= count; i++) {
       const t = Math.PI * i / count;
-      points.push([x + Math.cos(t) * dx, head - inset - rise * (1 - Math.sin(t)), z]);
+      points.push([x + Math.cos(t) * dx, head - inset - arch * (1 - Math.sin(t)), z]);
     }
     return points;
   };
@@ -89,7 +92,7 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
     else f.moulding(trim, x, head + 0.095, 0, width + 0.28, 0.19, 0.19);
     if (!entry) f.moulding(trim, x, sill - 0.075, 0, width + 0.29, 0.15, 0.24);
   } else if (!entry && !store) {
-    f.panel(trim, l - 0.09, r + 0.09, sill - 0.13, sill, 0.036);
+    f.panel(trim, l - 0.09, r + 0.09, sill - 0.13, sill + (modular && !cut ? 0.03 : 0), 0.036);
   }
 }
 
@@ -137,10 +140,18 @@ function stoop(f: Frame, x: number, w: number, trim: Paint, detail: Detail) {
 
 /** Original centre and span stay fixed, including at stepped upper floors. */
 export function facade(f: Frame, h: House, width: number, from: number, to: number,
-  first: number, last: number, side: "street" | "rear" | "side", detail: Detail, seed: number, compact = false) {
+  first: number, last: number, side: "street" | "rear" | "side", detail: Detail, seed: number, compact = false, modular = false) {
   const { style } = h, { trim, wall } = palette(h);
   const street = side === "street", bays = street ? h.bays : side === "rear" ? h.rearBays : h.sideBays;
   const window = street && !(compact && style.street.window === "arch") ? style.street.window : "sash";
+  if (modular && !detail) {
+    // One grid per floor height replaces an entire wall of separate panes.
+    // The main entrance and storefront retain their own geometry.
+    if (!street && !first) paintedGrid(f, h, width, bays, 0, 1, window, from, to);
+    paintedGrid(f, h, width, bays, first || 1, last, window, from, to);
+    if (!street || first) return;
+    last = 1;
+  }
   const step = (width - 0.72) / bays, origin = -width / 2 + 0.36;
   const door = style.ground.door === "left" ? 0 : bays - 1;
   if (detail < 2) f.panel(wall, from, to, floorBase(h, first), floorBase(h, last));
@@ -154,9 +165,12 @@ export function facade(f: Frame, h: House, width: number, from: number, to: numb
       const a = origin + i * step, b = a + step, x = (a + b) / 2;
       const pane = glass[roomHash(i, row, seed) % glass.length]!;
       const kind = ground && i === door ? "door" : ground && style.ground.kind === "shop" ? "store" : window;
-      const { raised, sill, head, width: w } = openingSize(h, kind, step, row, street);
+      const { raised, sill, head, width } = openingSize(h, kind, step, row, street);
+      // Stock reveals in 20 cm sizes keep the original bay centres and
+      // fit inside the survey. Flat panes scale without a size catalogue.
+      const w = modular && detail >= 2 ? Math.floor(width * 5) / 5 : width;
       const address = room(h, f, step, i, row, ground && (kind === "door" || kind === "store") ? kind : street ? h.style.street.window : "sash");
-      opening(f, h, wall, a, b, base, top, sill, head, w, kind, detail, { ...pane, room: address });
+      opening(f, h, wall, a, b, base, top, sill, head, w, kind, detail, { ...pane, room: address }, modular);
       if (ground && kind !== "door" && detail >= 2) {
         f.block(tint(trim, 0.83), x, 0.14, 0.055, step, 0.28, 0.11, true);
         if (raised) {

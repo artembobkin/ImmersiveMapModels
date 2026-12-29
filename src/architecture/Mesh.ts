@@ -291,6 +291,37 @@ export class Frame {
     this.add(p, shape, from, [thickness, thickness, thickness]);
   }
 
+  /** One placement for the handrail and five posts of a fire escape. */
+  guardrail(p: Paint, x: number, y: number, z: number, width: number) {
+    const shape = this.geo.forms.get("guardrail", () => {
+      const form = empty();
+      append(form, [[0, 0.96, 0], [1, 0.96, 0], [1, 1.06, 0], [0, 1.06, 0]]);
+      for (let i = 0; i <= 4; i++) {
+        const a = 0.98 * i / 4, b = a + 0.02;
+        append(form, [[a, 0.08, 0], [b, 0.08, 0], [b, 0.96, 0], [a, 0.96, 0]]);
+      }
+      return form;
+    });
+    this.add(p, shape, [x - width / 2, y, z], [width, 1, 1]);
+  }
+
+  /** A repeatable flight between two landings. Each tread has just its
+   * top and street edge. Turning the whole flight also swaps the edge,
+   * so keep the two directions as separate prototypes. */
+  flight(p: Paint, x: number, y: number, z: number, run: number, rise: number, depth: number) {
+    const right = run > 0;
+    const shape = this.geo.forms.get(right ? "flight:right" : "flight:left", () => {
+      const form = empty(), n = 9;
+      for (let i = 0; i < n; i++) {
+        const a = i / n, b = (i + 1) / n, h = (right ? i + 1 : n - i) / (n + 1);
+        append(form, [[a, h, 1], [b, h, 1], [b, h, 0], [a, h, 0]]);
+        append(form, [[a, h - 0.021, 1], [b, h - 0.021, 1], [b, h, 1], [a, h, 1]]);
+      }
+      return form;
+    });
+    this.add(p, shape, [x - Math.abs(run) / 2, y, z - depth], [Math.abs(run), rise, depth]);
+  }
+
   /** A straight cylinder shares one form across heights and radii. */
   drum(p: Paint, cx: number, cy: number, cz: number, radius: number, cap: number, height: number, count: number): void {
     const sy = radius === cap ? height : radius;

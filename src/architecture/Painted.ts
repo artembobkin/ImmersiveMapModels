@@ -9,26 +9,25 @@ import { floorBase, openingSize, type House, type Opening } from "./Layout.ts";
 import { awning, felt, iron, paint, palette, tint, wood } from "./Materials.ts";
 import { type Forms, Frame, Geometry } from "./Mesh.ts";
 
+/** Clip at actual wall edges (including rounded returns) without
+ * stretching the grid or moving a room to another lighting cell. */
+export function paintedGrid(frame: Frame, h: House, span: number, count: number,
+  first: number, last: number, kind: Opening, from = -span / 2, to = span / 2) {
+  if (first >= last) return;
+  const cell = (span - 0.72) / count, origin = -span / 2 + 0.36;
+  const { sill, head, base, top } = openingSize(h, kind, cell, first, frame.cos === 1);
+  const shift = 0.5 - ((sill + head) / 2 - base) / (top - base);
+  const { u, v, shape, lamp } = room(h, frame, cell, 0, first, kind);
+  const glass = kind === "store" ? 0x355572 : kind === "factory" ? 0x426885 : 0x4e7794;
+  frame.painted(palette(h).wall, from, to, base, floorBase(h, last),
+    u + (from - origin) / cell, u + (to - origin) / cell, v + shift, v + last - first + shift, shape, glass, lamp);
+}
+
 export function paintedHouse(h: House, zoom: 12 | 13, setback: number, forms: Forms): Geometry {
   const { width, depth, height, groundHeight, floors, style, step, storey, bays, pitch } = h;
   const { wall, door, trim, crown } = palette(h), body = paint(wall.colour);
   const g = new Geometry(forms), f = new Frame(g);
   const half = width / 2, upper = floors - step, shoulder = height - step * storey, front = step ? -setback : 0;
-
-  // The 36 cm jambs remain outside the bay grid. Limit the width after
-  // quantisation so neither end can show a sliver of the next window.
-  function grid(frame: Frame, span: number, count: number, first: number, last: number,
-    kind: Opening, from = 0, to = count) {
-    const cell = (span - 0.72) / count, margin = 0.36 / cell;
-    const a = from ? from : -margin, b = to === count ? count + margin : to;
-    const { sill, head, base, top } = openingSize(h, kind, cell, first, frame === f);
-    const shift = 0.5 - ((sill + head) / 2 - base) / (top - base);
-    const { u, v, shape, lamp } = room(h, frame, cell, 0, first, kind);
-    const origin = -span / 2 + 0.36;
-    const glass = kind === "store" ? 0x355572 : kind === "factory" ? 0x426885 : 0x4e7794;
-    frame.painted(wall, origin + a * cell, origin + b * cell, base, floorBase(h, last),
-      u + a, u + b, v + shift, v + last - first + shift, shape, glass, lamp);
-  }
 
   // Preserve the side of the entrance even for a two-bay shop. Give the
   // door its own patch of masonry so it cannot have a window behind it.
@@ -36,7 +35,7 @@ export function paintedHouse(h: House, zoom: 12 | 13, setback: number, forms: Fo
   const entry = openingSize(h, "door", pitch, 0, true), x = edge + (left ? -1 : 1) * pitch / 2, w = entry.width / 2;
   const shop = style.ground.kind === "shop";
   f.panel(body, left ? -half : edge, left ? edge : half, 0, groundHeight);
-  grid(f, width, bays, 0, 1, shop ? "store" : style.street.window, left ? 1 : 0, left ? bays : bays - 1);
+  paintedGrid(f, h, width, bays, 0, 1, shop ? "store" : style.street.window, left ? edge : -half, left ? half : edge);
   f.panel(door, x - w, x + w, entry.sill, entry.head, 0.024);
   if (entry.raised) f.panel(trim, x - w - 0.12, x + w + 0.12, 0, entry.sill, 0.024);
   const entrance = room(h, f, pitch, left ? 0 : bays - 1, 0, "door");
@@ -50,14 +49,14 @@ export function paintedHouse(h: House, zoom: 12 | 13, setback: number, forms: Fo
     const a = -half + 0.42 + (left ? pitch : 0), b = half - 0.42 - (left ? 0 : pitch);
     f.panel(paint(awning[style.ground.awning]), a, b, 2.78, 3.57, 0.052);
   }
-  grid(f, width, bays, 1, upper, style.street.window);
-  if (step) grid(f.wall(0, front), width, bays, upper, floors, style.street.window);
+  paintedGrid(f, h, width, bays, 1, upper, style.street.window);
+  if (step) paintedGrid(f.wall(0, front), h, width, bays, upper, floors, style.street.window);
 
   function other(frame: Frame, span: number, count: number, first: number, last: number, glazed: boolean) {
     if (!glazed) frame.panel(body, -span / 2, span / 2, floorBase(h, first), floorBase(h, last));
     else {
-      if (!first) grid(frame, span, count, 0, 1, "sash");
-      grid(frame, span, count, first || 1, last, "sash");
+      if (!first) paintedGrid(frame, h, span, count, 0, 1, "sash");
+      paintedGrid(frame, h, span, count, first || 1, last, "sash");
     }
   }
   other(f.wall(0, -depth, 2), width, h.rearBays, 0, floors, true);

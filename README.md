@@ -61,8 +61,8 @@ work without an account and stay off the map.
 
 For a block of typical houses on existing footprints, use `nyc_block`.
 It saves an editable recipe and per-house OSM placement. The [recipe
-guide](docs/nyc.md) covers Swift previews and explicit publication to a
-separate layer or to the map.
+guide](docs/nyc.md) covers local Swift studies and explicit publication
+to the map's ordinary building tiles.
 
 ```sh
 ./immersive nyc '{"name":"brooklyn","viewer":"en"}' --file recipe=examples/brooklyn.nyc

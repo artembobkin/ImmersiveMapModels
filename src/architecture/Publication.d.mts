@@ -8,7 +8,9 @@ export interface SiteBox {
   width: number;
   depth: number;
   height: number;
+  firstZoom: 13 | 14 | 15 | 16;
 }
+export function houseLimit(z: number): number;
 export function describe(project: unknown): { name: string; houses: SiteBox[] };
 export function buildCell(module: WebAssembly.Module, projects: unknown[], z: number, x: number, y: number, ids: string[]): {
   models: Uint8Array;

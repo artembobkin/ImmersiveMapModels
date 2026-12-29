@@ -8,11 +8,12 @@ import { felt, palette, tint, type Paint } from "./Materials.ts";
 import { Forms, Frame, Geometry } from "./Mesh.ts";
 import { paintedHouse } from "./Painted.ts";
 
-// The procedural layer has its own overview below the landmark archive.
+// Standalone studies can inspect all drawings, including the low-detail
+// fallback. Map exports use the footprint threshold in Tiles.firstHouseZoom.
 export const nycZooms = [12, ...modelZooms] as const;
 export type NycZoom = (typeof nycZooms)[number];
 
-interface Quality { street: Detail; secondary: Detail; fixtures: Detail; arc: number }
+interface Quality { street: Detail; secondary: Detail; fixtures: Detail; arc: number; modular?: boolean }
 interface Corner { x: number; z: number; nx: number; nz: number }
 
 /** A tangent quarter circle at each free end. Party walls meet exactly. */
@@ -43,18 +44,42 @@ function band(f: Frame, ring: Corner[], base: number, top: number, p: Paint) {
   });
 }
 
+// Tile decks of different lengths share a centre rectangle. Each free
+// end adds a narrow strip and two sectors. The arc and the wall use the
+// exact same points, even when one side touches the next house.
+function deck(f: Frame, h: House, ring: Corner[], level: number, p: Paint, q: Quality, bottom = false) {
+  const face = (corners: Corner[]) => {
+    const points = corners.map((c) => at(c, level));
+    f.face(p, bottom ? points.reverse() : points);
+  };
+  if (!q.modular || ring.length === 4) return face(ring);
+  const r = h.right ? 1 : q.arc + 1, l = h.left ? 1 : q.arc + 1;
+  face([ring[0]!, ring[2 * r - 1]!, ring[2 * r]!, ring[2 * (r + l) - 1]!]);
+  function end(start: number, n: number) {
+    if (n === 1) return;
+    const near = ring.slice(start, start + n), far = ring.slice(start + n, start + 2 * n);
+    const a = near[n - 1]!, b = far[0]!;
+    const c = { ...b, x: far[n - 1]!.x }, d = { ...a, x: near[0]!.x };
+    face([a, b, c, d]);
+    face([d, ...near]);
+    face([c, ...far]);
+  }
+  end(0, r);
+  end(2 * r, l);
+}
+
 function shell(f: Frame, h: House, first: number, last: number, front: number, q: Quality, compact: boolean, eaves: number) {
   const { width, depth, left, right, style, seed } = h;
   const { wall } = palette(h), r = q.arc ? 0.32 : 0;
   const base = floorBase(h, first), top = floorBase(h, last), half = width / 2, side = depth + front;
   const a = -half + (left ? 0 : r), b = half - (right ? 0 : r);
-  facade(f.wall(0, front), h, width, a, b, first, last, "street", q.street, seed, compact);
-  facade(f.wall(0, -depth, 2), h, width, -b, -a, first, last, "rear", q.secondary, seed + 1);
+  facade(f.wall(0, front), h, width, a, b, first, last, "street", q.street, seed, compact, q.modular);
+  facade(f.wall(0, -depth, 2), h, width, -b, -a, first, last, "rear", q.secondary, seed + 1, false, q.modular);
   for (const sign of [-1, 1]) {
     const shared = sign === -1 ? left : right;
     const frame = f.wall(half * sign, front - side / 2, sign === 1 ? 1 : 3);
     if (style.sides === "windows" && !shared) {
-      facade(frame, h, side, -side / 2 + r, side / 2 - r, first, last, "side", q.secondary, seed + sign * 2);
+      facade(frame, h, side, -side / 2 + r, side / 2 - r, first, last, "side", q.secondary, seed + sign * 2, false, q.modular);
     } else {
       const end = side / 2 - (shared ? 0 : r);
       // At a party line the cornice has no lateral overhang. Its end
@@ -74,8 +99,8 @@ function shell(f: Frame, h: House, first: number, last: number, front: number, q
     u += length;
   }
   // Only the setback has a deck here. The top cornice carries the roof.
-  if (last < h.floors) f.face(felt, ring.map((p) => at(p, top)));
-  if (!first) f.face(felt, ring.map((p) => at(p, 0)).reverse());
+  if (last < h.floors) deck(f, h, ring, top, felt, q);
+  if (!first && !q.modular) f.face(felt, ring.map((p) => at(p, 0)).reverse());
 }
 
 const setback = 1.8;
@@ -112,14 +137,17 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
     return g;
   }
   // Abutting courses share an elevation and a single horizontal face.
-  const course = (p: Paint, base: number, top: number, over: number, deck?: Paint) => {
+  const course = (p: Paint, base: number, top: number, over: number, roofPaint?: Paint) => {
     const ring = perimeter(h, front, 0.32, q.arc, over);
     band(f, ring, base, top, p);
-    f.face(p, ring.map((c) => at(c, base)).reverse());
-    if (deck) f.face(deck, ring.map((c) => at(c, top)));
+    deck(f, h, ring, base, p, q, true);
+    if (roofPaint) deck(f, h, ring, top, roofPaint, q);
   };
   const cap = plain ? 0.15 : 0.33;
-  if (detailed) {
+  if (q.modular) {
+    // A single closed cornice without the nearly coplanar roof box.
+    course(crown, eaves, height + 0.255, cap, felt);
+  } else if (detailed) {
     const outer = perimeter(h, front, 0.32, q.arc, 0.06), inner = perimeter(h, front, 0.32, q.arc, -0.19);
     band(f, outer, height, height + 0.38, crown);
     band(f, [...inner].reverse().map((p) => ({ ...p, nx: -p.nx, nz: -p.nz })), height, height + 0.38, crown);
@@ -144,8 +172,8 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
   }
   if (q.street === 3) f.moulding(trim, 0, groundHeight - 0.05, 0, width - 0.35, 0.22, 0.26);
   else f.block(trim, 0, groundHeight - 0.05, 0.1, width - 0.35, 0.22, 0.2, true);
-  escape(f, h, q.fixtures);
-  roof(f, h, q.fixtures, detailed);
+  escape(f, h, q.fixtures, q.modular);
+  roof(f, h, q.fixtures, detailed && !q.modular);
   return g;
 }
 
@@ -169,4 +197,49 @@ export function compile(h: House, zoom: NycZoom, forms = new Forms()): Geometry 
   const light = draw(h, grades.at(-1)!, forms, true);
   if (light.count > budget[zoom]) throw new Error(`${h.id}: facade exceeds ${budget[zoom]} triangles at zoom ${zoom}.`);
   return light;
+}
+
+// A street study can spend its budget on one facade. On the map every
+// neighbour shares a frame. Limit both submitted triangles (including
+// repetitions) and placement records, before the tile reaches the GPU.
+export const mapLimits = {
+  13: { houses: 1280, triangles: 40, parts: 20 },
+  14: { houses:  640, triangles: 50, parts: 25 },
+  15: { houses:  320, triangles: 224, parts: 72 },
+  16: { houses:  160, triangles: 768, parts: 160 },
+} as const;
+export type HouseZoom = keyof typeof mapLimits;
+export const houseLimit = (z: number): number => mapLimits[z as HouseZoom]?.houses ?? 0;
+
+const mapGrades: Record<15 | 16, Quality[]> = {
+  15: [{ street: 0, secondary: 0, fixtures: 0, arc: 1 }],
+  16: [
+    { street: 2, secondary: 0, fixtures: 1, arc: 2 },
+    { street: 1, secondary: 0, fixtures: 1, arc: 2 },
+    { street: 2, secondary: 0, fixtures: 0, arc: 2 },
+    { street: 1, secondary: 0, fixtures: 0, arc: 2 },
+    { street: 0, secondary: 0, fixtures: 0, arc: 1 },
+  ],
+};
+
+// Keep a complete painted house if even the simplest trim would overflow.
+// Both streams use the same room addresses for the night lights.
+export function mapHouse(h: House, z: HouseZoom, forms: Forms, painted?: Geometry) {
+  let fallback = painted ?? paintedHouse(h, z === 13 ? 12 : 13, setback, forms);
+  const limit = mapLimits[z];
+  const fits = (g: Geometry) => g.count <= limit.triangles && g.parts.length <= limit.parts;
+  // A tank's triangular cap can fit the triangle limit yet use too many
+  // placements. Drop the roof detail before giving up a complete street.
+  if (!fits(fallback) && z > 13) fallback = paintedHouse(h, 12, setback, forms);
+  if (!fits(fallback)) throw new Error(`${h.id}: painted facade exceeds the map budget at zoom ${z}.`);
+  if (z === 15 || z === 16) {
+    for (const q of mapGrades[z]) {
+      // Arches share a scaled profile. Use a framed pane there instead
+      // of cutting a different curve into each bay of masonry.
+      if (q.street === 2 && h.style.street.window === "arch") continue;
+      const geometry = draw(h, { ...q, modular: true }, forms);
+      if (fits(geometry)) return { geometry, fallback };
+    }
+  }
+  return { geometry: fallback, fallback };
 }

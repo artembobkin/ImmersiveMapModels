@@ -68,9 +68,10 @@ building workflow below.
 For typical housing on a block of existing NYC footprints, use
 `./immersive nyc_block` as in [the recipe guide](docs/nyc.md). Show the
 result in chat and keep the surveyed placement file with its recipe.
-Only publish a surveyed block when asked. Use `nyc_publish` with the
-requested target, `preview` for the separate layer or `map` for the shared
-map. A private local preview needs neither a key nor a publication.
+Only publish a surveyed block when asked. Use `nyc_publish` with the block
+name for the shared building tiles. A private local study needs neither a
+key nor a publication. Open a published block with the Swift launcher's
+`--server` option to see it on the map.
 
 ## Buildings
 

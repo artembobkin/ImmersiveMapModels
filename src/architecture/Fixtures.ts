@@ -3,17 +3,23 @@ import { felt, iron, paint, palette, rail, tint, wood, zinc } from "./Materials.
 import type { Frame } from "./Mesh.ts";
 import type { Detail } from "./Facade.ts";
 
-export function escape(f: Frame, h: House, detail: Detail) {
+export function escape(f: Frame, h: House, detail: Detail, modular = false) {
   const where = h.style.escape;
   if (where === "none") return;
   const { pitch, bays, groundHeight, floors, storey } = h;
   const pair = where === "left" ? 0 : where === "right" ? bays - 2 : Math.floor((bays - 2) / 2);
   const x = (pair + 1 - bays / 2) * pitch, width = Math.min(2 * pitch - 0.28, pitch + 2.06);
-  const dx = width / 2 - 0.44, depth = 1.2;
+  // Standard flights fit inside the landing. Scaling the run, rise and
+  // thickness together gives every storey the same small set of bars.
+  const reach = width / 2 - 0.44, depth = 1.2;
+  const dx = modular ? Math.floor(reach * 8 / storey) * storey / 8 : reach;
+  const scale = modular ? storey / 3.15 : 1;
   for (let i = 0; i < floors - 1; i++) {
     const y = groundHeight + storey * i + 0.09;
     f.block(iron, x, y, depth / 2, width, 0.17, depth, true);
-    if (detail) {
+    if (modular && detail) {
+      f.guardrail(iron, x, y, depth, width);
+    } else if (detail) {
       f.block(rail, x, y + 1.01, depth, width, 0.1, 0.1);
       const runs = detail >= 2 ? Math.ceil(width / 0.4) : 3;
       for (let j = 0; j <= runs; j++) {
@@ -26,9 +32,10 @@ export function escape(f: Frame, h: House, detail: Detail) {
     }
     if (i >= floors - 2) continue;
     const run = i % 2 ? dx : -dx;
-    f.bar(iron, [x - run, y, 0.99], [x + run, y + storey, 0.99], 0.18);
+    f.bar(iron, [x - run, y, 0.99], [x + run, y + storey, 0.99], 0.18 * scale);
     if (detail >= 1) {
-      f.bar(rail, [x - run, y + 0.91, 0.99], [x + run, y + storey + 0.91, 0.99], 0.078);
+      if (modular) f.flight(rail, x, y, 1.11, 2 * run, storey, 0.8);
+      f.bar(rail, [x - run, y + 0.91, 0.99], [x + run, y + storey + 0.91, 0.99], 0.078 * scale);
       if (detail >= 2) {
         f.bar(iron, [x - run, y, 0.3], [x + run, y + storey, 0.3], 0.14);
         const count = 11;

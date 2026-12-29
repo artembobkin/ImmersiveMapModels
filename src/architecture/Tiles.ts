@@ -5,13 +5,13 @@ import { placement, type Place } from "./Project.ts";
 import { extent, includeModelBounds, putTogether, readPiece } from "../archive/PieceTile.ts";
 import { tileOf } from "../map/TileGrid.ts";
 import type { V3 } from "../render/Camera.ts";
-import { shadowOf, type NycZoom } from "./Compiler.ts";
+import { houseLimit, mapHouse, shadowOf, type HouseZoom, type NycZoom } from "./Compiler.ts";
 import { instances, material, srgb, type Owner } from "./Instances.ts";
 import type { House } from "./Layout.ts";
 import { rotate, vertex, type Geometry } from "./Mesh.ts";
 
 export interface Level { z: NycZoom; models: Geometry[] }
-interface Located extends Owner { osm?: string; latitude: number; longitude: number; fallback: Geometry; caster: Geometry }
+interface Located extends Owner { osm?: string; latitude: number; longitude: number; fallback: Geometry }
 const circumference = 40_075_016.686, rad = Math.PI / 180;
 
 function join(a: Uint8Array, b: Uint8Array) {
@@ -80,10 +80,10 @@ function compact(owner: Located, z: number, x: number, y: number) {
       glass.push(r, g, b);
     }
   }
-  // Legacy readers get the same inexpensive shadow as an ordinary v7
-  // shadow mesh. Metal draws only the placements for an instanced owner.
+  // Surveyed lots already cast via their ordinary extrusion. Only a
+  // freestanding design needs its own depth-only parts and v7 shadow.
   const shadow: number[] = [];
-  for (const part of owner.caster.parts) for (const i of part.form.indices) shadow.push(...xyz(vertex(part, i).position));
+  for (const part of owner.caster?.parts ?? []) for (const i of part.form.indices) shadow.push(...xyz(vertex(part, i).position));
   const piece = readPiece(bakeFaces(z, x, y, owner.id, owner.latitude, owner.longitude, 15, owner.osm ? [owner.osm] : [],
     positions, normals, colours, new Uint8Array(colours.length).fill(255), lights, walls, windows, glass, table, shadow));
   if (owner.geometry !== owner.fallback) {
@@ -116,21 +116,34 @@ export function address(p: Placed, z: NycZoom) {
   return { z, x, y, cell: z + "/" + x + "/" + y };
 }
 
+// Keep neighbouring placements contiguous inside each prototype run.
+// The renderer culls Morton-ordered cells (2, 4 or 8 per side). A single
+// finer ordering has the same prefixes for all three and for quarters.
+function spatialOrder([x, y]: V3) {
+  const cell = (v: number) => Math.max(0, Math.min(7, Math.floor(8 * v / extent)));
+  const col = cell(x), row = cell(y);
+  let key = 0;
+  for (let i = 0; i < 3; i++) key |= ((col >> i) & 1) << (2 * i) | ((row >> i) & 1) << (2 * i + 1);
+  return key;
+}
+
 // One complete model field and one instance stream for all owners of the
-// cell. The same writer serves the preview and the server's archive.
+// cell. The same writer serves the local export and the server's archive.
 export function streams(cell: ReturnType<typeof address>, houses: { place: Placed; geometry: Geometry; fallback: Geometry }[]) {
   const { z, x, y } = cell, side = 2 ** z;
+  if (houses.length > houseLimit(z)) throw new Error("Too many procedural houses in " + cell.cell);
   const owners = houses.map(({ place, geometry, fallback }): Located => {
     const { house, latitude, longitude, cos, sin, id, osm } = place;
     const u = (longitude + 180) / 360 * side - x;
     const v = (1 - Math.asinh(Math.tan(latitude * rad)) / Math.PI) * side * 0.5 - y;
     return { id, osm, geometry, fallback, latitude, longitude, cos, sin, height: house.height,
-      caster: shadowOf(house, z, geometry.forms), origin: [u * extent, (1 - v) * extent, 0],
+      caster: osm ? undefined : shadowOf(house, z === 13 ? 12 : z, geometry.forms), origin: [u * extent, (1 - v) * extent, 0],
       units: side * extent / (circumference * Math.cos(latitude * rad)) };
   });
+  owners.sort((a, b) => spatialOrder(a.origin) - spatialOrder(b.origin));
   const models = putTogether(z, x, y, owners.map((h) => compact(h, z, x, y)))!;
   const { bytes, count, forms, vertices } = instances(owners);
-  const shadows = owners.reduce((n, h) => n + h.caster.parts.length, 0);
+  const shadows = owners.reduce((n, h) => n + (h.caster?.parts.length ?? 0), 0);
   return { path: "buildings/2/" + cell.cell + ".mvt", houses: owners.length, count: count - shadows, shadows, forms, vertices,
     models, instances: bytes };
 }
@@ -140,16 +153,33 @@ export function pack(cell: Parameters<typeof streams>[0], houses: Parameters<typ
   return { ...stats, data: join(field(16, models), field(17, instances)) };
 }
 
+/** At overview scales keep small houses in the ordinary blocks. Estimate
+ * the roof and one wall in a 512-pixel Mercator tile. A long, narrow
+ * shed should not qualify on its roof alone. Use the same threshold for
+ * the entire building, including replacement marks across tile seams. */
+export function firstHouseZoom({ house, latitude }: Placed): HouseZoom {
+  const span = circumference * Math.cos(latitude * rad);
+  const { width, depth, height } = house, side = Math.min(width, depth);
+  const area = width * depth + side * height;
+  for (const z of [13, 14, 15] as const) {
+    const metres = span / (512 * 2 ** z);
+    if (side >= 0.9 * metres && height >= 1.1 * metres && area >= 4.5 * metres * metres) return z;
+  }
+  return 16;
+}
+
 export function buildingTiles(name: string, houses: House[], levels: Level[], at: Place, bearing: number) {
   const places = houses.map((h) => placed(h, name, at, bearing));
   const result = [];
-  for (const { z, models } of levels) {
+  for (const { z } of levels) {
+    if (z === 12) continue;
     const cells = new Map<string, { key: ReturnType<typeof address>; items: Parameters<typeof pack>[1] }>();
-    const fallback = levels.find((l) => l.z === Math.min(z, 13))!.models;
+    const fallback = levels.find((l) => l.z === (z === 13 ? 12 : 13))!.models;
     places.forEach((place, i) => {
+      if (z < firstHouseZoom(place)) return;
       const key = address(place, z);
       if (!cells.has(key.cell)) cells.set(key.cell, { key, items: [] });
-      cells.get(key.cell)!.items.push({ place, geometry: models[i]!, fallback: fallback[i]! });
+      cells.get(key.cell)!.items.push({ place, ...mapHouse(place.house, z, fallback[i]!.forms, fallback[i]!) });
     });
     for (const { key, items } of cells.values()) result.push(pack(key, items));
   }

@@ -7,7 +7,7 @@ import { generatorApi } from "./Host.ts";
 interface Receipt {
   name: string;
   site: string;
-  target: "preview" | "map";
+  target: "map";
   revision: string;
   buildings: number;
   tiles: number;
@@ -15,16 +15,17 @@ interface Receipt {
 }
 
 /** Only a surveyed recipe can be sent. An ordinary 'nyc' study has no
- * authority to cover buildings on either layer. No key enters the body. */
+ * authority to cover buildings on the map. No key enters the body. */
 export async function publishBlock(files: DiskFiles, site: string, args: Record<string, unknown>, remove: boolean) {
-  const { name, target } = args;
-  if (!validName(name) || (target !== "preview" && target !== "map") || Object.keys(args).some((k) => k !== "name" && k !== "target"))
-    throw new Error('Give only the block name and an explicit target, "preview" or "map".');
+  // Never reinterpret a former preview request as a public write.
+  const { name, target = "map" } = args;
+  if (!validName(name) || target !== "map" || Object.keys(args).some((k) => k !== "name" && k !== "target"))
+    throw new Error('Publication is on the shared map. Give a block name. For a private study use nyc.');
   const path = name + "." + target + ".receipt.json", prior = await readJSON<Receipt>(files, path);
   const revision = prior?.site === site && prior.name === name && prior.target === target ? prior.revision : undefined;
   let project: Project | undefined;
   if (remove) {
-    if (!revision) throw new Error("No publication receipt for this block on that layer and site.");
+    if (!revision) throw new Error("No publication receipt for this block on that site.");
   } else {
     const saved = await readJSON<Project>(files, name + ".project.json");
     if (!saved?.sites || saved.name !== name) throw new Error("Use nyc_block first. Only surveyed blocks can be published.");

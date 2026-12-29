@@ -43,53 +43,72 @@ node --experimental-transform-types ../WebPage/landmarks/scripts/preview-nyc.mjs
 ../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/williamsburg.published.tiles"
 ```
 
-An explicit publication request can send the surveyed recipe with the
-generator key already saved by `start`. Use the requested target only.
-`preview` feeds the separately addressed preview and `map` changes the
-shared map. A preview is visible to anyone using that tile address. No
-upload is part of building, viewing or editing the local files.
+When the person asks to publish, use the generator key saved by `start`.
+This sends the surveyed recipe to the shared map. Local edits, views and
+builds never publish. A request for the retired preview target is rejected.
 
 ```sh
-./immersive nyc_publish '{"name":"williamsburg","target":"preview"}'
+./immersive nyc_publish '{"name":"williamsburg"}'
 ```
 
-The site checks the original lots, ownership and existing models, compiles
-all five levels, then switches the selected layer to the new revision. A
-later individual model always takes precedence. The receipt in
-`NAME.TARGET.receipt.json` gives the tile template and revision. If the
-person requests removal, use `nyc_remove` with the same name and target.
-The local project remains editable.
+The site checks ownership, original lots and existing models. All relevant
+levels are prepared before the block's revision changes. An individual
+model takes precedence. Keep `NAME.map.receipt.json` for updates and
+removal. Only when asked to remove a publication, use `nyc_remove` with
+the same name. The local project stays editable.
 
-To open the published layer in Swift, give `launch.sh` the recipe's
-`.tiles` folder and the HTTPS template from the receipt. For example,
-after publishing Williamsburg to `preview`, run
+Open the published block on a Mac from the Models repository.
 
 ```sh
-../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/williamsburg.tiles" \
-  --source 'https://tiles.immersivemap.dev/buildings/preview/2/{z}/{x}/{y}.mvt'
+../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/williamsburg.tiles" --server
 ```
 
-This opens `work/nyc/williamsburg.server.app`. The builder reads the local
-tiles once to frame the views and identify the selected houses. The app
-stores only the framing, selection, name and server address. It fetches the
-buildings from the server each time it needs tiles. Reopen the app directly
-to see the layer again. Use Command-1 for the block, Command-5 for a street
-view and Command-B to switch between the hosted preview and the public map.
-This switches the actual tile source so the public view loads no preview
-geometry. In a local study Command-B only toggles the selected models.
+The launcher replaces the previous viewer and opens
+`work/nyc/williamsburg.server.app`. It reads the local tiles once to frame
+the views and identify the selected houses. The resulting app stores only
+the framing, name and selection. Swift loads each building tile from
+`/buildings/2/{z}/{x}/{y}.mvt`, the same source as the rest of the map.
 
-The Swift viewer offers fixed camera positions for zooms 11 through 16
-(Command-Option-1 through Command-Option-6). Both sources show the same
-simple blocks at zoom 11. At zoom 12 the preview shows painted houses
-in openings in the blocks. The recipe still starts at zoom 12.
+Command-Option-1 through Command-Option-6 move to the same view at zooms
+11 through 16. On the map, zooms 11 and 12 show whole blocks. From zoom 13
+a house needs 4.5 square pixels for its roof and one short wall together,
+0.9 pixels across its shorter side and 1.1 pixels of height in a 512-pixel
+Mercator tile. A house below these limits stays in the block, without a
+separate model or replacement mark. Zoom 16 includes all houses.
+
+Map tiles have their own hard limits. The triangle count includes every
+repetition, even for details that share the same mesh.
+
+| Zoom | Individual houses | Triangles per house | Placements per house | Houses per tile |
+| --- | --- | ---: | ---: | ---: |
+| 13 | Larger houses, painted windows and entrances | 40 | 20 | 1280 |
+| 14 | Painted facades with cornices and roof silhouettes | 50 | 25 | 640 |
+| 15 | Simple openings, awnings and steps | 224 | 72 | 320 |
+| 16 | Rounded edges, recessed openings and roof details | 768 | 160 | 160 |
+
+Trim is simplified first. If the model still exceeds either limit, a
+complete painted facade with the same storeys and night lights takes its
+place. A surveyed house uses its footprint's existing shadow. At zooms
+15 and 16 one painted grid per floor height covers the back and each
+windowed side. The smaller details on the street face use shared forms.
+Order within each form follows the same spatial cells as the renderer.
+
+Swift admits at most 150,000 triangles, 32,768 placements, 512 forms and
+4 MiB of placement and prototype data per tile for instancing. Over this
+limit it uses the painted geometry already in the tile. The shared frame
+limits for these houses are 320,000 triangles, 65,536 placements and
+1,024 instanced draw calls. The count reserves both shadow passes when
+needed and allows for groups split by visibility. Visible tiles come
+first, nearest first within each group. If a tile no longer fits, its
+ordinary buildings remain visible. Independent landmarks keep drawing.
 
 Command-I toggles frame statistics. Command-6 starts or stops an 18-second
-flight from the overview to street level. With statistics visible, complete
-the route once for each source to compare the average rate of frames
-submitted to Metal. A new lighting mode, label setting or window size
-clears the comparison. An idle map keeps the last sample on screen.
+flight from the overview to the street. Command-B hides or shows the
+selected models in the same tiles. Complete the route in both states to
+compare frames submitted to Metal. This compares drawing with the same
+source and cache. Changing the lighting, labels or window size resets the
+comparison. The viewer keeps the last sample visible while idle.
 A selection spanning multiple projects opens with statistics visible.
-The viewer only flies when asked.
 
 ## Build and review
 
@@ -193,7 +212,7 @@ by default. Give 1 to 12 metres to leave space before a subsequent building.
 them and set `escape` to `"none"` on this style. A fire escape needs a
 continuous street wall. Round corners occur only on free ends.
 
-## One recipe at five zooms
+## Five local design views
 
 Choose each house once. All levels share the lot, storeys, upper setback,
 bay centres, entrance side and colours. Only the representation changes.
@@ -244,7 +263,7 @@ the images. A viewer that only receives the GLB cannot fetch the two images.
 ## Local building tiles in Swift
 
 Supply `at: [latitude, longitude]` to write `name.tiles/manifest.json` and
-`buildings/2/{z}/{x}/{y}.mvt` for zooms 12 to 16. The point is the centre
+`buildings/2/{z}/{x}/{y}.mvt` at a house's visible zooms from 13 to 16. The point is the centre
 of the street frontage. `bearing` turns the street's +X axis clockwise
 from east. The default 0 puts the fronts to the south. Each house belongs
 to the tile containing its own front centre. Pass `at` again to update the
@@ -289,8 +308,8 @@ tiles. Keep these files out of landmark finish, upload and publish.
 A building MVT keeps the painted fallback and each house's identity and
 bounds in field 16 (IMMT v7). Field 17 (IMSI v1) stores a single block
 per distinct form in that tile and 64 bytes per placement. Runs group
-instances by form and owner, with separate depth-only runs for the simple
-shadow volumes. The engine can draw the painted model when field 17 is
+instances by form and owner. Standalone houses on empty ground also
+carry separate depth-only runs for their simple shadow volumes. The engine can draw the painted model when field 17 is
 absent or unreadable. Swift shares identical prototype buffers across
 resident tiles and zooms.
 
