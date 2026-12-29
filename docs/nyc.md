@@ -13,6 +13,8 @@ real building use the building workflow. Nothing here uploads models.
 ./immersive nyc '{"name":"orchard","yaw":0,"pitch":0}'
 ./immersive nyc '{"name":"orchard","yaw":145,"pitch":30,"zoom":15}'
 ./immersive nyc '{"name":"brooklyn","size":1600,"viewer":"ru"}' --file recipe=examples/brooklyn.nyc
+./immersive nyc '{"name":"brooklyn","zoom":12}'
+./immersive nyc '{"name":"brooklyn","zoom":13,"viewer":"ru"}'
 ./immersive nyc '{"name":"widths","yaw":-12,"pitch":12}' --file recipe=examples/widths.nyc
 ```
 
@@ -20,20 +22,22 @@ Put new recipes under `work/nyc/` or pass their text as the JSON field
 `recipe`. Use a different project `name` for each design. The default name
 is `street`. With no recipe the command rebuilds the saved source of that
 name. With a recipe it replaces that design on a successful build.
-`check:true` compiles all four levels and reports the counts without writing.
+`check:true` compiles all five levels and reports the counts without writing.
 
 Open the printed PNG. Review the street, free ends, roof, rear and joins.
 `yaw` in degrees runs from -360 to 360, with 0 facing the street, 90 from
 the right, 180 from the rear. `pitch` runs from 0 at street level to 90
 directly above. Defaults are -29 and 24. `size` is image width in pixels,
-320 to 2048, default 1200. `zoom` selects a preview from 13 to 16, default 16.
+320 to 2048, default 1200. `zoom` selects a preview from 12 to 16, default 16.
 Inspect the result again after edits.
 
 An optional `viewer` of `"en"` or `"ru"` also writes a portable HTML copy
 for offline inspection with WebGL 2. Drag to orbit, Shift-drag to move,
-use the wheel or +/- to magnify. Compare the four meshes, change the sun
-direction, toggle relief and read the recipe. The HTML contains one copy of
-each shared map and all four GLBs. It is a snapshot. Request it again when
+use the wheel or +/- to magnify. The viewer opens at the requested level.
+The five zoom buttons keep the camera in place so you can compare the
+facades. Change the sun direction, toggle relief on levels 14 to 16 or read
+the recipe. The HTML contains one copy of each shared map and all five
+GLBs. It is a snapshot. Request it again when
 revising a design. The regular PNG preview works without a GPU.
 
 ## Language, version 1
@@ -98,19 +102,43 @@ by default. Give 1 to 12 metres to leave space before a subsequent building.
 them and set `escape` to `"none"` on this style. A fire escape needs a
 continuous street wall. Round corners occur only on free ends.
 
+## One recipe at five zooms
+
+Choose each house once. All levels share the lot, storeys, upper setback,
+bay centres, entrance side and colours. Only the representation changes.
+
+| Zoom | What the local constructor draws |
+| --- | --- |
+| 12 | Painted windows, storefronts, doors and awning colours. No roof equipment. |
+| 13 | The painted facades plus cornices, entrance details and a simple water tank where specified. |
+| 14 | Flat window panes, masonry, stepped entrances, awnings, fire escapes and roof equipment. |
+| 15 | Frames, rails and recessed openings where the budget permits. |
+| 16 | Rounded edges, window trim, stairs, finer metalwork and rooftop details. |
+
+The local overview at 12 is for design work. Model tiles on the map still
+start at 13. Both distant levels stay within 50 triangles per house. The
+rear has its own window grid. Free ends follow `sides`, party walls stay blank.
+
 ## Output
 
 In `work/nyc/`, each `name.z<zoom>.glb` contains a named node per house.
 Coordinates are metres, +X along the street, +Y up, +Z towards the viewer
 from the street facade. Ordinary per-house budgets apply. The compiler
 keeps the same bays on the facade meshes, dropping secondary trim and then
-simplifying openings and roof equipment as needed. Zoom 13 is a silhouette.
+simplifying openings and roof equipment as needed.
+
+At 12 and 13 the PNG renderer and the offline viewer paint windows from
+two vertex attributes in the GLB. `_GRID` is a pair of coordinates in bays
+and storeys. `_WINDOW` holds four normalized bytes, the map's window shape
+byte (width, height and arch flag) followed by the sRGB glass colour.
+There is no per-house image. A general glTF viewer that ignores these
+attributes will omit the painted windows. Use the HTML for these levels.
 
 Keep `nyc-v1-masonry.png` and `nyc-v1-normal.png` beside the GLBs. Every
 project uses the same two 256 x 256 images. Both surfaces use repeat sampling
 at a fixed scale (2.4 m for brick, 4.8 m for stone) with different relief
-strengths. Tint comes from linear vertex colours. The silhouette has no
-textures. A viewer that only receives the GLB cannot fetch the two images.
+strengths. Tint comes from linear vertex colours. Only zooms 14 to 16 use
+the images. A viewer that only receives the GLB cannot fetch the two images.
 
 The map's landmark tiles do not carry these external texture references.
 Do not send this output through landmark finish, upload or publish.

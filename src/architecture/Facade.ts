@@ -1,12 +1,11 @@
 import type { V3 } from "../render/Camera.ts";
 import { roomHash } from "../render/WindowLights.ts";
-import type { House } from "./Layout.ts";
+import { floorBase, openingSize, type House, type Opening } from "./Layout.ts";
 import { awning, brass, cream, iron, paint, palette, rail, tint, type Paint } from "./Materials.ts";
 import type { Frame } from "./Mesh.ts";
 
 /** 0 is a pane on a distant wall, 1 a framed pane, 2 a cut, 3 a dressed reveal. */
 export type Detail = 0 | 1 | 2 | 3;
-type Opening = "sash" | "arch" | "factory" | "door" | "store";
 const glass = [0x416688, 0x54819d, 0x405976, 0x72a3b5, 0x527994, 0x367491].map((c) => paint(c, "glass"));
 
 /** A single cell fills its entire piece of the wall. The arch and its
@@ -17,8 +16,8 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
   const { trim, sash, door } = palette(h);
   const entry = kind === "door", store = kind === "store", factory = kind === "factory";
   const frame = entry ? door : store || factory ? iron : sash;
-  const rise = kind === "arch" && detail > 0 ? Math.min(width * 0.31, 0.55) : 0;
-  const count = rise ? (detail === 3 ? 8 : 4) : 1;
+  const rise = kind === "arch" ? Math.min(width * 0.31, 0.55) : 0;
+  const count = rise ? (detail === 3 ? 8 : detail ? 4 : 3) : 1;
   const contour = (inset: number, z: number): V3[] => {
     const dx = width / 2 - inset;
     const points: V3[] = [[x - dx, sill + inset, z], [x + dx, sill + inset, z]];
@@ -140,15 +139,15 @@ function stoop(f: Frame, x: number, w: number, trim: Paint, detail: Detail) {
 
 /** Original centre and span stay fixed, including at stepped upper floors. */
 export function facade(f: Frame, h: House, width: number, from: number, to: number,
-  first: number, last: number, side: "street" | "rear" | "side", detail: Detail, seed: number) {
-  const { style, storey, groundHeight } = h, { trim, wall } = palette(h);
+  first: number, last: number, side: "street" | "rear" | "side", detail: Detail, seed: number, compact = false) {
+  const { style } = h, { trim, wall } = palette(h);
   const street = side === "street", bays = street ? h.bays : side === "rear" ? h.rearBays : h.sideBays;
+  const window = street && !(compact && style.street.window === "arch") ? style.street.window : "sash";
   const step = (width - 0.72) / bays, origin = -width / 2 + 0.36;
   const door = style.ground.door === "left" ? 0 : bays - 1;
-  const start = (i: number) => i ? groundHeight + (i - 1) * storey : 0;
-  if (detail < 2) f.panel(wall, from, to, start(first), start(last));
+  if (detail < 2) f.panel(wall, from, to, floorBase(h, first), floorBase(h, last));
   for (let row = first; row < last; row++) {
-    const base = start(row), top = start(row + 1), ground = street && row === 0;
+    const base = floorBase(h, row), top = floorBase(h, row + 1), ground = street && row === 0;
     if (detail >= 2) {
       f.panel(wall, from, origin, base, top);
       f.panel(wall, -origin, to, base, top);
@@ -156,12 +155,8 @@ export function facade(f: Frame, h: House, width: number, from: number, to: numb
     for (let i = 0; i < bays; i++) {
       const a = origin + i * step, b = a + step, x = (a + b) / 2;
       const pane = glass[roomHash(i, row, seed) % glass.length]!;
-      const kind = ground && i === door ? "door" : ground && style.ground.kind === "shop" ? "store" : street ? style.street.window : "sash";
-      const raised = ground && style.ground.kind === "stoop";
-      const sill = kind === "door" ? raised ? 1.2 : 0 : kind === "store" ? 0.34 : raised ? 1.51 : base + (top - base) * 0.215;
-      const head = top - (ground ? 0.64 : 0.56);
-      const w = Math.min(step - 0.44, kind === "door" ? 1.68 : kind === "store" ? step * 0.91 :
-        kind === "factory" ? step * 0.83 : Math.min(1.85, step * 0.63));
+      const kind = ground && i === door ? "door" : ground && style.ground.kind === "shop" ? "store" : window;
+      const { raised, sill, head, width: w } = openingSize(h, kind, step, row, street);
       opening(f, h, wall, a, b, base, top, sill, head, w, kind, detail, pane);
       if (ground && kind !== "door" && detail >= 2) {
         f.block(tint(trim, 0.83), x, 0.14, 0.055, step, 0.28, 0.11, true);

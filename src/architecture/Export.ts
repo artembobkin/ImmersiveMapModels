@@ -1,6 +1,5 @@
-import type { ModelZoom } from "../archive/ModelZooms.ts";
 import { packGlb } from "../generator/ModelGlb.ts";
-import { compile } from "./Compiler.ts";
+import { compile, type NycZoom } from "./Compiler.ts";
 import type { House } from "./Layout.ts";
 import { masonry, textureNames, type Surface } from "./Materials.ts";
 
@@ -19,7 +18,7 @@ function material(surface: Surface) {
 
 /** One named node per house, one material table per street. The only images
  * in any GLB are relative URIs. Even the normal map is shared across levels. */
-export function exportStreet(houses: House[], zoom: ModelZoom) {
+export function exportStreet(houses: House[], zoom: NycZoom) {
   const accessors: object[] = [], bufferViews: object[] = [], chunks: Uint8Array[] = [], surfaces: Surface[] = [];
   let length = 0;
   function attribute(data: Float32Array | Uint16Array | Uint8Array, width: number, bounds = false) {
@@ -52,8 +51,10 @@ export function exportStreet(houses: House[], zoom: ModelZoom) {
           POSITION: attribute(new Float32Array(batch.positions), 3, true),
           NORMAL: attribute(new Float32Array(batch.normals), 3),
           COLOR_0: attribute(new Uint8Array(batch.colours), 4),
-          TEXCOORD_0: batch.uv.length ? attribute(new Float32Array(batch.uv), 2) : undefined,
+          TEXCOORD_0: batch.tangents.length ? attribute(new Float32Array(batch.uv), 2) : undefined,
           TANGENT: batch.tangents.length ? attribute(new Float32Array(batch.tangents), 4) : undefined,
+          _GRID: batch.windows.length ? attribute(new Float32Array(batch.uv), 2) : undefined,
+          _WINDOW: batch.windows.length ? attribute(new Uint8Array(batch.windows), 4) : undefined,
         },
         indices: attribute(new Uint16Array(batch.indices), 1),
         material: surfaces.indexOf(surface),

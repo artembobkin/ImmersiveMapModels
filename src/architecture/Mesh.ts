@@ -8,6 +8,7 @@ export interface Batch {
   normals: number[];
   colours: number[];
   uv: number[];
+  windows: number[];
   tangents: number[];
   indices: number[];
 }
@@ -19,7 +20,7 @@ export class Geometry {
   batch(surface: Surface): Batch {
     let batch = this.batches.get(surface);
     if (!batch) {
-      batch = { positions: [], normals: [], colours: [], uv: [], tangents: [], indices: [] };
+      batch = { positions: [], normals: [], colours: [], uv: [], windows: [], tangents: [], indices: [] };
       this.batches.set(surface, batch);
     }
     return batch;
@@ -81,6 +82,16 @@ export class Frame {
   panel(p: Paint, x0: number, x1: number, y0: number, y1: number, z = 0): void {
     if (x1 - x0 > 1e-6 && y1 - y0 > 1e-6)
       this.face(p, [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]);
+  }
+
+  /** A sheet of the building skin. Its coordinates count bays and storeys.
+   * The same four bytes as a map window describe every opening in it. */
+  painted(wall: Paint, x0: number, x1: number, y0: number, y1: number,
+    u0: number, u1: number, v0: number, v1: number, shape: number, glass: number): void {
+    this.panel({ colour: wall.colour, surface: "painted" }, x0, x1, y0, y1);
+    const b = this.geo.batch("painted");
+    b.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+    for (let i = 0; i < 4; i++) b.windows.push(shape, glass >> 16, (glass >> 8) & 255, glass & 255);
   }
 
   /** A sill, pier or frame. Suppress the unseen rear quad on attached trim. */

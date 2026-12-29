@@ -58,7 +58,7 @@ pre{overflow:auto;line-height:1.65;font-size:13px}
 <section><canvas tabindex="0"></canvas><div id="error" role="alert"></div></section>
 <footer>
 <div id="stats" aria-live="polite"></div>
-<div class="group" id="levels"><button>13</button><button>14</button><button>15</button><button>16</button></div>
+<div class="group" id="levels"><button>12</button><button>13</button><button>14</button><button>15</button><button>16</button></div>
 <div class="group">
 <button id="relief" aria-pressed="true"></button>
 <label><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12l2 2M4 20l2-2M18 6l2-2"/></svg><input type="range" min="-135" max="135" value="-43"></label></div>
@@ -101,7 +101,7 @@ async function start() {
   if(!gl) throw Error(say("This preview requires WebGL 2.","Для просмотра нужен WebGL 2."));
   function shader(kind,code) {
     const s = gl.createShader(kind);
-    gl.shaderSource(s, "#version 300 es\nprecision highp float;\n" + code);
+    gl.shaderSource(s, "#version 300 es\nprecision highp float;\nprecision highp int;\n" + code);
     gl.compileShader(s);
     if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
     return s;
@@ -113,29 +113,58 @@ async function start() {
     layout(location=2) in vec4 tint;
     layout(location=3) in vec2 uv;
     layout(location=4) in vec4 tangent;
+    layout(location=5) in vec4 windowData;
     uniform mat4 view, lightView;
     uniform vec3 offset;
     out vec3 N, C, world;
     out vec4 T;
     out vec2 st;
+    flat out vec4 pane;
     out vec3 projected;
     void main(){
       world=position+offset;
       gl_Position=view*vec4(world,1);
       projected=(lightView*vec4(world+normal*0.045,1)).xyz*0.5+0.5;
-      N=normal; T=tangent; C=tint.rgb; st=uv;
+      N=normal; T=tangent; C=tint.rgb; st=uv; pane=windowData;
     }
   `));
   gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
     in vec3 N,C,world,projected;
     in vec4 T;
     in vec2 st;
+    flat in vec4 pane;
     uniform vec3 sun, eye;
     uniform float relief, gloss;
     uniform bool depthOnly, ground;
     uniform sampler2D surface, bump;
     uniform highp sampler2DShadow shadows;
     out vec4 result;
+    // Same window byte, cell filtering and daylight tones as drawnWall.
+    // Integrate over a whole pixel even when it covers several windows.
+    vec2 area(vec2 p,vec2 size){
+      return floor(p)*size+clamp(fract(p)-0.5*(1.0-size),vec2(0),size);
+    }
+    vec3 facade(vec3 wall){
+      uint shape=uint(round(pane.x*255.0));
+      vec2 size=vec2(float(shape&15u)/16.0,(2.0+float((shape>>4u)&7u))*0.1);
+      vec2 p=fract(st),width=max(fwidth(st),vec2(0.00001));
+      vec2 coverage=clamp((area(p+width*0.5,size)-area(p-width*0.5,size))/width,0.0,1.0);
+      float cover=coverage.x*coverage.y,span=max(width.x,width.y);
+      if((shape&128u)!=0u){
+        float r=min(size.x,size.y)*0.5;
+        float arc=length(vec2(p.x-0.5,max(0.0,p.y-0.5-size.y*0.5+r)));
+        cover*=clamp((r-arc)/span+0.5,0.0,1.0);
+      }
+      uvec2 cell=uvec2(ivec2(floor(st)));
+      uint h=shape^(cell.x*0x9e3779b9u)^(cell.y*0x85ebca6bu);
+      h=(h^(h>>16u))*0x7feb352du;
+      h=(h^(h>>15u))*0x846ca68bu;
+      float detail=1.0-smoothstep(0.25,1.0,span);
+      float tone=1.0+0.09*(float(h>>16u)/65535.0*2.0-1.0)*detail;
+      float head=smoothstep(0.55,1.0,(p.y-0.5)/size.y+0.5);
+      vec3 glass=pane.yzw*tone*(1.0-0.22*head*detail);
+      return mix(wall,pow(glass,vec3(2.2)),cover);
+    }
     float shadow(){
       if(any(greaterThan(abs(projected-0.5),vec3(0.499)))) return 1.0;
       float sum=0.0;
@@ -152,6 +181,7 @@ async function start() {
         return;
       }
       vec3 n=normalize(N), colour=C;
+      if(pane.x>0.0)colour=facade(colour);
       if(relief>=0.0){
         vec3 d=texture(bump,st).xyz*2.0-1.0;
         vec3 t=normalize(T.xyz);
@@ -214,7 +244,8 @@ async function start() {
     return doc.nodes.flatMap(node=>doc.meshes[node.mesh].primitives.map(primitive=>{
       const vao=gl.createVertexArray();
       gl.bindVertexArray(vao);
-      for(const [i,name] of ["POSITION","NORMAL","COLOR_0","TEXCOORD_0","TANGENT"].entries()){
+      const uv=primitive.attributes._GRID===undefined?"TEXCOORD_0":"_GRID";
+      for(const [i,name] of ["POSITION","NORMAL","COLOR_0",uv,"TANGENT","_WINDOW"].entries()){
         const attr=doc.accessors[primitive.attributes[name]];
         if(!attr)continue;
         if(!i) for(let k=0;k<3;k++){
@@ -231,7 +262,7 @@ async function start() {
         gloss:material.name==="glass"?0.24:material.name==="iron"?0.12:0.015};
     }));
   }
-  const levels=assets.levels.map(load);
+  const levels=[assets.overview,...assets.levels].map(load);
   const centre=lo.map((v,k)=>(v+hi[k])/2), span=hi.map((v,k)=>v-lo[k]), radius=Math.hypot(...span)/2;
   const ground=gl.createVertexArray();
   gl.bindVertexArray(ground);
@@ -280,7 +311,7 @@ async function start() {
         gl.drawArrays(gl.TRIANGLE_FAN,0,4);
       }
       gl.uniform1i(uniform("ground"),false);
-      for(const p of levels[zoom-13]){
+      for(const p of levels[zoom-12]){
         gl.bindVertexArray(p.vao);
         gl.uniform3fv(uniform("offset"),p.offset);
         gl.uniform1f(uniform("gloss"),p.gloss);
@@ -291,9 +322,9 @@ async function start() {
   }
   function select(z){
     zoom=z;
-    get("#relief").disabled=z===13;
+    get("#relief").disabled=z<=13;
     document.querySelectorAll("#levels button").forEach(b=>b.setAttribute("aria-pressed",Number(b.textContent)===zoom));
-    const count=levels[z-13].reduce((sum,p)=>sum+p.count/3,0);
+    const count=levels[z-12].reduce((sum,p)=>sum+p.count/3,0);
     get("#stats").textContent=say("Houses","Домов")+" "+assets.houses+"  /  "+say("Triangles","Треугольников")+" "+count.toLocaleString(assets.language);
     draw();
   }
@@ -329,7 +360,7 @@ async function start() {
     const delta={ArrowLeft:[-32,0],ArrowRight:[32,0],ArrowUp:[0,32],ArrowDown:[0,-32]}[e.key];
     if(delta){e.preventDefault();move(...delta,e.shiftKey)}
   };
-  select(16);
+  select(assets.zoom);
 }
 start().catch(e=>{get("#error").textContent=e.message;console.error(e)});
 </script>

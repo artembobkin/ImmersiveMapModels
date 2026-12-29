@@ -1,11 +1,17 @@
-import type { ModelZoom } from "../archive/ModelZooms.ts";
+import { modelZooms } from "../archive/ModelZooms.ts";
 import { budget } from "../modelling/Budget.ts";
 import type { V3 } from "../render/Camera.ts";
 import { facade, type Detail } from "./Facade.ts";
 import { escape, roof, tankZ } from "./Fixtures.ts";
-import type { House } from "./Layout.ts";
-import { felt, paint, palette, tint, type Paint } from "./Materials.ts";
+import { floorBase, type House } from "./Layout.ts";
+import { felt, palette, tint, type Paint } from "./Materials.ts";
 import { Frame, Geometry } from "./Mesh.ts";
+import { paintedHouse } from "./Painted.ts";
+
+// The overview belongs to the local constructor only. The map's archive
+// still begins at level 13.
+export const nycZooms = [12, ...modelZooms] as const;
+export type NycZoom = (typeof nycZooms)[number];
 
 interface Quality { street: Detail; secondary: Detail; fixtures: Detail; arc: number }
 interface Corner { x: number; z: number; nx: number; nz: number }
@@ -42,13 +48,12 @@ function band(f: Frame, ring: Corner[], base: number, top: number, p: Paint, cov
   }
 }
 
-function shell(f: Frame, h: House, first: number, last: number, front: number, q: Quality) {
-  const { width, depth, left, right, style, groundHeight, storey, seed } = h;
+function shell(f: Frame, h: House, first: number, last: number, front: number, q: Quality, compact: boolean) {
+  const { width, depth, left, right, style, seed } = h;
   const { wall } = palette(h), r = q.arc ? 0.32 : 0;
-  const start = (i: number) => i === 0 ? 0 : groundHeight + (i - 1) * storey;
-  const base = start(first), top = start(last), half = width / 2, side = depth + front;
+  const base = floorBase(h, first), top = floorBase(h, last), half = width / 2, side = depth + front;
   const a = -half + (left ? 0 : r), b = half - (right ? 0 : r);
-  facade(f.wall(0, front), h, width, a, b, first, last, "street", q.street, seed);
+  facade(f.wall(0, front), h, width, a, b, first, last, "street", q.street, seed, compact);
   facade(f.wall(0, -depth, 2), h, width, -b, -a, first, last, "rear", q.secondary, seed + 1);
   for (const sign of [-1, 1]) {
     const shared = sign === -1 ? left : right;
@@ -81,9 +86,9 @@ function draw(h: House, q: Quality, compact = false): Geometry {
   const { height, width, step, floors, groundHeight, style } = h;
   const { trim, crown } = palette(h);
   const front = step ? -setback : 0;
-  shell(f, h, 0, floors - step, 0, q);
+  shell(f, h, 0, floors - step, 0, q, compact);
   if (step) {
-    shell(f, h, floors - step, floors, front, q);
+    shell(f, h, floors - step, floors, front, q, compact);
     f.block(crown, 0, height - step * h.storey + 0.055, 0, width, 0.32, 0.25);
   }
   if (compact) {
@@ -127,17 +132,6 @@ function draw(h: House, q: Quality, compact = false): Geometry {
   return g;
 }
 
-function silhouette(h: House): Geometry {
-  const g = new Geometry(), f = new Frame(g);
-  const { wall, crown } = palette(h), { width, depth, height, step, storey } = h;
-  const body = paint(wall.colour), base = height - step * storey, d = depth - (step ? setback : 0);
-  f.block(body, 0, base / 2, -depth / 2, width, base, depth);
-  if (step) f.block(body, 0, (base + height) / 2, -depth + d / 2, width, height - base, d);
-  f.block(crown, 0, height + 0.15, -depth + d / 2, width, 0.3, d);
-  if (h.style.roof.includes("tank")) f.block(felt, -width / 2 + 2.04, height + 2.76, tankZ(h), 2.9, 5, 2.9);
-  return g;
-}
-
 // Lose secondary trim first. Never change a storey, bay, footprint or use an
 // exception to the ordinary-building budget to get an ornate facade through.
 const grades: Quality[] = [
@@ -149,8 +143,8 @@ const grades: Quality[] = [
   { street: 1, secondary: 0, fixtures: 1, arc: 1 },
   { street: 0, secondary: 0, fixtures: 0, arc: 0 },
 ];
-export function compile(h: House, zoom: ModelZoom): Geometry {
-  if (zoom === 13) return silhouette(h);
+export function compile(h: House, zoom: NycZoom): Geometry {
+  if (zoom === 12 || zoom === 13) return paintedHouse(h, zoom, setback);
   for (let i = zoom === 16 ? 0 : zoom === 15 ? 3 : 6; i < grades.length; i++) {
     const geo = draw(h, grades[i]!);
     if (geo.count <= budget[zoom]) return geo;

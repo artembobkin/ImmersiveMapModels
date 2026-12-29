@@ -2,7 +2,7 @@ import type { House } from "./Layout.ts";
 
 // Colours in sRGB, as in the rest of the generator. The glTF stores linear
 // vertex tints, so changing a brick colour does not add another material.
-export type Surface = "solid" | "brick" | "stone" | "glass" | "iron";
+export type Surface = "solid" | "brick" | "stone" | "glass" | "iron" | "painted";
 export interface Paint { colour: number; surface: Surface }
 export const paint = (colour: number, surface: Surface = "solid"): Paint => ({ colour, surface });
 export const iron = paint(0x394453, "iron"), rail = paint(0x53616a, "iron"), brass = paint(0xe3ad62, "iron");

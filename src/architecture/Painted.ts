@@ -1,0 +1,94 @@
+// Distant New York facades. One continuous panel can carry a whole grid of
+// windows. Only a different floor height, wall plane or kind of opening
+// needs another panel. The grid belongs to the wall, never floats in front.
+import { budget } from "../modelling/Budget.ts";
+import type { V3 } from "../render/Camera.ts";
+import { windowByte } from "../render/DrawnWalls.ts";
+import { tankZ } from "./Fixtures.ts";
+import { floorBase, openingSize, type House, type Opening } from "./Layout.ts";
+import { awning, felt, iron, paint, palette, tint, wood } from "./Materials.ts";
+import { Frame, Geometry } from "./Mesh.ts";
+
+export function paintedHouse(h: House, zoom: 12 | 13, setback: number): Geometry {
+  const { width, depth, height, groundHeight, floors, style, step, storey, bays, pitch } = h;
+  const { wall, door, trim, crown } = palette(h), body = paint(wall.colour);
+  const g = new Geometry(), f = new Frame(g);
+  const half = width / 2, upper = floors - step, shoulder = height - step * storey, front = step ? -setback : 0;
+
+  // The 36 cm jambs remain outside the bay grid. Limit the width after
+  // quantisation so neither end can show a sliver of the next window.
+  function grid(frame: Frame, span: number, count: number, first: number, last: number,
+    kind: Opening, from = 0, to = count) {
+    const cell = (span - 0.72) / count, margin = 0.36 / cell;
+    const a = from ? from : -margin, b = to === count ? count + margin : to;
+    const { width, sill, head, base, top } = openingSize(h, kind, cell, first, frame === f);
+    const shift = 0.5 - ((sill + head) / 2 - base) / (top - base);
+    const shape = windowByte(Math.min(width / cell, Math.floor((1 - 2 * margin) * 16) / 16),
+      (head - sill) / (top - base), kind === "arch");
+    const origin = -span / 2 + 0.36, seed = h.seed % 61;
+    const glass = kind === "store" ? 0x355572 : kind === "factory" ? 0x426885 : 0x4e7794;
+    frame.painted(wall, origin + a * cell, origin + b * cell, base, floorBase(h, last),
+      a + seed, b + seed, first + shift, last + shift, shape, glass);
+  }
+
+  // Preserve the side of the entrance even for a two-bay shop. Give the
+  // door its own patch of masonry so it cannot have a window behind it.
+  const left = style.ground.door === "left", edge = left ? -half + 0.36 + pitch : half - 0.36 - pitch;
+  const entry = openingSize(h, "door", pitch, 0, true), x = edge + (left ? -1 : 1) * pitch / 2, w = entry.width / 2;
+  const shop = style.ground.kind === "shop";
+  f.panel(body, left ? -half : edge, left ? edge : half, 0, groundHeight);
+  grid(f, width, bays, 0, 1, shop ? "store" : style.street.window, left ? 1 : 0, left ? bays : bays - 1);
+  f.panel(door, x - w, x + w, entry.sill, entry.head, 0.024);
+  if (entry.raised) f.panel(trim, x - w - 0.12, x + w + 0.12, 0, entry.sill, 0.024);
+  if (zoom === 13) {
+    if (!entry.raised) f.panel(iron, x - w * 0.72, x + w * 0.72, 0.9, groundHeight - 1.26, 0.042);
+    f.panel(trim, -half, half, groundHeight - 0.2, groundHeight, 0.024);
+    f.panel(crown, -half, half, height - 0.32, height, front + 0.024);
+  }
+  if (style.ground.awning !== "none") {
+    const a = -half + 0.42 + (left ? pitch : 0), b = half - 0.42 - (left ? 0 : pitch);
+    f.panel(paint(awning[style.ground.awning]), a, b, 2.78, 3.57, 0.052);
+  }
+  grid(f, width, bays, 1, upper, style.street.window);
+  if (step) grid(f.wall(0, front), width, bays, upper, floors, style.street.window);
+
+  function other(frame: Frame, span: number, count: number, first: number, last: number, glazed: boolean) {
+    if (!glazed) frame.panel(body, -span / 2, span / 2, floorBase(h, first), floorBase(h, last));
+    else {
+      if (!first) grid(frame, span, count, 0, 1, "sash");
+      grid(frame, span, count, first || 1, last, "sash");
+    }
+  }
+  other(f.wall(0, -depth, 2), width, h.rearBays, 0, floors, true);
+  for (const sign of [-1, 1]) {
+    const glazed = style.sides === "windows" && !(sign < 0 ? h.left : h.right);
+    const side = (z: number) => f.wall(sign * half, (z - depth) / 2, sign < 0 ? 3 : 1);
+    other(side(0), depth, h.sideBays, 0, upper, glazed);
+    if (step) other(side(front), depth + front, h.sideBays, upper, floors, glazed);
+  }
+  const deck = (y: number, near: number, far: number): V3[] =>
+    [[-half, y, near], [half, y, near], [half, y, far], [-half, y, far]];
+  f.face(felt, deck(0, 0, -depth).reverse());
+  if (step) f.face(felt, deck(shoulder, 0, front));
+  f.face(felt, deck(height, front, -depth));
+
+  // A low-sided tank stands on the deck. Omit its hidden bottom. A stepped
+  // building needs the extra faces for its upper storeys instead.
+  if (zoom === 13 && style.roof.includes("tank")) {
+    const n = step ? 4 : 6, z = tankZ(h);
+    const ring = (y: number): V3[] => Array.from({ length: n }, (_, i) => {
+      const angle = (i + 0.5) * 2 * Math.PI / n;
+      return [-half + 2.04 + 1.54 * Math.sin(angle), y, z + 1.54 * Math.cos(angle)];
+    });
+    const cone = g.count + 3 * n <= budget[13], peak: V3 = [-half + 2.04, height + 5.29, z];
+    const low = ring(height), high = ring(height + (cone ? 4.46 : 5.1));
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      f.face(tint(wood, 0.9), [low[i]!, low[j]!, high[j]!, high[i]!]);
+      if (cone) f.face(iron, [high[i]!, high[j]!, peak]);
+    }
+    if (!cone) f.face(iron, high);
+  }
+  if (g.count > budget[13]) throw new Error(`${h.id}: painted house exceeds ${budget[13]} triangles at zoom ${zoom}.`);
+  return g;
+}

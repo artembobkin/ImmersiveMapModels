@@ -17,6 +17,20 @@ export interface House extends Lot {
   seed: number;
 }
 
+export type Opening = House["style"]["street"]["window"] | "door" | "store";
+export const floorBase = (h: House, i: number) => i ? h.groundHeight + (i - 1) * h.storey : 0;
+
+/** In metres. Painted grids and modelled openings use the same centre lines. */
+export function openingSize(h: House, kind: Opening, pitch: number, row: number, street: boolean) {
+  const base = floorBase(h, row), top = floorBase(h, row + 1);
+  const ground = street && row === 0, raised = ground && h.style.ground.kind === "stoop";
+  const sill = kind === "door" ? raised ? 1.2 : 0 : kind === "store" ? 0.34 : raised ? 1.51 : base + (top - base) * 0.215;
+  const head = top - (ground ? 0.64 : 0.56);
+  const width = Math.min(pitch - 0.44, kind === "door" ? 1.68 : kind === "store" ? pitch * 0.91 :
+    kind === "factory" ? pitch * 0.83 : Math.min(1.85, pitch * 0.63));
+  return { width, sill, head, raised, base, top };
+}
+
 export function planStreet(lots: Lot[]): House[] {
   const full = lots.reduce((a, b) => a + b.width + b.gap, 0);
   let x = -full / 2;
@@ -30,7 +44,7 @@ export function planStreet(lots: Lot[]): House[] {
     if (pitch < (window === "factory" ? 2.5 : 1.94) || pitch > 5.5)
       throw new Error(`${id}: ${bays} bays of ${window} windows do not fit ${width} m. Use facade("${window}", "auto").`);
     const left = i > 0 && !lot.gap, right = i < lots.length - 1 && !lots[i + 1]!.gap;
-    // Even the far mesh keeps every pane. Reserve 150 triangles for the
+    // Even the z14 mesh keeps every pane. Reserve 150 triangles for the
     // shell, crown, steps and tank. Adjust secondary pitch at planning time
     // on the very largest buildings, never from one zoom to the next.
     const sides = style.sides === "windows" ? Number(!left) + Number(!right) : 0;

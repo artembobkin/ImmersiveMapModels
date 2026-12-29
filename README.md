@@ -55,8 +55,9 @@ What an agent has to know is in [AGENTS.md](AGENTS.md). Projects and their local
 The agent can also design a stylized New York house or a row of houses
 locally. A [short recipe](docs/nyc.md) chooses the facade, entrance, fire
 escape, cornice and roof. The generator adapts it to each lot and writes a
-PNG preview, four GLBs and two shared masonry textures. These studies work
-without an account and stay off the map.
+PNG preview, five GLBs for zooms 12 to 16 and two shared masonry textures.
+The local viewer draws distant windows directly on the walls. These studies
+work without an account and stay off the map.
 
 ```sh
 ./immersive nyc '{"name":"brooklyn","viewer":"en"}' --file recipe=examples/brooklyn.nyc

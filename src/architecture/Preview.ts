@@ -25,10 +25,12 @@ function mips({ albedo, normal }: ReturnType<typeof masonryMaps>) {
   return levels;
 }
 
-function mapping(uv: Float32Array, levels: Float32Array[]): SurfaceMap {
+function mapping(uv: Float32Array, maps: ReturnType<typeof masonryMaps>): SurfaceMap {
+  let chain: Float32Array[] | undefined;
   return {
     uv, backdrop: [0.91, 0.935, 0.93],
     sample(u: number, v: number, span: number, scale: number, colour: RGB, normal: RGB) {
+      const levels = chain ??= mips(maps);
       const lod = Math.min(levels.length - 1, Math.max(0, Math.round(Math.log2(span * pixels))));
       const data = levels[lod]!, n = pixels >> lod, mask = n - 1;
       const x = u * n - 0.5, y = v * n - 0.5, l = Math.floor(x), t = Math.floor(y), a = x - l, b = y - t;
@@ -55,12 +57,16 @@ export function decodeStreet(bytes: Uint8Array): { mesh: Mesh; uv: Float32Array 
   }));
   const size = parts.reduce((sum, p) => sum + p.indices.length, 0) * 3;
   const positions = new Float32Array(size), normals = new Float32Array(size), colours = new Float32Array(size), uv = new Float32Array(size);
+  const painted = parts.some(({ attrs }) => attrs._WINDOW !== undefined);
+  const lights = painted ? new Float32Array(size) : undefined, windows = painted ? new Uint32Array(size / 3) : undefined;
   const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
   let out = 0;
   for (const { matrix, indices, attrs, material } of parts) {
     const attribute = (name: string) => glb.accessor(attrs[name]!).values;
     const p = attribute("POSITION"), n = attribute("NORMAL"), tint = attribute("COLOR_0");
     const tex = attrs.TEXCOORD_0 === undefined ? null : attribute("TEXCOORD_0");
+    const grid = attrs._GRID === undefined ? null : attribute("_GRID");
+    const panes = attrs._WINDOW === undefined ? null : attribute("_WINDOW");
     const scale = (material.normalTexture as { scale: number } | undefined)?.scale;
     for (const index of indices) {
       for (let k = 0; k < 3; k++) {
@@ -76,10 +82,17 @@ export function decodeStreet(bytes: Uint8Array): { mesh: Mesh; uv: Float32Array 
         uv[out + 1] = tex[2 * index + 1]!;
         uv[out + 2] = scale;
       }
+      if (grid && panes && lights && windows) {
+        lights[out] = grid[2 * index]!;
+        lights[out + 1] = grid[2 * index + 1]!;
+        lights[out + 2] = -1;
+        const byte = (k: number) => Math.round(panes[index * 4 + k]! * 255);
+        windows[out / 3] = byte(0) | (byte(1) << 8) | (byte(2) << 16) | (byte(3) << 24);
+      }
       out += 3;
     }
   }
-  return { mesh: { positions, normals, colours, lo, hi }, uv };
+  return { mesh: { positions, normals, colours, lo, hi, lights, windows }, uv };
 }
 
 // Orthographic framing in the coordinates of the actual visible geometry.
@@ -108,7 +121,7 @@ function camera(mesh: Mesh, aspect: number, yaw: number, pitch: number): Mat4 {
 
 export function preview(bytes: Uint8Array, maps: ReturnType<typeof masonryMaps>) {
   const { mesh, uv } = decodeStreet(bytes);
-  const renderer = new SoftwareRenderer(mapping(uv, mips(maps)));
+  const renderer = new SoftwareRenderer(mapping(uv, maps));
   return (width: number, height: number, yaw: number, pitch: number) =>
     renderer.render(mesh, camera(mesh, width / height, yaw, pitch), width, height);
 }
