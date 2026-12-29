@@ -633,7 +633,7 @@ immersive nyc --file recipe=examples/orchard.nyc
   Build local stylized New York houses from .nyc recipes. Use immersive nyc_help for rules and examples.
 
 immersive nyc_block '{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}'
-  Make a local recipe and five levels for simple NYC footprints on the map.
+  Make a local recipe and six levels (z12 through z17) for simple NYC footprints on the map.
 
 immersive nyc_publish or nyc_remove with name
   Publish or withdraw a surveyed block on the shared map only when requested. See nyc_help.
