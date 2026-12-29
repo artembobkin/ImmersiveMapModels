@@ -19,7 +19,7 @@ const lon = 12.4, lat = 41.9, id = "way/7", side = 1.5e-4, tall = 15;
 // The object's: the tile of the place and the site's name of it.
 const tile = [Math.floor(((lon + 180) / 360) * 2 ** 15), Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 15)], slugOf = (name) => `${name.toLowerCase().replace(" ", "-")}-at-4190000n-1240000e`;
 
-const sent = [], colours = JSON.parse(await readFile(join(root, "test", "palette.json"), "utf8"));
+const sent = [], lengths = [], batch = "0123456789abcdef0123456789abcdef", colours = JSON.parse(await readFile(join(root, "test", "palette.json"), "utf8"));
 const site = createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://localhost"), chunks = [];
   const answer = (status, body) => response.writeHead(status, { "Content-Type": "application/json", Connection: "close" }).end(JSON.stringify(body));
@@ -36,8 +36,11 @@ const site = createServer((request, response) => {
       answer(200, { type: "FeatureCollection", features: [{ type: "Feature", id, properties: { building: "yes", name: "Town hall", height: String(tall) }, geometry: { type: "Polygon", coordinates: [ring] } }] });
     } else if (pathname === "/api/generator/models") {
       sent.push(Buffer.concat(chunks));
+      lengths.push(Number(request.headers["content-length"]));
       answer(200, { map: "https://example.com/map/#way/7" });
-    } else answer(404, { error: "not here" });
+    } else if (pathname === "/api/generator/batches") answer(200, request.method === "POST" ? { batch, buildings: 1, size: 50 } : { size: 50 });
+    else if (pathname === `/api/generator/batches/${batch}`) answer(200, { batch, buildings: 1, sent: sent.length > 1 ? [id] : [], refused: [], left: sent.length > 1 ? [] : [id] });
+    else answer(404, { error: "not here" });
   });
 });
 await new Promise((done) => site.listen(0, "127.0.0.1", done));
@@ -133,6 +136,14 @@ try {
   await ok("finish", null, /On the public map: https:\/\/example\.com/);
   assert.equal(sent.length, 1);
   assert.ok(sent[0].length > 10_000 && sent[0].includes("glTF"), "the model sent is empty");
+  // The same finished model again, as one of many: once, however often it is asked for.
+  await ok("publish", { check: true }, /1 finished models[^]*Nothing was sent/);
+  assert.equal(sent.length, 1);
+  await ok("publish", null, /1\/1 way\/7 "Town hall": https:\/\/example\.com[^]*1 sent now, 0 before/);
+  await ok("publish", null, /0 sent now, 1 before/);
+  assert.equal(sent.length, 2);
+  assert.ok(sent[1].includes(batch), "the batch is not named");
+  assert.deepEqual(lengths, sent.map((b) => b.length), "a model comes without its length");
   const shown = join(folder, "shown"), pictures = await readdir(shown);
   assert.ok(pictures.length >= 14, `only ${pictures.length} pictures`);
   assert.ok(sent[0].includes("lm_own_orange_panel"), "the building's own colour is not in the model sent");
@@ -154,7 +165,7 @@ try {
   }
   await ok("finish", null, /look at the whole model/, ...its);
   await ok("finish", null, /On the public map/, ...its);
-  const fields = sent[1].toString("latin1");
+  const fields = sent[2].toString("latin1");
   assert.match(fields, /name="object"\r\n\r\nColumn\r\n/);
   assert.ok(!fields.includes('name="building"'), "an object is sent as a building");
   assert.ok(!fields.includes("z13"), "an object is sent with a model of zoom 13");

@@ -24,6 +24,7 @@ import { DiskFiles } from "./Disk.ts";
 import { host, type SiteAccess } from "./Host.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
+import { finishedUnder, publish } from "./Publish.ts";
 import { foundOnDisk, modelled, objectAt, paletteAt, tileCut, upload, type Sent } from "./Site.ts";
 import { begin, beginObject, building, usePhotos, wholeOf, type Plot } from "./Task.ts";
 
@@ -36,7 +37,7 @@ const paintPage = new URL(source ? "../roads/paint.html" : "./paint.html", impor
 const roadHelp = new URL(source ? "../../docs/road-workflow.md" : "./road-workflow.md", import.meta.url);
 const publicSite = "https://immersivemap.dev";
 const work = resolve(import.meta.dirname, "../../work");
-const accessFile = "access.json";
+const accessFile = "access.json", batchesFile = "batches.json";
 
 interface Asking {
   command: string;
@@ -98,6 +99,9 @@ function help(): string {
     + `find\n  The buildings round a place, each with its OSM id, its name, and whether the map has a model of it. \`at\` [latitude, longitude], \`name\` words of its name or address, \`radius\` metres (150 by default, ${farthest} at most).\n\n`
     + "use_photos\n  After finish_references: set the imported photos about the building, to model it from. Again after any later import.\n  Arguments: none\n\n"
     + `${lines.join("\n\n")}\n\nupload\n  Send the accepted model to the map again, if sending it after finish failed.\n  Arguments: none\n\n`
+    + "publish\n  With --road, publish the reviewed road. For buildings, give folder to send finished buildings together: every one under a folder that finish accepted, in batches of as many as the site lets the account send. Says what came of each building. "
+    + "Run again, it goes on from where it was: what is on the map already is not sent twice, what was refused is tried again. Hundreds of models take long: run it in the background, or again when it is cut short.\n"
+    + "  Arguments: `folder`, where the models are (all begun here when left out); `check` true to only say what would be sent and what would not, and why.\n\n"
     + "Arguments are one JSON object: immersive view_photo '{\"photo\": 3}'. A long text comes from a file: immersive set_part '{\"name\": \"body\", \"zoom\": 13}' --file code=body.js\n"
     + "Where the shell spoils the quotes (cmd, PowerShell), the arguments come from a file too: immersive view_photo --args arguments.json\n"
     + "With several buildings begun here, name one by its folder in work/: --building way-123.";
@@ -240,6 +244,24 @@ async function keep(access: SiteAccess) {
   await chmod(join(work, accessFile), 0o600);
 }
 
+/** Every finished model under a folder sent to the map, in batches. */
+async function publishAll(access: SiteAccess, args: Record<string, unknown>): Promise<boolean> {
+  const { folder = work, check = false } = args;
+  if (typeof folder !== "string" || typeof check !== "boolean") throw new Error("publish takes `folder`, a path, and `check`, true or false.");
+  const { ready, not } = await finishedUnder(folder);
+  for (const { what, why } of not) console.log(`NOT TO BE SENT ${what}: ${why}`);
+  console.log(`${ready.length} finished models in ${resolve(folder)}${not.length ? `, ${not.length} more that cannot be sent` : ""}.`);
+  if (check) {
+    for (const m of ready) console.log(`${m.osm} "${m.name}"`);
+    console.log("Nothing was sent.");
+    return not.length === 0;
+  }
+  if (!ready.length) return false;
+  const { sent, before, refused, left } = await publish(ready, access.site, new DiskFiles(work), batchesFile, (line) => console.log(line));
+  console.log(`On the public map: ${sent} sent now, ${before} before. Refused: ${refused}. Left: ${left}.${left ? " Run the same command again to go on." : ""}${refused ? " Mend the refused ones by what is said of each, finish them, and run it again." : ""}`);
+  return refused + left + not.length === 0;
+}
+
 async function run(line: readonly string[]): Promise<boolean> {
   const { command, args, options } = await readLine(line);
   if (command === "help") {
@@ -255,7 +277,10 @@ async function run(line: readonly string[]): Promise<boolean> {
     throw new Error("Use --local only with start --road, without --key or --site.");
   if (options.has("site") && !(command === "start" && options.has("key"))) throw new Error("Use --site with start --key.");
   if (options.has("cells") && !(command === "start" && options.has("road"))) throw new Error("Use --cells with start --road.");
-  const roads = command === "start" || command === "find" ? null : await roadProject(work, options, begunFolder);
+  const batch = command === "publish" && ("folder" in args || "check" in args);
+  if (command === "publish" && (options.has("building") || options.has("object") || (batch && options.has("road"))))
+    throw new Error("Use publish with --road for a road or with folder for a batch of buildings.");
+  const roads = batch || command === "start" || command === "find" ? null : await roadProject(work, options, begunFolder);
   const local = options.has("local") || (roads && (await readJSON<Job>(new DiskFiles(roads), jobFile))?.site === null);
   const kept = local ? null : await readFile(join(work, accessFile), "utf8").then((t) => JSON.parse(t) as SiteAccess, () => null);
   const access: SiteAccess = command === "start" && options.has("key") ? { site: siteAddress(options.get("site") ?? publicSite), key: options.get("key")! } : kept ?? { site: publicSite, key: "" };
@@ -269,6 +294,7 @@ async function run(line: readonly string[]): Promise<boolean> {
   if (roads) return roadCommand(roads, environment(roads), access, command, args, paintPage, show);
   if (command === "start") return await start(access, options);
   if (command === "find") return await find(args);
+  if (command === "publish") return await publishAll(access, args);
   const folder = await folderOf(options);
   const env = environment(folder), entry = await building(env);
   if (!entry) throw new Error("The building's folder is not whole: run start again.");
