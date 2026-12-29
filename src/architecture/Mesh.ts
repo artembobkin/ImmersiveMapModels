@@ -44,7 +44,7 @@ export function vertex(part: Part, i: number) {
   const { form: { positions: p, normals: n, uv }, origin, scale, uv: [u, v, du, dv] } = part;
   const position = rotate(part, p[i * 3]! * scale[0], p[i * 3 + 1]! * scale[1], p[i * 3 + 2]! * scale[2]);
   for (let k = 0; k < 3; k++) position[k] = position[k]! + origin[k]!;
-  const normal = rotate(part, n[i * 3]!, n[i * 3 + 1]!, n[i * 3 + 2]!);
+  const normal = unit(rotate(part, n[i * 3]! / scale[0], n[i * 3 + 1]! / scale[1], n[i * 3 + 2]! / scale[2]));
   return { position, normal, colour: i < 2 ? part.dark : part.light, u: u + uv[i * 2]! * du, v: v + uv[i * 2 + 1]! * dv };
 }
 
@@ -216,8 +216,10 @@ export class Frame {
 
   /** One placement of a recessed surround, including all mitred faces
    * of its arch. The frame and reveal may have different paints. */
-  surround(p: Paint, outer: V3[], inner: V3[]): void {
-    const origin = outer[0]!, a = outer.map((v) => minus(v, origin)), b = inner.map((v) => minus(v, origin));
+  surround(p: Paint, outer: V3[], inner: V3[], scale: V3 = [1, 1, 1]): void {
+    const origin = outer[0]!;
+    const local = (point: V3) => minus(point, origin).map((v, k) => v / scale[k]!) as V3;
+    const a = outer.map(local), b = inner.map(local);
     const form = this.geo.forms.get("surround:" + keyOf(a.flat()) + "/" + keyOf(b.flat()), () => {
       const shape = empty();
       for (let i = 0; i < a.length; i++) {
@@ -226,7 +228,7 @@ export class Frame {
       }
       return shape;
     });
-    this.add(p, form, origin, [1, 1, 1]);
+    this.add(p, form, origin, scale);
   }
 
   panel(p: Paint, x0: number, x1: number, y0: number, y1: number, z = 0): void {
@@ -249,13 +251,13 @@ export class Frame {
   }
 
   /** One extruded profile for every matching rounded edge, of any length. */
-  moulding(p: Paint, cx: number, cy: number, cz: number, span: number, h: number, d: number) {
-    const shape = this.geo.forms.get("round:" + keyOf([d / h]), () => {
+  moulding(p: Paint, cx: number, cy: number, cz: number, span: number, h: number, d: number, steps: 2 | 4 = 4) {
+    const shape = this.geo.forms.get("round:" + keyOf([d / h, steps]), () => {
       const form = empty(), x = 0, y = 0, z = 0, height = 1, width = 1, depth = d / h;
       const r = height / 2, l = x - width / 2, b = x + width / 2;
       const profile: V3[] = [[0, y - r, z]], normals: V3[] = [[0, -1, 0]];
-      for (let i = 0; i <= 4; i++) {
-        const t = (i - 2) * Math.PI / 4, dy = Math.sin(t), dz = Math.cos(t);
+      for (let i = 0; i <= steps; i++) {
+        const t = (i - steps / 2) * Math.PI / steps, dy = Math.sin(t), dz = Math.cos(t);
         profile.push([0, y + r * dy, z + depth - r + r * dz]);
         normals.push([0, dy, dz]);
       }
@@ -291,13 +293,15 @@ export class Frame {
     this.add(p, shape, from, [thickness, thickness, thickness]);
   }
 
-  /** One placement for the handrail and five posts of a fire escape. */
-  guardrail(p: Paint, x: number, y: number, z: number, width: number) {
-    const shape = this.geo.forms.get("guardrail", () => {
+  /** One shared panel for a landing, independent of the span. */
+  guardrail(p: Paint, x: number, y: number, z: number, width: number, close = false) {
+    const shape = this.geo.forms.get(close ? "guardrail:close" : "guardrail", () => {
       const form = empty();
       append(form, [[0, 0.96, 0], [1, 0.96, 0], [1, 1.06, 0], [0, 1.06, 0]]);
-      for (let i = 0; i <= 4; i++) {
-        const a = 0.98 * i / 4, b = a + 0.02;
+      const bars = close ? 10 : 4, gauge = close ? 0.014 : 0.02;
+      if (close) append(form, [[0, 1.06, 0], [1, 1.06, 0], [1, 1.06, -0.09], [0, 1.06, -0.09]]);
+      for (let i = 0; i <= bars; i++) {
+        const a = (1 - gauge) * i / bars, b = a + gauge;
         append(form, [[a, 0.08, 0], [b, 0.08, 0], [b, 0.96, 0], [a, 0.96, 0]]);
       }
       return form;

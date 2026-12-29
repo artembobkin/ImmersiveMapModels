@@ -10,10 +10,10 @@ import { paintedHouse } from "./Painted.ts";
 
 // Standalone studies can inspect all drawings, including the low-detail
 // fallback. Map exports use the footprint threshold in Tiles.firstHouseZoom.
-export const nycZooms = [12, ...modelZooms] as const;
+export const nycZooms = [12, ...modelZooms, 17] as const;
 export type NycZoom = (typeof nycZooms)[number];
 
-interface Quality { street: Detail; secondary: Detail; fixtures: Detail; arc: number; modular?: boolean }
+interface Quality { street: Detail; secondary: Detail; fixtures: Detail; arc: number; modular?: boolean; close?: boolean }
 interface Corner { x: number; z: number; nx: number; nz: number }
 
 /** A tangent quarter circle at each free end. Party walls meet exactly. */
@@ -73,7 +73,7 @@ function shell(f: Frame, h: House, first: number, last: number, front: number, q
   const { wall } = palette(h), r = q.arc ? 0.32 : 0;
   const base = floorBase(h, first), top = floorBase(h, last), half = width / 2, side = depth + front;
   const a = -half + (left ? 0 : r), b = half - (right ? 0 : r);
-  facade(f.wall(0, front), h, width, a, b, first, last, "street", q.street, seed, compact, q.modular);
+  facade(f.wall(0, front), h, width, a, b, first, last, "street", q.street, seed, compact, q.modular, q.close);
   facade(f.wall(0, -depth, 2), h, width, -b, -a, first, last, "rear", q.secondary, seed + 1, false, q.modular);
   for (const sign of [-1, 1]) {
     const shared = sign === -1 ? left : right;
@@ -144,7 +144,7 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
     if (roofPaint) deck(f, h, ring, top, roofPaint, q);
   };
   const cap = plain ? 0.15 : 0.33;
-  if (q.modular) {
+  if (q.modular && (!q.close || !detailed)) {
     // A single closed cornice without the nearly coplanar roof box.
     course(crown, eaves, height + 0.255, cap, felt);
   } else if (detailed) {
@@ -153,7 +153,13 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
     band(f, [...inner].reverse().map((p) => ({ ...p, nx: -p.nx, nz: -p.nz })), height, height + 0.38, crown);
     outer.forEach((p, i) => {
       const j = (i + 1) % outer.length;
-      f.face(tint(crown, 1.24), [p, outer[j]!, inner[j]!, inner[i]!].map((c) => at(c, height + 0.38)));
+      const a = at(p, height + 0.38), b = at(outer[j]!, height + 0.38);
+      const c = at(inner[j]!, height + 0.38), d = at(inner[i]!, height + 0.38);
+      // Square butt joints along party walls reuse the same rectangle
+      // at every frontage and depth. The free ends keep their arcs.
+      if (q.modular && Math.abs(a[0] - b[0]) > 1) { d[0] = a[0]; c[0] = b[0]; }
+      if (q.modular && Math.abs(a[2] - b[2]) > 1) { a[2] = d[2]; b[2] = c[2]; }
+      f.face(tint(crown, 1.24), [a, b, c, d]);
     });
     course(crown, joint, height, cap, felt);
     if (!plain) {
@@ -173,7 +179,7 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
   if (q.street === 3) f.moulding(trim, 0, groundHeight - 0.05, 0, width - 0.35, 0.22, 0.26);
   else f.block(trim, 0, groundHeight - 0.05, 0.1, width - 0.35, 0.22, 0.2, true);
   escape(f, h, q.fixtures, q.modular);
-  roof(f, h, q.fixtures, detailed && !q.modular);
+  roof(f, h, q.fixtures, detailed && (!q.modular || !!q.close));
   return g;
 }
 
@@ -190,6 +196,11 @@ const grades: Quality[] = [
 ];
 export function compile(h: House, zoom: NycZoom, forms = new Forms()): Geometry {
   if (zoom === 12 || zoom === 13) return paintedHouse(h, zoom, setback, forms);
+  // A close study keeps the existing ceiling for a single building.
+  if (zoom === 17) {
+    const close = draw(h, { ...grades[0]!, close: true }, forms);
+    return close.count <= budget[16] ? close : compile(h, 16, forms);
+  }
   for (let i = zoom === 16 ? 0 : zoom === 15 ? 3 : 6; i < grades.length; i++) {
     const geo = draw(h, grades[i]!, forms);
     if (geo.count <= budget[zoom]) return geo;
@@ -207,12 +218,20 @@ export const mapLimits = {
   14: { houses:  640, triangles: 50, parts: 25 },
   15: { houses:  320, triangles: 224, parts: 72 },
   16: { houses:  160, triangles: 768, parts: 160 },
+  17: { houses:   80, triangles: 1536, parts: 288 },
 } as const;
 export type HouseZoom = keyof typeof mapLimits;
 export const houseLimit = (z: number): number => mapLimits[z as HouseZoom]?.houses ?? 0;
 
-const mapGrades: Record<15 | 16, Quality[]> = {
+// At z17 a full tile still submits at most 122,880 visible triangles.
+const mapGrades: Record<15 | 16 | 17, Quality[]> = {
   15: [{ street: 0, secondary: 0, fixtures: 0, arc: 1 }],
+  17: [
+    { street: 3, secondary: 0, fixtures: 2, arc: 3, close: true },
+    { street: 3, secondary: 0, fixtures: 1, arc: 2, close: true },
+    { street: 2, secondary: 0, fixtures: 1, arc: 2, close: true },
+    { street: 1, secondary: 0, fixtures: 1, arc: 2, close: true },
+  ],
   16: [
     { street: 2, secondary: 0, fixtures: 1, arc: 2 },
     { street: 1, secondary: 0, fixtures: 1, arc: 2 },
@@ -221,6 +240,8 @@ const mapGrades: Record<15 | 16, Quality[]> = {
     { street: 0, secondary: 0, fixtures: 0, arc: 1 },
   ],
 };
+
+const closeGrades = [...mapGrades[17], ...mapGrades[16]];
 
 // Keep a complete painted house if even the simplest trim would overflow.
 // Both streams use the same room addresses for the night lights.
@@ -232,11 +253,13 @@ export function mapHouse(h: House, z: HouseZoom, forms: Forms, painted?: Geometr
   // placements. Drop the roof detail before giving up a complete street.
   if (!fits(fallback) && z > 13) fallback = paintedHouse(h, 12, setback, forms);
   if (!fits(fallback)) throw new Error(`${h.id}: painted facade exceeds the map budget at zoom ${z}.`);
-  if (z === 15 || z === 16) {
-    for (const q of mapGrades[z]) {
+  if (z === 15 || z === 16 || z === 17) {
+    // Reuse the smaller stock profiles if even a simplified close
+    // facade is too large. Do not lose the stairs or a storey at z17.
+    for (const q of z === 17 ? closeGrades : mapGrades[z]) {
       // Arches share a scaled profile. Use a framed pane there instead
       // of cutting a different curve into each bay of masonry.
-      if (q.street === 2 && h.style.street.window === "arch") continue;
+      if (!q.close && q.street === 2 && h.style.street.window === "arch") continue;
       const geometry = draw(h, { ...q, modular: true }, forms);
       if (fits(geometry)) return { geometry, fallback };
     }

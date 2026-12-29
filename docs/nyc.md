@@ -69,12 +69,12 @@ the views and identify the selected houses. The resulting app stores only
 the framing, name and selection. Swift loads each building tile from
 `/buildings/2/{z}/{x}/{y}.mvt`, the same source as the rest of the map.
 
-Command-Option-1 through Command-Option-6 move to the same view at zooms
-11 through 16. On the map, zooms 11 and 12 show whole blocks. From zoom 13
+Command-Option-1 through Command-Option-7 move to the same view at zooms
+11 through 17. On the map, zooms 11 and 12 show whole blocks. From zoom 13
 a house needs 4.5 square pixels for its roof and one short wall together,
 0.9 pixels across its shorter side and 1.1 pixels of height in a 512-pixel
 Mercator tile. A house below these limits stays in the block, without a
-separate model or replacement mark. Zoom 16 includes all houses.
+separate model or replacement mark. Zooms 16 and 17 include all houses. Closer views keep zoom 17.
 
 Map tiles have their own hard limits. The triangle count includes every
 repetition, even for details that share the same mesh.
@@ -85,11 +85,12 @@ repetition, even for details that share the same mesh.
 | 14 | Painted facades with cornices and roof silhouettes | 50 | 25 | 640 |
 | 15 | Simple openings, awnings and steps | 224 | 72 | 320 |
 | 16 | Rounded edges, recessed openings and roof details | 768 | 160 | 160 |
+| 17 | Dressed window reveals, sash rails, parapets and fire escapes | 1536 | 288 | 80 |
 
 Trim is simplified first. If the model still exceeds either limit, a
 complete painted facade with the same storeys and night lights takes its
 place. A surveyed house uses its footprint's existing shadow. At zooms
-15 and 16 one painted grid per floor height covers the back and each
+15 through 17 one painted grid per floor height covers the back and each
 windowed side. The smaller details on the street face use shared forms.
 Order within each form follows the same spatial cells as the renderer.
 
@@ -129,13 +130,13 @@ Put new recipes under `work/nyc/` or pass their text as the JSON field
 `recipe`. Use a different project `name` for each design. The default name
 is `street`. With no recipe the command rebuilds the saved source of that
 name. With a recipe it replaces that design on a successful build.
-`check:true` compiles all five levels and reports the counts without writing.
+`check:true` compiles all six levels and reports the counts without writing.
 
 Open the printed PNG. Review the street, free ends, roof, rear and joins.
 `yaw` in degrees runs from -360 to 360, with 0 facing the street, 90 from
 the right, 180 from the rear. `pitch` runs from 0 at street level to 90
 directly above. Defaults are -29 and 24. `size` is image width in pixels,
-320 to 2048, default 1200. `zoom` selects a preview from 12 to 16, default 16.
+320 to 2048, default 1200. `zoom` selects a preview from 12 to 17, default 17.
 Use `darkness` from 0 (day) through 0.55 (evening) to 1 (late night).
 It affects only the preview. The map applies its own lighting at render time.
 Inspect the result again after edits.
@@ -143,10 +144,10 @@ Inspect the result again after edits.
 An optional `viewer` of `"en"` or `"ru"` also writes a portable HTML copy
 for offline inspection with WebGL 2. Drag to orbit, Shift-drag to move,
 use the wheel or +/- to magnify. The viewer opens at the requested level.
-The five zoom buttons keep the camera in place so you can compare the
+The six zoom buttons keep the camera in place so you can compare the
 facades. Switch between day, evening and night, change the sun direction,
-toggle relief on levels 14 to 16 or read the recipe. The HTML contains one
-copy of each image and one table of instanced forms for all five levels.
+toggle relief on levels 14 to 17 or read the recipe. The HTML contains one
+copy of each image and one table of instanced forms for all six levels.
 It is a snapshot. Request it again when revising a design. The regular PNG
 preview works without a GPU.
 
@@ -224,6 +225,7 @@ bay centres, entrance side and colours. Only the representation changes.
 | 14 | Flat window panes, masonry, stepped entrances, awnings, fire escapes and roof equipment. |
 | 15 | Frames, rails and recessed openings where the budget permits. |
 | 16 | Rounded edges, window trim, stairs, finer metalwork and rooftop details. |
+| 17 | Lower sashes and projecting meeting rails for a close view of the street. |
 
 Both distant levels stay within 50 visible triangles per house. The rear
 has its own window grid. Free ends follow `sides`, party walls stay blank.
@@ -248,7 +250,7 @@ At 12 and 13 the PNG renderer paints windows from two vertex attributes
 in the GLB. `_GRID` is a pair of coordinates in bays
 and storeys. `_WINDOW` holds four normalized bytes, the map's window shape
 byte (width, height and arch flag) followed by the sRGB glass colour.
-At 14 to 16 a physical pane uses `_WINDOW` with marker 0x30 and the shape
+At 14 to 17 a physical pane uses `_WINDOW` with marker 0x30 and the shape
 byte, plus `_ROOM` (a pair of coordinates per instance). The primitive's
 `extras.lamp` selects the lighting rule. A general glTF viewer that ignores
 these attributes will omit painted windows and night lighting. The HTML
@@ -257,13 +259,13 @@ uses the same data directly from the instance table.
 Keep `nyc-v1-masonry.png` and `nyc-v1-normal.png` beside the GLBs. Every
 project uses the same two 256 x 256 images. Both surfaces use repeat sampling
 at a fixed scale (2.4 m for brick, 4.8 m for stone) with different relief
-strengths. Tint comes from linear vertex colours. Only zooms 14 to 16 use
+strengths. Tint comes from linear vertex colours. Only zooms 14 to 17 use
 the images. A viewer that only receives the GLB cannot fetch the two images.
 
 ## Local building tiles in Swift
 
 Supply `at: [latitude, longitude]` to write `name.tiles/manifest.json` and
-`buildings/2/{z}/{x}/{y}.mvt` at a house's visible zooms from 13 to 16. The point is the centre
+`buildings/2/{z}/{x}/{y}.mvt` at a house's visible zooms from 13 to 17. The point is the centre
 of the street frontage. `bearing` turns the street's +X axis clockwise
 from east. The default 0 puts the fronts to the south. Each house belongs
 to the tile containing its own front centre. Pass `at` again to update the
@@ -311,7 +313,10 @@ per distinct form in that tile and 64 bytes per placement. Runs group
 instances by form and owner. Standalone houses on empty ground also
 carry separate depth-only runs for their simple shadow volumes. The engine can draw the painted model when field 17 is
 absent or unreadable. Swift shares identical prototype buffers across
-resident tiles and zooms.
+resident tiles and zooms. Zoom 17 reuses stock window profiles
+across different opening widths and heights. Apply the inverse transpose
+of the placement scale to each normal before rotation and normalization.
+The same room coordinates drive the lights across all six levels.
 
 No texture travels in the MVT. A surface placement uses marker 0x20, a
 colour layer, a normal layer (255 for none) and a strength byte. Identical

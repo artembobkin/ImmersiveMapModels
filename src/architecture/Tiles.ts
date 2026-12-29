@@ -157,7 +157,7 @@ export function pack(cell: Parameters<typeof streams>[0], houses: Parameters<typ
  * the roof and one wall in a 512-pixel Mercator tile. A long, narrow
  * shed should not qualify on its roof alone. Use the same threshold for
  * the entire building, including replacement marks across tile seams. */
-export function firstHouseZoom({ house, latitude }: Placed): HouseZoom {
+export function firstHouseZoom({ house, latitude }: Placed): Exclude<HouseZoom, 17> {
   const span = circumference * Math.cos(latitude * rad);
   const { width, depth, height } = house, side = Math.min(width, depth);
   const area = width * depth + side * height;

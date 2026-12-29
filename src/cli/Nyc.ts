@@ -20,7 +20,7 @@ async function png(imaging: Imaging, data: Uint8Array, w: number, h: number) {
 }
 
 export async function nyc(files: DiskFiles, args: Record<string, unknown>, imaging: Imaging, sites?: Record<string, Site>) {
-  const { name = "street", recipe, viewer, at, bearing = 0, darkness = 0, check = false, zoom = 16, yaw = -29, pitch = 24, size = 1200 } = args;
+  const { name = "street", recipe, viewer, at, bearing = 0, darkness = 0, check = false, zoom = 17, yaw = -29, pitch = 24, size = 1200 } = args;
   for (const k of Object.keys(args)) if (!["name", "recipe", "viewer", "at", "bearing", "darkness", "check", "zoom", "yaw", "pitch", "size"].includes(k))
     throw new Error(`Unknown NYC argument ${k}. See immersive nyc_help.`);
   if (!validName(name))
@@ -28,7 +28,7 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
   if (typeof check !== "boolean" || !nycZooms.includes(zoom as NycZoom) ||
       typeof yaw !== "number" || !(Math.abs(yaw) <= 360) || typeof pitch !== "number" || !(pitch >= 0 && pitch <= 90) ||
       typeof size !== "number" || !Number.isInteger(size) || size < 320 || size > 2048)
-    throw new Error("NYC: check is boolean, zoom 12-16, yaw -360 to 360, pitch 0 to 90 degrees, size 320 to 2048 pixels.");
+    throw new Error("NYC: check is boolean, zoom 12-17, yaw -360 to 360, pitch 0 to 90 degrees, size 320 to 2048 pixels.");
   if (viewer !== undefined && viewer !== "en" && viewer !== "ru") throw new Error('NYC viewer language: "en" or "ru".');
   if (at !== undefined && (!Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite) || Math.abs(at[0]) > 85 || Math.abs(at[1]) > 179.9))
     throw new Error("NYC at: [latitude, longitude] of the street frontage centre within the Mercator map.");
@@ -80,7 +80,7 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
     if (previous) {
       const old = JSON.parse(new TextDecoder().decode(previous));
       if (old.generator === "nyc" && Array.isArray(old.tiles)) for (const { path } of old.tiles) {
-        if (typeof path === "string" && /^buildings\/2\/1[2-6]\/\d+\/\d+\.mvt$/.test(path) && !paths.has(path)) await files.remove(root + path);
+        if (typeof path === "string" && /^buildings\/2\/1[2-7]\/\d+\/\d+\.mvt$/.test(path) && !paths.has(path)) await files.remove(root + path);
       }
     }
     const manifest = { generator: "nyc", at: project.at, bearing: project.bearing, template: "buildings/2/{z}/{x}/{y}.mvt",
@@ -99,7 +99,7 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
   }
   const view = `${name}.z${zoom}.${yaw}.${pitch}${darkness ? ".dark-" + darkness : ""}.png`;
   await files.write(view, picture);
-  console.log(`Local only: ${files.at(path)} and ${name}.z12.glb through ${name}.z16.glb. Keep ${textureNames.join(" and ")} beside the GLBs.`);
+  console.log(`Local only: ${files.at(path)} and ${name}.z12.glb through ${name}.z17.glb. Keep ${textureNames.join(" and ")} beside the GLBs.`);
   if (viewer) {
     const url = new URL(import.meta.url.endsWith(".ts") ? "../architecture/view.html" : "./nyc-view.html", import.meta.url);
     const html = await readFile(url, "utf8");

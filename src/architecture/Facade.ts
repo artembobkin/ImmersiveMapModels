@@ -13,15 +13,21 @@ const glass = [0x416688, 0x54819d, 0x405976, 0x72a3b5, 0x527994, 0x367491].map((
 /** A single cell fills its entire piece of the wall. The arch and its
  * surround use the same divisions, from lower left counter-clockwise. */
 function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: number, top: number,
-  sill: number, head: number, width: number, kind: Opening, detail: Detail, pane: Paint, modular: boolean) {
+  sill: number, head: number, width: number, kind: Opening, detail: Detail, pane: Paint, modular: boolean, close: boolean) {
   const x = (a + b) / 2, l = x - width / 2, r = x + width / 2;
   const { trim, sash, door } = palette(h);
   const entry = kind === "door", store = kind === "store", factory = kind === "factory";
   const frame = entry ? door : store || factory ? iron : sash;
   const rise = kind === "arch" ? Math.min(width * 0.31, 0.55) : 0;
-  const count = rise ? (detail === 3 ? 8 : detail ? 4 : 3) : 1;
-  const contour = (inset: number, z: number): V3[] => {
-    const dx = width / 2 - inset;
+  const count = rise ? (detail === 3 ? (modular ? 6 : 8) : detail ? 4 : 3) : 1;
+  // One reveal profile can span many surveyed opening sizes. Scale the
+  // margin in both axes together with its pane. Depth stays in metres.
+  const shared = modular && close && detail >= 2;
+  const sx = shared ? width / (store || factory ? 2.8 : 1.6) : 1;
+  const sy = shared ? (head - sill) / (entry || store ? 3.25 : 2.1) : 1;
+  const profile: V3 = [sx, sy, 1];
+  const contour = (margin: number, z: number): V3[] => {
+    const dx = width / 2 - margin * sx, inset = margin * sy;
     // A proportional arch scales to every opening with one mesh.
     const arch = modular && rise ? (head - sill - 2 * inset) * 0.26 : rise;
     const points: V3[] = [[x - dx, sill + inset, z], [x + dx, sill + inset, z]];
@@ -37,18 +43,26 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
     f.panel(wall, a, l, base, top);
     f.panel(wall, r, b, base, top);
     f.panel(wall, l, r, base, sill);
+    // Draw the variable lintel as one panel. The shapes between the
+    // crown and the curve now scale to any arch of the same profile.
+    const cap = modular && rise ? head : top;
+    if (cap < top) f.panel(wall, l, r, cap, top);
     for (let i = 2; i < edge.length - 1; i++) {
       const p = edge[i]!, q = edge[i + 1]!;
-      f.face(wall, [q, p, [p[0], top, 0], [q[0], top, 0]]);
+      const piece = [q, p];
+      if (cap - p[1] > 1e-7) piece.push([p[0], cap, 0]);
+      if (cap - q[1] > 1e-7) piece.push([q[0], cap, 0]);
+      if (piece.length >= 3) f.face(wall, piece);
     }
     const inside = contour(0.055, -0.14);
-    f.surround(tint(trim, 0.79), edge, inside);
-    f.surround(frame, inside, contour(0.135, z));
+    f.surround(tint(trim, 0.79), edge, inside, profile);
+    f.surround(frame, inside, contour(0.135, z), profile);
   } else if (detail) {
     f.face(frame, contour(0, z - 0.012));
   }
-  const inset = cut ? 0.135 : detail ? 0.085 : 0;
-  f.face(entry ? door : pane, contour(inset, z));
+  const margin = cut ? 0.135 : detail ? 0.085 : 0;
+  const inset = margin * sx, vertical = margin * sy;
+  f.face(entry ? door : pane, contour(margin, z));
   if (!detail) {
     if (entry) f.panel(pane, x - width * 0.36, x + width * 0.36, sill + 0.9, head - 0.62, z + 0.018);
     return;
@@ -65,7 +79,7 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
   } else {
     if (detail === 3 && !factory && !store && pane.colour === glass[3]!.colour) {
       // A half-drawn linen shade on a few rooms. Keep the arch visible.
-      f.panel(tint(cream, 0.87), l + inset, r - inset, head - rise - 0.52, head - rise - inset, z + 0.006);
+      f.panel(tint(cream, 0.87), l + inset, r - inset, head - rise - 0.52, head - rise - vertical, z + 0.006);
     }
     if (detail === 3 && store) {
       const c = tint(pane, 1.34);
@@ -75,22 +89,30 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
           [u + v + 0.084, transom - 0.31, z + 0.008], [u + v, transom - 0.31, z + 0.008]]);
       }
     }
-    f.panel(frame, l + inset, r - inset, transom - bar / 2, transom + bar / 2, z + 0.01);
+    if (!close || factory || store) f.panel(frame, l + inset, r - inset, transom - bar / 2, transom + bar / 2, z + 0.01);
     if (factory || store) {
       const n = factory && w > 2 ? 3 : 2;
       for (let i = 1; i < n; i++) {
         const u = l + inset + w * i / n;
-        f.panel(frame, u - bar / 2, u + bar / 2, sill + inset, head - inset, z + 0.014);
+        f.panel(frame, u - bar / 2, u + bar / 2, sill + vertical, head - vertical, z + 0.014);
       }
       if (factory && detail === 3) f.panel(frame, l + inset, r - inset, head - 0.53, head - 0.46, z + 0.01);
-    } else if (detail === 3) {
-      f.panel(frame, x - 0.03, x + 0.03, transom, head - inset, z + 0.014);
+    } else if (detail === 3 || close) {
+      f.panel(frame, x - 0.03, x + 0.03, transom + (close ? bar / 2 : 0), head - vertical, z + 0.014);
     }
   }
+  if (close && !entry && !store && !factory) {
+    // A lower sash and its meeting rail sit just in front of the glass.
+    // The pane keeps its original room coordinates and night lighting.
+    f.panel(frame, x - 0.029, x + 0.029, sill + vertical, transom - bar / 2, z + 0.014);
+    f.block(frame, x, transom, z + 0.046, w, bar, 0.067, true);
+  }
   if (detail === 3 && !store) {
-    if (rise) f.surround(trim, contour(-0.105, 0.04), contour(0, 0));
-    else f.moulding(trim, x, head + 0.095, 0, width + 0.28, 0.19, 0.19);
-    if (!entry) f.moulding(trim, x, sill - 0.075, 0, width + 0.29, 0.15, 0.24);
+    if (rise) f.surround(trim, contour(-0.105, 0.04), contour(0, 0), profile);
+    else f.moulding(trim, x, head + 0.095, 0, width + 0.28, 0.19, 0.19, modular ? 2 : 4);
+    if (!entry) f.moulding(trim, x, sill - 0.075, 0, width + 0.29, 0.15, 0.24, modular ? 2 : 4);
+  } else if (close && !entry && !store) {
+    f.block(trim, x, sill - 0.065, 0.10, width + 0.18, 0.13, 0.2, true);
   } else if (!entry && !store) {
     f.panel(trim, l - 0.09, r + 0.09, sill - 0.13, sill + (modular && !cut ? 0.03 : 0), 0.036);
   }
@@ -140,7 +162,7 @@ function stoop(f: Frame, x: number, w: number, trim: Paint, detail: Detail) {
 
 /** Original centre and span stay fixed, including at stepped upper floors. */
 export function facade(f: Frame, h: House, width: number, from: number, to: number,
-  first: number, last: number, side: "street" | "rear" | "side", detail: Detail, seed: number, compact = false, modular = false) {
+  first: number, last: number, side: "street" | "rear" | "side", detail: Detail, seed: number, compact = false, modular = false, close = false) {
   const { style } = h, { trim, wall } = palette(h);
   const street = side === "street", bays = street ? h.bays : side === "rear" ? h.rearBays : h.sideBays;
   const window = street && !(compact && style.street.window === "arch") ? style.street.window : "sash";
@@ -170,7 +192,7 @@ export function facade(f: Frame, h: House, width: number, from: number, to: numb
       // fit inside the survey. Flat panes scale without a size catalogue.
       const w = modular && detail >= 2 ? Math.floor(width * 5) / 5 : width;
       const address = room(h, f, step, i, row, ground && (kind === "door" || kind === "store") ? kind : street ? h.style.street.window : "sash");
-      opening(f, h, wall, a, b, base, top, sill, head, w, kind, detail, { ...pane, room: address }, modular);
+      opening(f, h, wall, a, b, base, top, sill, head, w, kind, detail, { ...pane, room: address }, modular, close);
       if (ground && kind !== "door" && detail >= 2) {
         f.block(tint(trim, 0.83), x, 0.14, 0.055, step, 0.28, 0.11, true);
         if (raised) {

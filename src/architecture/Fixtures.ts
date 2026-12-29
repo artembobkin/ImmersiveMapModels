@@ -18,7 +18,11 @@ export function escape(f: Frame, h: House, detail: Detail, modular = false) {
     const y = groundHeight + storey * i + 0.09;
     f.block(iron, x, y, depth / 2, width, 0.17, depth, true);
     if (modular && detail) {
-      f.guardrail(iron, x, y, depth, width);
+      f.guardrail(iron, x, y, depth, width, detail >= 2);
+      if (detail >= 2) for (const u of [x - width / 2, x + width / 2]) {
+        f.block(rail, u, y + 1.01, (depth - 0.09) / 2, 0.08, 0.1, depth - 0.09);
+        f.bar(iron, [u, y - 0.53, 0], [u, y - 0.06, 0.97], 0.085);
+      }
     } else if (detail) {
       f.block(rail, x, y + 1.01, depth, width, 0.1, 0.1);
       const runs = detail >= 2 ? Math.ceil(width / 0.4) : 3;
@@ -36,7 +40,13 @@ export function escape(f: Frame, h: House, detail: Detail, modular = false) {
     if (detail >= 1) {
       if (modular) f.flight(rail, x, y, 1.11, 2 * run, storey, 0.8);
       f.bar(rail, [x - run, y + 0.91, 0.99], [x + run, y + storey + 0.91, 0.99], 0.078 * scale);
-      if (detail >= 2) {
+      if (detail >= 2 && modular) {
+        // The shared flight already contains the steps. Only its inner
+        // stringer and two balusters are needed at close range.
+        f.bar(iron, [x - run, y, 0.32], [x + run, y + storey, 0.32], 0.14 * scale);
+        for (const t of [1 / 3, 2 / 3])
+          f.block(rail, x + run * (2 * t - 1), y + storey * t + 0.45, 0.99, 0.065, 0.91, 0.065);
+      } else if (detail >= 2) {
         f.bar(iron, [x - run, y, 0.3], [x + run, y + storey, 0.3], 0.14);
         const count = 11;
         for (let j = 1; j < count; j++) {

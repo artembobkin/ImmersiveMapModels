@@ -68,7 +68,7 @@ body.dark{color:#eff6f4}
 <section><canvas tabindex="0"></canvas><div id="error" role="alert"></div></section>
 <footer>
 <div id="stats" aria-live="polite"></div>
-<div class="group" id="levels"><button>12</button><button>13</button><button>14</button><button>15</button><button>16</button></div>
+<div class="group" id="levels"><button>12</button><button>13</button><button>14</button><button>15</button><button>16</button><button>17</button></div>
 <div class="group">
 <button id="relief" aria-pressed="true"></button>
 <label><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12l2 2M4 20l2-2M18 6l2-2"/></svg><input type="range" min="-135" max="135" value="-43"></label></div>
@@ -146,7 +146,7 @@ async function start() {
     }
     void main(){
       world=ground ? position : vec3(origin.x,origin.z,-origin.y)+rotated(position*partScale);
-      N=ground ? vec3(0,1,0) : rotated(normalBlend.xyz);
+      N=ground ? vec3(0,1,0) : normalize(rotated(normalBlend.xyz*partScale.yzx*partScale.zxy));
       gl_Position=view*vec4(world,1);
       projected=(lightView*vec4(world+N*0.045,1)).xyz*0.5+0.5;
       C=mix(linearColor(dark.rgb),linearColor(light.rgb),normalBlend.w);
@@ -304,7 +304,7 @@ async function start() {
   let table=32;
   for(let i=0;i<owners;i++)table+=4+((u32(table)+3)&~3);
   const verticesAt=table+16*runs, indicesAt=verticesAt+24*vertices, placementsAt=indicesAt+indices*4;
-  const levels=Array.from({length:5},()=>[]);
+  const levels=Array.from({length:owners/assets.houses},()=>[]);
   let first=0;
   for(let i=0;i<runs;i++){
     const at=table+i*16, level=levels[Math.floor(u32(at)/assets.houses)];
@@ -366,7 +366,7 @@ async function start() {
     matrix.set([x-sx*dot(right,centre),y-sy*dot(up,centre),-sz*dot(eye,centre),1],12);
     return {eye,matrix};
   }
-  let zoom=16,yaw=-26,pitch=21,scale=1,x=0,y=0,relief=true;
+  let zoom=assets.zoom,yaw=-26,pitch=21,scale=1,x=0,y=0,relief=true;
   function setTime(darkness){
     const table=new Float32Array(24*4);
     assets.lamps.forEach(({on,off,brightness,colour},code)=>{
