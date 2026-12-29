@@ -35,19 +35,15 @@ function perimeter(h: House, front: number, radius: number, arc: number, over = 
 }
 const at = (p: Corner, y: number): V3 => [p.x, y, p.z];
 const normal = (p: Corner): V3 => [p.nx, 0, p.nz];
-function band(f: Frame, ring: Corner[], base: number, top: number, p: Paint, cover = false) {
+function band(f: Frame, ring: Corner[], base: number, top: number, p: Paint) {
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length]!;
     const smooth = a.nx * b.nx + a.nz * b.nz > 0.01;
     f.face(p, [at(a, base), at(b, base), at(b, top), at(a, top)], smooth ? [normal(a), normal(b), normal(b), normal(a)] : undefined);
   });
-  if (cover) {
-    f.face(p, ring.map((c) => at(c, top)));
-    f.face(p, ring.map((c) => at(c, base)).reverse());
-  }
 }
 
-function shell(f: Frame, h: House, first: number, last: number, front: number, q: Quality, compact: boolean) {
+function shell(f: Frame, h: House, first: number, last: number, front: number, q: Quality, compact: boolean, eaves: number) {
   const { width, depth, left, right, style, seed } = h;
   const { wall } = palette(h), r = q.arc ? 0.32 : 0;
   const base = floorBase(h, first), top = floorBase(h, last), half = width / 2, side = depth + front;
@@ -61,7 +57,9 @@ function shell(f: Frame, h: House, first: number, last: number, front: number, q
       facade(frame, h, side, -side / 2 + r, side / 2 - r, first, last, "side", q.secondary, seed + sign * 2);
     } else {
       const end = side / 2 - (shared ? 0 : r);
-      frame.panel(wall, -end, end, base, top);
+      // At a party line the cornice has no lateral overhang. Its end
+      // replaces the top strip of masonry, even above a shorter neighbour.
+      frame.panel(wall, -end, end, base, shared ? Math.min(top, eaves) : top);
     }
   }
   const ring = perimeter(h, front, r, q.arc);
@@ -75,7 +73,8 @@ function shell(f: Frame, h: House, first: number, last: number, front: number, q
     }
     u += length;
   }
-  f.face(felt, ring.map((p) => at(p, top)));
+  // Only the setback has a deck here. The top cornice carries the roof.
+  if (last < h.floors) f.face(felt, ring.map((p) => at(p, top)));
   if (!first) f.face(felt, ring.map((p) => at(p, 0)).reverse());
 }
 
@@ -97,10 +96,14 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
   const { height, width, step, floors, groundHeight, style } = h;
   const { trim, crown } = palette(h);
   const front = step ? -setback : 0;
-  shell(f, h, 0, floors - step, 0, q, compact);
+  const detailed = q.street >= 2, plain = style.cornice === "plain";
+  const joint = height - 0.14;
+  const eaves = compact ? height : !detailed ? height - 0.205 : plain ? joint : joint - 0.14;
+  shell(f, h, 0, floors - step, 0, q, compact, eaves);
   if (step) {
-    shell(f, h, floors - step, floors, front, q, compact);
-    f.block(crown, 0, height - step * h.storey + 0.055, 0, width, 0.32, 0.25);
+    shell(f, h, floors - step, floors, front, q, compact, eaves);
+    const shoulder = floorBase(h, floors - step);
+    f.block(crown, 0, shoulder + 0.16, 0, width, 0.32, 0.25);
   }
   if (compact) {
     const d = h.depth + front;
@@ -108,11 +111,14 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
     if (style.roof.includes("tank")) f.block(felt, -width / 2 + 2.04, height + 2.76, tankZ(h), 2.9, 5, 2.9);
     return g;
   }
-  const detailed = q.street >= 2;
-  const line = (p: Paint, y: number, thickness: number, over: number) =>
-    band(f, perimeter(h, front, 0.32, q.arc, over), y - thickness / 2, y + thickness / 2, p, true);
-  // A flat deck, with the coping standing above it, open in the middle.
-  const cap = style.cornice === "plain" ? 0.15 : 0.33;
+  // Abutting courses share an elevation and a single horizontal face.
+  const course = (p: Paint, base: number, top: number, over: number, deck?: Paint) => {
+    const ring = perimeter(h, front, 0.32, q.arc, over);
+    band(f, ring, base, top, p);
+    f.face(p, ring.map((c) => at(c, base)).reverse());
+    if (deck) f.face(deck, ring.map((c) => at(c, top)));
+  };
+  const cap = plain ? 0.15 : 0.33;
   if (detailed) {
     const outer = perimeter(h, front, 0.32, q.arc, 0.06), inner = perimeter(h, front, 0.32, q.arc, -0.19);
     band(f, outer, height, height + 0.38, crown);
@@ -121,9 +127,9 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
       const j = (i + 1) % outer.length;
       f.face(tint(crown, 1.24), [p, outer[j]!, inner[j]!, inner[i]!].map((c) => at(c, height + 0.38)));
     });
-    line(crown, height - 0.081, 0.14, cap);
-    if (style.cornice !== "plain") {
-      line(tint(crown, 1.32), height - 0.219, 0.14, cap * 0.61);
+    course(crown, joint, height, cap, felt);
+    if (!plain) {
+      course(tint(crown, 1.32), eaves, joint, cap * 0.61);
       f.block(trim, 0, height - 0.39, front + 0.045, width - 0.54, 0.12, 0.09, true);
     }
     if (style.cornice === "brackets") {
@@ -133,7 +139,7 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
       }
     }
   } else {
-    line(crown, height + 0.025, 0.46, cap);
+    course(crown, eaves, height + 0.255, cap, crown);
     f.block(felt, 0, height + 0.26, (front - h.depth) / 2, width - 0.46, 0.028, front + h.depth - 0.46);
   }
   if (q.street === 3) f.moulding(trim, 0, groundHeight - 0.05, 0, width - 0.35, 0.22, 0.26);
