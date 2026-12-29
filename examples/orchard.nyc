@@ -1,0 +1,12 @@
+// Street-facing shops with apartments above.
+nyc(1)
+recipe("market", "tenement", {
+  wall: brick("clay"),
+  street: facade("sash", "auto"),
+  ground: shop("left", "jade"),
+  escape: "center",
+  cornice: "brackets",
+  roof: flat("tank", "bulkhead"),
+  sides: "windows"
+})
+box("orchard", "market", { width: 12.5, depth: 14, floors: 5 })

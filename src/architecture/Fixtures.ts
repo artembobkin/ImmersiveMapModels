@@ -1,0 +1,88 @@
+import type { House } from "./Layout.ts";
+import { felt, iron, paint, palette, rail, tint, wood, zinc } from "./Materials.ts";
+import type { Frame } from "./Mesh.ts";
+import type { Detail } from "./Facade.ts";
+
+export function escape(f: Frame, h: House, detail: Detail) {
+  const where = h.style.escape;
+  if (where === "none") return;
+  const { pitch, bays, groundHeight, floors, storey } = h;
+  const pair = where === "left" ? 0 : where === "right" ? bays - 2 : Math.floor((bays - 2) / 2);
+  const x = (pair + 1 - bays / 2) * pitch, width = Math.min(2 * pitch - 0.28, pitch + 2.06);
+  const dx = width / 2 - 0.44, depth = 1.2;
+  for (let i = 0; i < floors - 1; i++) {
+    const y = groundHeight + storey * i + 0.09;
+    f.block(iron, x, y, depth / 2, width, 0.17, depth, true);
+    if (detail) {
+      f.block(rail, x, y + 1.01, depth, width, 0.1, 0.1);
+      const runs = detail >= 2 ? Math.ceil(width / 0.4) : 3;
+      for (let j = 0; j <= runs; j++) {
+        f.block(iron, x - width / 2 + width * j / runs, y + 0.54, depth, 0.066, 0.94, 0.066);
+      }
+      for (const u of [x - width / 2, x + width / 2]) {
+        f.block(rail, u, y + 1.01, depth / 2, 0.1, 0.1, depth);
+        if (detail >= 2) f.bar(iron, [u, y - 0.53, 0], [u, y - 0.06, 0.97], 0.085);
+      }
+    }
+    if (i >= floors - 2) continue;
+    const run = i % 2 ? dx : -dx;
+    f.bar(iron, [x - run, y, 0.99], [x + run, y + storey, 0.99], 0.18);
+    if (detail >= 1) {
+      f.bar(rail, [x - run, y + 0.91, 0.99], [x + run, y + storey + 0.91, 0.99], 0.078);
+      if (detail >= 2) {
+        f.bar(iron, [x - run, y, 0.3], [x + run, y + storey, 0.3], 0.14);
+        const count = 11;
+        for (let j = 1; j < count; j++) {
+          const tx = x + run * (2 * j / count - 1), ty = y + storey * j / count;
+          f.block(iron, tx, ty, 0.645, 2 * dx / count, 0.09, 0.69);
+          if (j % 3 === 0) f.block(iron, tx, ty + 0.45, 0.99, 0.07, 0.9, 0.07);
+        }
+      }
+    }
+  }
+}
+
+// Even on the shallowest roof the tank clears the bulkhead and the front parapet.
+export const tankZ = (h: House) => -Math.max(3.8, Math.min(h.depth * 0.59, h.depth - 4.2));
+
+export function roof(f: Frame, h: House, detail: Detail, openDeck: boolean) {
+  const { width, depth, height, style } = h;
+  const y = height + (openDeck ? 0 : 0.27), rear = -depth + 1.65;
+  const wall = tint(paint(palette(h).wall.colour), 0.86);
+  if (style.roof.includes("bulkhead")) {
+    const x = width / 2 - 1.78;
+    f.block(wall, x, y + 0.98, rear, 2.39, 2.06, 1.95);
+    if (detail) {
+      f.block(felt, x, y + 2.08, rear, 2.65, 0.19, 2.2);
+      f.panel(iron, x - 0.42, x + 0.42, y, y + 1.76, rear + 0.99);
+      f.block(zinc, x + 0.58, y + 2.41, rear, 0.41, 0.5, 0.51);
+    }
+  }
+  if (style.roof.includes("chimney")) {
+    const x = width / 2 - 1.02, z = -depth * 0.48;
+    f.block(wall, x, y + 0.66, z, 0.77, 1.4, 1.36);
+    if (detail) {
+      f.block(felt, x, y + 1.4, z, 0.98, 0.18, 1.56);
+      for (const dz of [-0.36, 0.36]) f.drum(iron, x, y + 1.48, z + dz, 0.18, 0.18, 0.34, 6);
+    }
+  }
+  if (!style.roof.includes("tank")) return;
+  const x = -width / 2 + 2.04, z = tankZ(h);
+  const n = detail >= 2 ? 16 : 9;
+  if (detail) {
+    for (const a of [-0.85, 0.85]) {
+      for (const b of [-0.85, 0.85]) {
+        f.block(iron, x + a, y + 0.82, z + b, 0.18, 1.73, 0.18);
+        if (detail >= 2) f.bar(rail, [x + a, y, z + b], [x - a, y + 1.6, z + b], 0.09);
+      }
+    }
+  } else f.block(iron, x, y + 0.82, z, 1.82, 1.73, 1.82);
+  f.drum(iron, x, y + 1.56, z, 1.54, 1.54, 0.18, n);
+  f.drum(wood, x, y + 1.73, z, 1.46, 1.46, 2.74, n);
+  if (detail) for (const d of [2.04, 3.11, 4.15]) f.drum(rail, x, y + d, z, 1.5, 1.5, 0.092, n);
+  f.drum(rail, x, y + 4.46, z, 1.68, 0.12, 0.83, n);
+  if (detail >= 2) {
+    for (const u of [x - 0.26, x + 0.26]) f.block(iron, u, y + 2.29, z + 1.56, 0.062, 4.6, 0.062);
+    for (let i = 0; i < 11; i++) f.block(rail, x, y + 0.4 + i * 0.38, z + 1.56, 0.52, 0.064, 0.064);
+  }
+}

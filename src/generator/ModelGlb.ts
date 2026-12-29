@@ -216,7 +216,12 @@ export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: st
     ["materials", arr(materials)], ...textured, ["accessors", arr(blob.accessors)], ["bufferViews", arr(blob.views)],
     ["buffers", arr([obj(["byteLength", int(data.length)])])],
   );
-  const json = new TextEncoder().encode(text(doc));
+  return packGlb(text(doc), data);
+}
+
+/** Both the landmark and the street writer supply an aligned binary chunk. */
+export function packGlb(document: string, data: Uint8Array): Uint8Array {
+  const json = new TextEncoder().encode(document);
   const pad = (4 - (json.length % 4)) % 4;
   const body = new Uint8Array(json.length + pad).fill(0x20);
   body.set(json);

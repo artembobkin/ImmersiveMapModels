@@ -1,0 +1,11 @@
+nyc(1)
+recipe("hudson", "tenement", {
+  wall: brick("clay"),
+  street: facade("sash"),
+  ground: shop("right", "jade"),
+  roof: flat("bulkhead"),
+  sides: "windows"
+})
+box("small", "hudson", { width: 8, depth: 14, floors: 5 })
+box("medium", "hudson", { width: 15, depth: 14, floors: 5, gap: 3 })
+box("wide", "hudson", { width: 30, depth: 14, floors: 5, gap: 3 })

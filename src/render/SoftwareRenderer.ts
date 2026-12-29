@@ -297,7 +297,17 @@ function atNight(source: number, p: Place): RGB {
 
 const groundColour: RGB = [0.86, 0.85, 0.82];
 
+/** Optional surface lookup for the local preview of textured GLBs. UVs have
+ * the same three-float stride as positions. A zero third value skips lookup. */
+export interface SurfaceMap {
+  uv: Float32Array;
+  backdrop?: RGB;
+  sample(u: number, v: number, span: number, scale: number, colour: RGB, normal: RGB): void;
+}
+
 export class SoftwareRenderer implements ModelRenderer {
+  constructor(private readonly surface?: SurfaceMap) {}
+
   /** The last model's shadow: a model is mostly drawn from several sides, and the sun stands still. */
   private shadow: { mesh: Mesh; view: Mat4; map: Float32Array } | null = null;
 
@@ -309,7 +319,9 @@ export class SoftwareRenderer implements ModelRenderer {
     }
     const { view: s, map } = this.shadow;
     const floor = ground(mesh), seen = nearest(viewProjection, floor, mesh.positions, width, height);
-    const { r, g, b, a } = sky(darkness, modelAlpha);
+    const skyColour = sky(darkness, modelAlpha), { a } = skyColour;
+    const backdrop = this.surface?.backdrop;
+    const [r, g, b] = backdrop ?? [skyColour.r, skyColour.g, skyColour.b];
     const tint = nightTint.map((t) => mix(1, t, darkness)), dim = [0.88, 0.92, 1].map((c) => mix(1, c, saturate(shadowStrength * 2)) * (1 - shadowStrength));
     const out = new Uint8Array(width * height * 4);
 
@@ -348,10 +360,25 @@ export class SoftwareRenderer implements ModelRenderer {
         nz = between(mesh.normals, o + 2);
         colour = [between(mesh.colours, o), between(mesh.colours, o + 1), between(mesh.colours, o + 2)];
       }
+      if (!isGround && this.surface && this.surface.uv[o + 2]) {
+        const { uv } = this.surface, u = between(uv, o), v = between(uv, o + 1);
+        place(x + 1.5, y + 0.5);
+        const dx = Math.hypot(between(uv, o) - u, between(uv, o + 1) - v);
+        place(x + 0.5, y + 1.5);
+        const dy = Math.hypot(between(uv, o) - u, between(uv, o + 1) - v);
+        place(x + 0.5, y + 0.5);
+        const n: RGB = [nx, ny, nz];
+        this.surface.sample(u, v, Math.max(dx, dy), uv[o + 2]!, colour, n);
+        [nx, ny, nz] = n;
+      }
       const ax = px + nx * 0.08, ay = py + ny * 0.08, az = pz + nz * 0.08, l = Math.hypot(nx, ny, nz) || 1;
       const facing = (nx * sun[0] + ny * sun[1] + nz * sun[2]) / l;
       const lit = sunlit(map, (s[0]! * ax + s[4]! * ay + s[8]! * az + s[12]!) * 0.5 + 0.5, 0.5 - (s[1]! * ax + s[5]! * ay + s[9]! * az + s[13]!) * 0.5,
         s[2]! * ax + s[6]! * ay + s[10]! * az + s[14]!, facing);
+      if (isGround && backdrop) {
+        const s = 1 - lit;
+        return [r * (1 - 0.23 * s), g * (1 - 0.19 * s), b * (1 - 0.14 * s)];
+      }
       const light = 0.74 + 0.26 * Math.max(facing, 0) + (0.05 * ny) / l;
       const shade: RGB = [0, 0, 0];
       for (let k = 0; k < 3; k++) shade[k] = light * mix(1, dim[k]!, 1 - lit) * tint[k]!;

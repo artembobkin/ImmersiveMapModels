@@ -85,6 +85,25 @@ try {
   // Two first runs at once share one download.
   for (const { status, words } of await Promise.all([run("help"), run("help")])) assert.ok(status === 0 && words.includes("render_view"), words);
 
+  // Local NYC designs are available before start, need no account and
+  // leave neither an active landmark nor a publishable building.
+  const nyc = join(here, "work", "nyc"), sample = "recipe=" + join(root, "examples", "brooklyn.nyc");
+  await ok("nyc_help", null, /New York house recipes/);
+  await ok("nyc", { name: "block", check: true }, /No files written/, "--file", sample);
+  await assert.rejects(readdir(nyc), { code: "ENOENT" });
+  await ok("nyc", { name: "block", size: 480, viewer: "ru" }, /PICTURE/, "--file", sample);
+  const saved = await readFile(join(nyc, "block.nyc"), "utf8");
+  const html = await readFile(join(nyc, "block.html"), "utf8");
+  const data = JSON.parse(/<script id="assets" type="application\/json">(.*?)<\/script>/.exec(html)[1]);
+  assert.equal(data.images.length, 2);
+  assert.equal(data.levels.length, 4);
+  assert.equal(Buffer.from(data.recipe, "base64").toString("utf8"), saved);
+  assert.equal((await run("nyc", { name: "block", recipe: "nyc(1) bad()" })).status, 1);
+  assert.equal(await readFile(join(nyc, "block.nyc"), "utf8"), saved);
+  await ok("nyc", { name: "block", yaw: 145, zoom: 15, size: 320 }, /PICTURE/);
+  assert.equal((await readdir(nyc)).filter((n) => n.startsWith("nyc-v1-")).length, 2);
+  assert.deepEqual(await readFile(join(nyc, "block.z16.glb")), Buffer.from(data.levels[3], "base64"));
+
   await ok("start", null, /is begun in/, "--site", address, "--key", "smoke", "--building", id, "--at", `${lat},${lon}`);
   await ok("find", { at: [lat, lon] }, /Town hall/);
   const wrong = await run("view_photo", null, "{photo: 1}");

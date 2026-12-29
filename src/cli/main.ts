@@ -22,6 +22,7 @@ import { referenceKey } from "../tools/References.ts";
 import { accepted, AgentTools, definitions } from "../tools/Tools.ts";
 import { DiskFiles } from "./Disk.ts";
 import { host, type SiteAccess } from "./Host.ts";
+import { nyc } from "./Nyc.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
 import { finishedUnder, publish } from "./Publish.ts";
@@ -94,6 +95,7 @@ function help(): string {
     return `${t.name}\n  ${t.description}\n  Arguments: ${Object.keys(properties).length ? JSON.stringify(properties) + (required.length ? ` Required: ${required.join(", ")}.` : "") : "none"}`;
   });
   return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key for all models. Once the key is kept, --key may be left out.\n\n"
+    + "immersive nyc --file recipe=examples/orchard.nyc\n  Build local stylized New York houses from .nyc recipes. Use immersive nyc_help for rules and examples.\n\n"
     + 'immersive start --road "Name" --at lat,lon [--size LENGTHxWIDTH] [--file model=place.road.json] [--local]\n  Begin or resume roads, a bridge or a junction. Use immersive road_help for tools, survey, review and publication.\n\n'
     + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES] [--described \"WORDS\"]\n  Begin an object that is no building and replaces none: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.\n\n"
     + `find\n  The buildings round a place, each with its OSM id, its name, and whether the map has a model of it. \`at\` [latitude, longitude], \`name\` words of its name or address, \`radius\` metres (150 by default, ${farthest} at most).\n\n`
@@ -266,6 +268,15 @@ async function run(line: readonly string[]): Promise<boolean> {
   const { command, args, options } = await readLine(line);
   if (command === "help") {
     console.log(help());
+    return true;
+  }
+  if (command === "nyc_help") {
+    console.log(await readFile(new URL(source ? "../../docs/nyc.md" : "./nyc.md", import.meta.url), "utf8"));
+    return true;
+  }
+  if (command === "nyc") {
+    if (options.size) throw new Error("nyc is local. Give JSON arguments and --file recipe=street.nyc only.");
+    await nyc(new DiskFiles(join(work, "nyc")), args, nodeImaging());
     return true;
   }
   if (command === "road_help") {

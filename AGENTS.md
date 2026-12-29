@@ -55,6 +55,16 @@ Those two spoil the quotes of JSON: write the arguments to a file and give it wi
 Arguments are one JSON object. Write a part's JavaScript to a file in the
 building's folder under `work/` and give it with `--file`.
 
+## Typical New York housing
+
+For a local design of typical New York houses or a row of them, use
+`./immersive nyc_help` and [the recipe guide](docs/nyc.md). Write a
+`.nyc` recipe under `work/nyc/`, build it with `./immersive nyc`, inspect the
+street and return views and show the result in chat. Choose the style and
+dimensions from the request. These studies are local and never replace
+buildings on the map. For a real building at a particular place follow the
+building workflow below.
+
 ## Buildings
 
 1. `start` with the prompt's line. When it names a building, the building is begun:

@@ -1,0 +1,59 @@
+import type { House } from "./Layout.ts";
+
+// Colours in sRGB, as in the rest of the generator. The glTF stores linear
+// vertex tints, so changing a brick colour does not add another material.
+export type Surface = "solid" | "brick" | "stone" | "glass" | "iron";
+export interface Paint { colour: number; surface: Surface }
+export const paint = (colour: number, surface: Surface = "solid"): Paint => ({ colour, surface });
+export const iron = paint(0x394453, "iron"), rail = paint(0x53616a, "iron"), brass = paint(0xe3ad62, "iron");
+export const felt = paint(0x767881), zinc = paint(0x87969a, "iron"), wood = paint(0xc18553);
+export const awning = { jade: 0x278e7a, tomato: 0xd45542, blue: 0x457eae, honey: 0xe99a39 };
+const colours = { clay: 0xcf775a, cherry: 0xb95749, cocoa: 0xad7356, sand: 0xeaba80, cream: 0xf4d6ac, sage: 0x9aac96, slate: 0x8392a3 };
+const auto = ["clay", "sand", "cherry", "cocoa", "cream"] as const;
+export const cream = paint(0xffebc4);
+export function tint(p: Paint, strength: number): Paint {
+  const component = (k: number) => Math.min(255, Math.round(((p.colour >> k) & 255) * strength));
+  return paint((component(16) << 16) | (component(8) << 8) | component(0), p.surface);
+}
+
+export function palette(h: House) {
+  const { surface, tint: name } = h.style.wall;
+  const base = colours[name === "auto" ? auto[h.seed % auto.length]! : name];
+  const wall = paint(base, surface);
+  const trim = h.style.kind === "brownstone" ? tint(paint(base), 1.26) : cream;
+  const sash = h.style.kind === "loft" ? iron : tint(cream, 0.95);
+  const door = paint([0x246865, 0x6e3930, 0x28455f, 0x34594a][h.seed % 4]!);
+  const crown = h.style.kind === "brownstone" ? paint(0x694838) : h.style.kind === "loft" ? iron : paint(0x365962);
+  return { wall, trim, sash, door, crown };
+}
+
+// A single repeatable pair for the street, for every zoom and every recipe.
+// Four headers along, ten courses up. The vertical period must be even to
+// wrap the running bond. Upscale it in metres for cut stone.
+export const masonry = { brick: { metres: 2.4, relief: 0.68 }, stone: { metres: 4.8, relief: 0.4 } };
+export const textureNames = ["nyc-v1-masonry.png", "nyc-v1-normal.png"] as const;
+export const pixels = 256;
+export function masonryMaps() {
+  const size = pixels * pixels;
+  const albedo = new Uint8Array(size * 4), normal = new Uint8Array(size * 4);
+  const relief = new Float32Array(size);
+  for (let j = 0; j < pixels; j++) for (let i = 0; i < pixels; i++) {
+    const y = (j + 0.5) / pixels * 10, row = Math.floor(y);
+    const x = (i + 0.5) / pixels * 4 + 0.5 * (row % 2);
+    const unit = (Math.floor(x) % 4) + row * 4;
+    const value = (Math.imul(unit + 3, 0x9e3779b1) >>> 24) / 255;
+    const dx = Math.abs(x % 1 - 0.5) * 2.5 - 1.11, dy = Math.abs(y % 1 - 0.5) - 0.36;
+    const edge = Math.hypot(Math.max(0, dx), Math.max(0, dy)) + Math.min(0, Math.max(dx, dy));
+    const u = Math.max(0, Math.min(1, (0.125 - edge) / 0.102)), face = u * u * (3 - 2 * u);
+    const n = j * pixels + i, tone = Math.round(217 + face * (19 + value * 19));
+    albedo.set([tone, tone, tone, 255], n * 4);
+    relief[n] = face * (1.5 + value * 0.32);
+  }
+  const at = (x: number, y: number) => relief[((y + pixels) % pixels) * pixels + ((x + pixels) % pixels)]!;
+  for (let y = 0; y < pixels; y++) for (let x = 0; x < pixels; x++) {
+    const dx = (at(x - 1, y) - at(x + 1, y)) / 2, dy = (at(x, y - 1) - at(x, y + 1)) / 2;
+    const scale = 127.5 / Math.hypot(dx, dy, 1), byte = (v: number) => Math.round(127.5 + v * scale);
+    normal.set([byte(dx), byte(dy), byte(1), 255], (y * pixels + x) * 4);
+  }
+  return { albedo, normal };
+}

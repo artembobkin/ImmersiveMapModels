@@ -1,0 +1,20 @@
+// A row of adjoining lots. Each named recipe can be used any number of times.
+nyc(1)
+recipe("cafe", "tenement", {
+  wall: brick("clay"),
+  ground: shop("left", "jade"),
+  sides: "windows"
+})
+recipe("terrace", "brownstone", {
+  wall: stone("sand"),
+  ground: stoop("left")
+})
+recipe("press", "loft", {
+  wall: brick("cream"),
+  ground: shop("right", "tomato"),
+  roof: flat("bulkhead", "chimney")
+})
+box("smith", "cafe", { width: 11, depth: 15, floors: 5 })
+box("elm", "brownstone", { width: 8, depth: 13, floors: 4 })
+box("oak", "terrace", { width: 8, depth: 13, floors: 4 })
+box("franklin", "press", { width: 14, depth: 16, floors: 6, step: 1 })
