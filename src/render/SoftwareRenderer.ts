@@ -192,7 +192,14 @@ function paneLight(x: number, y: number, shape: number, first: number, darkness:
   const office = first === lightCodes.office, home = first === lightCodes.home, curtain = office && curtainPane(shape);
   let roomX = Math.floor(x), share = home ? 0.385 : 1, count = home ? 12 : 1;
   const roomY = Math.floor(y);
-  if (office) {
+  if (home) {
+    // Same staggered groups of rooms as Metal's drawnWindowLight.
+    const offset = roomY * 5, bay = roomX + offset + 0.5;
+    const section = paneHash(-1 - Math.floor(bay / 12), roomY, shape);
+    const run = 2 + Math.min(Math.floor(section[0] * 3), 2);
+    roomX = Math.floor(bay / run) * run - offset;
+    share *= 0.55 + 0.9 * section[1];
+  } else if (office) {
     const storey = paneHash(-7, roomY, shape), run = (curtain ? 2 : 1) + Math.floor(storey[0] * 4 * 0.999);
     roomX = Math.floor((roomX + Math.floor(storey[1] * run)) / run);
     share = 0.5 * (curtain ? 0.45 + 1.1 * storey[1] : 1);
@@ -248,6 +255,13 @@ interface Place {
 function drawnWall(pane: number, source: number, p: Place): RGB {
   const { colour: own, shade, x, y, wide, high, darkness, profile } = p;
   const shape = pane & 255, glass: RGB = [((pane >>> 8) & 255) / 255, ((pane >>> 16) & 255) / 255, (pane >>> 24) / 255];
+  if (shape === 0x30) {
+    const lit = own.map((c, k) => c * shade[k]!) as RGB;
+    if (!darkness || profile === "off" || source < 0) return lit;
+    const lamp = paneLight(x, y, (pane >>> 8) & 255, source, darkness);
+    const glow = [0.004, 0.012, 0.035];
+    return lit.map((c, k) => lamp[3] ? lamp[k]! : c + (own[k]! * 0.22 + glow[k]!) * darkness * (1 - nightTint[2]!)) as RGB;
+  }
   if (shape === uplightByte) {
     const base = own.map((c, k) => c * shade[k]!) as RGB;
     if (profile === "off") return base;

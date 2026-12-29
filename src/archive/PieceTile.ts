@@ -64,6 +64,41 @@ export const extent = 4096;
 
 const three = (v: DataView, from: number): [number, number, number] => [v.getFloat32(from, true), v.getFloat32(from + 4, true), v.getFloat32(from + 8, true)];
 
+/** Extend a painted piece's culling box to cover its instanced details.
+ * Both vertex streams are delta-coded fractions of this box. Requantize
+ * only the axes that grow, preserving the fallback and the shadow in place. */
+export function includeModelBounds(bytes: Uint8Array, lo: readonly number[], hi: readonly number[]) {
+  const v = view(bytes), { minimum, maximum } = modelBox(bytes);
+  const { columns, indices, shadow, end } = layout(bytes);
+  if (end !== bytes.length) throw new Error("Invalid model geometry in tile");
+  for (let k = 0; k < 3; k++) {
+    const a = minimum[k]!, b = maximum[k]!;
+    if (lo[k]! >= a && hi[k]! <= b) continue;
+    const lowAt = at.minimum + 4 * k, highAt = at.maximum + 4 * k;
+    v.setFloat32(lowAt, Math.min(a, lo[k]!), true);
+    v.setFloat32(highAt, Math.max(b, hi[k]!), true);
+    const start = v.getFloat32(lowAt, true), size = v.getFloat32(highAt, true) - start;
+    if (!size) continue;
+    const offset = (a - start) * unit / size, scale = (b - a) / size;
+    const rebase = (first: number, count: number) => {
+      const low = first + 2 * count * k, high = low + count;
+      let original = 0, last = 0;
+      for (let i = 0; i < count; i++) {
+        const coded = bytes[low + i]! | (bytes[high + i]! << 8);
+        original = (original + ((coded >> 1) ^ -(coded & 1))) & unit;
+        const q = Math.round(offset + original * scale);
+        const delta = ((q - last) << 16) >> 16;
+        const next = (delta << 1) ^ (delta >> 15);
+        bytes[low + i] = next & 255;
+        bytes[high + i] = next >> 8;
+        last = q;
+      }
+    };
+    rebase(columns, v.getUint32(at.vertexCount, true));
+    if (shadow) rebase(indices + v.getUint32(at.indexCount, true) * 2 + 8, shadow.vertices);
+  }
+}
+
 /** A model's box in tile space. */
 export function modelBox(model: Uint8Array): { minimum: [number, number, number]; maximum: [number, number, number] } {
   const v = view(model);

@@ -96,13 +96,17 @@ try {
   const html = await readFile(join(nyc, "block.html"), "utf8");
   const data = JSON.parse(/<script id="assets" type="application\/json">(.*?)<\/script>/.exec(html)[1]);
   assert.equal(data.images.length, 2);
-  assert.equal(data.levels.length, 4);
+  const street = Buffer.from(data.instances, "base64");
+  assert.equal(street.toString("ascii", 0, 4), "IMSI");
+  assert.equal(street.readUInt32LE(4), 1);
+  assert.equal(street.readUInt32LE(8), data.houses * 5);
+  assert.ok(street.readUInt32LE(24) > street.readUInt32LE(12));
   assert.equal(Buffer.from(data.recipe, "base64").toString("utf8"), saved);
   assert.equal((await run("nyc", { name: "block", recipe: "nyc(1) bad()" })).status, 1);
   assert.equal(await readFile(join(nyc, "block.nyc"), "utf8"), saved);
   await ok("nyc", { name: "block", yaw: 145, zoom: 15, size: 320 }, /PICTURE/);
   assert.equal((await readdir(nyc)).filter((n) => n.startsWith("nyc-v1-")).length, 2);
-  assert.deepEqual(await readFile(join(nyc, "block.z16.glb")), Buffer.from(data.levels[3], "base64"));
+  assert.equal((await readdir(nyc)).filter((n) => /^block\.z1[2-6]\.glb$/.test(n)).length, 5);
 
   await ok("start", null, /is begun in/, "--site", address, "--key", "smoke", "--building", id, "--at", `${lat},${lon}`);
   await ok("find", { at: [lat, lon] }, /Town hall/);

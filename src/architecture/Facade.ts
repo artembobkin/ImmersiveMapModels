@@ -2,6 +2,7 @@ import type { V3 } from "../render/Camera.ts";
 import { roomHash } from "../render/WindowLights.ts";
 import { floorBase, openingSize, type House, type Opening } from "./Layout.ts";
 import { awning, brass, cream, iron, paint, palette, rail, tint, type Paint } from "./Materials.ts";
+import { room } from "./Rooms.ts";
 import type { Frame } from "./Mesh.ts";
 
 /** 0 is a pane on a distant wall, 1 a framed pane, 2 a cut, 3 a dressed reveal. */
@@ -27,12 +28,6 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
     }
     return points;
   };
-  const ring = (outer: V3[], inner: V3[], p: Paint) => {
-    for (let k = 0; k < outer.length; k++) {
-      const j = (k + 1) % outer.length;
-      f.face(p, [outer[k]!, outer[j]!, inner[j]!, inner[k]!]);
-    }
-  };
   const cut = detail >= 2, z = cut ? -0.205 : 0.022;
   const edge = contour(0, 0);
   if (cut) {
@@ -44,14 +39,17 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
       f.face(wall, [q, p, [p[0], top, 0], [q[0], top, 0]]);
     }
     const inside = contour(0.055, -0.14);
-    ring(edge, inside, tint(trim, 0.79));
-    ring(inside, contour(0.135, z), frame);
+    f.surround(tint(trim, 0.79), edge, inside);
+    f.surround(frame, inside, contour(0.135, z));
   } else if (detail) {
     f.face(frame, contour(0, z - 0.012));
   }
   const inset = cut ? 0.135 : detail ? 0.085 : 0;
   f.face(entry ? door : pane, contour(inset, z));
-  if (!detail) return;
+  if (!detail) {
+    if (entry) f.panel(pane, x - width * 0.36, x + width * 0.36, sill + 0.9, head - 0.62, z + 0.018);
+    return;
+  }
   const w = width - 2 * inset, bar = 0.078;
   const transom = entry || store ? head - 0.66 : (sill + head - rise * 0.4) / 2;
   if (entry) {
@@ -62,7 +60,7 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
       f.panel(tint(door, 1.3), x - w * 0.36, x + w * 0.36, sill + 0.2, sill + 0.68, z + 0.02);
     }
   } else {
-    if (detail === 3 && !factory && !store && pane === glass[3]) {
+    if (detail === 3 && !factory && !store && pane.colour === glass[3]!.colour) {
       // A half-drawn linen shade on a few rooms. Keep the arch visible.
       f.panel(tint(cream, 0.87), l + inset, r - inset, head - rise - 0.52, head - rise - inset, z + 0.006);
     }
@@ -87,7 +85,7 @@ function opening(f: Frame, h: House, wall: Paint, a: number, b: number, base: nu
     }
   }
   if (detail === 3 && !store) {
-    if (rise) ring(contour(-0.105, 0.04), contour(0, 0), trim);
+    if (rise) f.surround(trim, contour(-0.105, 0.04), contour(0, 0));
     else f.moulding(trim, x, head + 0.095, 0, width + 0.28, 0.19, 0.19);
     if (!entry) f.moulding(trim, x, sill - 0.075, 0, width + 0.29, 0.15, 0.24);
   } else if (!entry && !store) {
@@ -157,7 +155,8 @@ export function facade(f: Frame, h: House, width: number, from: number, to: numb
       const pane = glass[roomHash(i, row, seed) % glass.length]!;
       const kind = ground && i === door ? "door" : ground && style.ground.kind === "shop" ? "store" : window;
       const { raised, sill, head, width: w } = openingSize(h, kind, step, row, street);
-      opening(f, h, wall, a, b, base, top, sill, head, w, kind, detail, pane);
+      const address = room(h, f, step, i, row, ground && (kind === "door" || kind === "store") ? kind : street ? h.style.street.window : "sash");
+      opening(f, h, wall, a, b, base, top, sill, head, w, kind, detail, { ...pane, room: address });
       if (ground && kind !== "door" && detail >= 2) {
         f.block(tint(trim, 0.83), x, 0.14, 0.055, step, 0.28, 0.11, true);
         if (raised) {

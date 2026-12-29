@@ -2,7 +2,7 @@
 
 Use this local tool for stylized, typical New York housing. The agent writes the
 recipe, checks the output and shows the pictures in chat. These are design
-studies in metres, without a map location or photo claims. For a particular
+studies in metres, with an optional location for a local preview. For a particular
 real building use the building workflow. Nothing here uploads models.
 
 ## Build and review
@@ -15,6 +15,8 @@ real building use the building workflow. Nothing here uploads models.
 ./immersive nyc '{"name":"brooklyn","size":1600,"viewer":"ru"}' --file recipe=examples/brooklyn.nyc
 ./immersive nyc '{"name":"brooklyn","zoom":12}'
 ./immersive nyc '{"name":"brooklyn","zoom":13,"viewer":"ru"}'
+./immersive nyc '{"name":"brooklyn","at":[40.685,-73.994],"bearing":0,"viewer":"ru","darkness":0.55}'
+./immersive nyc '{"name":"brooklyn","zoom":12,"darkness":1}'
 ./immersive nyc '{"name":"widths","yaw":-12,"pitch":12}' --file recipe=examples/widths.nyc
 ```
 
@@ -29,16 +31,19 @@ Open the printed PNG. Review the street, free ends, roof, rear and joins.
 the right, 180 from the rear. `pitch` runs from 0 at street level to 90
 directly above. Defaults are -29 and 24. `size` is image width in pixels,
 320 to 2048, default 1200. `zoom` selects a preview from 12 to 16, default 16.
+Use `darkness` from 0 (day) through 0.55 (evening) to 1 (late night).
+It affects only the preview. The map applies its own lighting at render time.
 Inspect the result again after edits.
 
 An optional `viewer` of `"en"` or `"ru"` also writes a portable HTML copy
 for offline inspection with WebGL 2. Drag to orbit, Shift-drag to move,
 use the wheel or +/- to magnify. The viewer opens at the requested level.
 The five zoom buttons keep the camera in place so you can compare the
-facades. Change the sun direction, toggle relief on levels 14 to 16 or read
-the recipe. The HTML contains one copy of each shared map and all five
-GLBs. It is a snapshot. Request it again when
-revising a design. The regular PNG preview works without a GPU.
+facades. Switch between day, evening and night, change the sun direction,
+toggle relief on levels 14 to 16 or read the recipe. The HTML contains one
+copy of each image and one table of instanced forms for all five levels.
+It is a snapshot. Request it again when revising a design. The regular PNG
+preview works without a GPU.
 
 ## Language, version 1
 
@@ -115,24 +120,34 @@ bay centres, entrance side and colours. Only the representation changes.
 | 15 | Frames, rails and recessed openings where the budget permits. |
 | 16 | Rounded edges, window trim, stairs, finer metalwork and rooftop details. |
 
-The local overview at 12 is for design work. Model tiles on the map still
-start at 13. Both distant levels stay within 50 triangles per house. The
-rear has its own window grid. Free ends follow `sides`, party walls stay blank.
+Both distant levels stay within 50 visible triangles per house. The rear
+has its own window grid. Free ends follow `sides`, party walls stay blank.
+
+The room address depends on the house seed, facade, bay and storey. A pane
+and the corresponding window on a painted wall use the same address and
+shape. The map's residential lights select groups of neighbouring windows.
+Shop fronts and stairwells follow their own lamps. Time of day changes
+neither the recipe nor the tile.
 
 ## Output
 
 In `work/nyc/`, each `name.z<zoom>.glb` contains a named node per house.
+Its children use `EXT_mesh_gpu_instancing` (required). Meshes with different
+colours or materials can share one set of positions, normals and indices.
 Coordinates are metres, +X along the street, +Y up, +Z towards the viewer
 from the street facade. Ordinary per-house budgets apply. The compiler
 keeps the same bays on the facade meshes, dropping secondary trim and then
 simplifying openings and roof equipment as needed.
 
-At 12 and 13 the PNG renderer and the offline viewer paint windows from
-two vertex attributes in the GLB. `_GRID` is a pair of coordinates in bays
+At 12 and 13 the PNG renderer paints windows from two vertex attributes
+in the GLB. `_GRID` is a pair of coordinates in bays
 and storeys. `_WINDOW` holds four normalized bytes, the map's window shape
 byte (width, height and arch flag) followed by the sRGB glass colour.
-There is no per-house image. A general glTF viewer that ignores these
-attributes will omit the painted windows. Use the HTML for these levels.
+At 14 to 16 a physical pane uses `_WINDOW` with marker 0x30 and the shape
+byte, plus `_ROOM` (a pair of coordinates per instance). The primitive's
+`extras.lamp` selects the lighting rule. A general glTF viewer that ignores
+these attributes will omit painted windows and night lighting. The HTML
+uses the same data directly from the instance table.
 
 Keep `nyc-v1-masonry.png` and `nyc-v1-normal.png` beside the GLBs. Every
 project uses the same two 256 x 256 images. Both surfaces use repeat sampling
@@ -140,5 +155,44 @@ at a fixed scale (2.4 m for brick, 4.8 m for stone) with different relief
 strengths. Tint comes from linear vertex colours. Only zooms 14 to 16 use
 the images. A viewer that only receives the GLB cannot fetch the two images.
 
-The map's landmark tiles do not carry these external texture references.
-Do not send this output through landmark finish, upload or publish.
+## Local building tiles in Swift
+
+Supply `at: [latitude, longitude]` to write `name.tiles/manifest.json` and
+`buildings/2/{z}/{x}/{y}.mvt` for zooms 12 to 16. The point is the centre
+of the street frontage. `bearing` turns the street's +X axis clockwise
+from east. The default 0 puts the fronts to the south. Each house belongs
+to the tile containing its own front centre. Pass `at` again to update the
+tile export after editing a recipe.
+
+In the Swift engine, `folder` is a local file URL for the `.tiles` directory.
+
+```swift
+let street = try ImmersiveMapLocalTile.generatedBuildings(in: folder)
+await modelTiles.setLocalTiles(buildings: street)
+```
+
+This adds the street to the existing buildings. It does not clear the lot
+or replace a building. Choose open ground for a map preview. Passing an
+empty array clears the controller's local building tiles. No archive key
+is used. Do not send this output through landmark finish, upload or publish.
+
+## Shared forms and surfaces
+
+A building MVT keeps the painted fallback and each house's identity and
+bounds in field 16 (IMMT v7). Field 17 (IMSI v1) stores a single block
+per distinct form in that tile and 64 bytes per placement. Runs group
+instances by form and owner, with separate depth-only runs for the simple
+shadow volumes. The engine can draw the painted model when field 17 is
+absent or unreadable. Swift shares identical prototype buffers across
+resident tiles and zooms.
+
+No texture travels in the MVT. A surface placement uses marker 0x20, a
+colour layer, a normal layer (255 for none) and a strength byte. Identical
+layer numbers mean a packed layer with the normal in RGB and the grey tint
+in alpha. Slot 0 holds the shared masonry. To add other materials, append
+opaque 256 x 256 RGB images to the library in stable slot order. For example,
+`node scripts/pack-surfaces.mjs surfaces-v1.bin plaster.png relief.png`
+packs slots 0, 1 and 2 and their mip levels. Keep the same file in the
+core's `crates/model-tile/` and the Swift package's
+`Sources/ImmersiveMap/SceneModels/Resources/`. A recipe assigns the layer
+numbers, physical repeat distance and strength. The tile format stays the same.

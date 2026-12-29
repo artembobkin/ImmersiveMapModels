@@ -78,7 +78,11 @@ describe("NYC geometry and materials", () => {
     for (const z of modelZooms) {
       const { glb, counts } = exportStreet(houses, z);
       const doc = Glb.open(glb);
-      expect(doc.array("nodes").map((n) => n.name)).toEqual(houses.map((h) => h.id));
+      const nodes = doc.array("nodes");
+      expect(nodes.slice(0, houses.length).map((n) => n.name)).toEqual(houses.map((h) => h.id));
+      expect(doc.json.extensionsRequired).toEqual(["EXT_mesh_gpu_instancing"]);
+      expect(nodes.slice(houses.length).every((n) => n.extensions !== undefined)).toBe(true);
+      if (z >= 14) expect(doc.primitives().some((p) => p.instance?._ROOM?.length === 2)).toBe(true);
       expect(doc.array("images")).toEqual(z === 13 ? [] : textureNames.map((uri) => ({ uri })));
       expect(doc.array("materials").length).toBeLessThanOrEqual(5);
       if (z !== 13) {

@@ -1,9 +1,10 @@
+import type { Room } from "./Rooms.ts";
 import type { House } from "./Layout.ts";
 
 // Colours in sRGB, as in the rest of the generator. The glTF stores linear
 // vertex tints, so changing a brick colour does not add another material.
 export type Surface = "solid" | "brick" | "stone" | "glass" | "iron" | "painted";
-export interface Paint { colour: number; surface: Surface }
+export interface Paint { colour: number; surface: Surface; room?: Room }
 export const paint = (colour: number, surface: Surface = "solid"): Paint => ({ colour, surface });
 export const iron = paint(0x394453, "iron"), rail = paint(0x53616a, "iron"), brass = paint(0xe3ad62, "iron");
 export const felt = paint(0x767881), zinc = paint(0x87969a, "iron"), wood = paint(0xc18553);
@@ -13,7 +14,7 @@ const auto = ["clay", "sand", "cherry", "cocoa", "cream"] as const;
 export const cream = paint(0xffebc4);
 export function tint(p: Paint, strength: number): Paint {
   const component = (k: number) => Math.min(255, Math.round(((p.colour >> k) & 255) * strength));
-  return paint((component(16) << 16) | (component(8) << 8) | component(0), p.surface);
+  return { ...p, colour: (component(16) << 16) | (component(8) << 8) | component(0) };
 }
 
 export function palette(h: House) {
@@ -30,7 +31,12 @@ export function palette(h: House) {
 // A single repeatable pair for the street, for every zoom and every recipe.
 // Four headers along, ten courses up. The vertical period must be even to
 // wrap the running bond. Upscale it in metres for cut stone.
-export const masonry = { brick: { metres: 2.4, relief: 0.68 }, stone: { metres: 4.8, relief: 0.4 } };
+// Permanent slots of the renderer's shared surface library. Identical
+// colour and normal slots select one packed greyscale + normal layer.
+export const masonry = {
+  brick: { metres: 2.4, relief: 0.68, colourLayer: 0, normalLayer: 0 },
+  stone: { metres: 4.8, relief: 0.4, colourLayer: 0, normalLayer: 0 },
+};
 export const textureNames = ["nyc-v1-masonry.png", "nyc-v1-normal.png"] as const;
 export const pixels = 256;
 export function masonryMaps() {

@@ -5,11 +5,10 @@ import { facade, type Detail } from "./Facade.ts";
 import { escape, roof, tankZ } from "./Fixtures.ts";
 import { floorBase, type House } from "./Layout.ts";
 import { felt, palette, tint, type Paint } from "./Materials.ts";
-import { Frame, Geometry } from "./Mesh.ts";
+import { Forms, Frame, Geometry } from "./Mesh.ts";
 import { paintedHouse } from "./Painted.ts";
 
-// The overview belongs to the local constructor only. The map's archive
-// still begins at level 13.
+// The procedural layer has its own overview below the landmark archive.
 export const nycZooms = [12, ...modelZooms] as const;
 export type NycZoom = (typeof nycZooms)[number];
 
@@ -81,8 +80,20 @@ function shell(f: Frame, h: House, first: number, last: number, front: number, q
 }
 
 const setback = 1.8;
-function draw(h: House, q: Quality, compact = false): Geometry {
-  const g = new Geometry(), f = new Frame(g);
+
+/** One to three instances of the same closed block for a coarse shadow.
+ * A stepped house keeps its silhouette. Its railings never enter this pass. */
+export function shadowOf(h: House, zoom: NycZoom, forms: Forms): Geometry {
+  const geometry = new Geometry(forms), f = new Frame(geometry);
+  const shoulder = h.height - h.step * h.storey;
+  f.block(felt, 0, shoulder / 2, -h.depth / 2, h.width, shoulder, h.depth);
+  if (h.step) f.block(felt, 0, (shoulder + h.height) / 2, -(h.depth + setback) / 2, h.width, h.height - shoulder, h.depth - setback);
+  if (zoom > 12 && h.style.roof.includes("tank"))
+    f.block(felt, -h.width / 2 + 2.04, h.height + 2.62, tankZ(h), 2.86, 5.24, 2.86);
+  return geometry;
+}
+function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
+  const g = new Geometry(forms), f = new Frame(g);
   const { height, width, step, floors, groundHeight, style } = h;
   const { trim, crown } = palette(h);
   const front = step ? -setback : 0;
@@ -143,13 +154,13 @@ const grades: Quality[] = [
   { street: 1, secondary: 0, fixtures: 1, arc: 1 },
   { street: 0, secondary: 0, fixtures: 0, arc: 0 },
 ];
-export function compile(h: House, zoom: NycZoom): Geometry {
-  if (zoom === 12 || zoom === 13) return paintedHouse(h, zoom, setback);
+export function compile(h: House, zoom: NycZoom, forms = new Forms()): Geometry {
+  if (zoom === 12 || zoom === 13) return paintedHouse(h, zoom, setback, forms);
   for (let i = zoom === 16 ? 0 : zoom === 15 ? 3 : 6; i < grades.length; i++) {
-    const geo = draw(h, grades[i]!);
+    const geo = draw(h, grades[i]!, forms);
     if (geo.count <= budget[zoom]) return geo;
   }
-  const light = draw(h, grades.at(-1)!, true);
+  const light = draw(h, grades.at(-1)!, forms, true);
   if (light.count > budget[zoom]) throw new Error(`${h.id}: facade exceeds ${budget[zoom]} triangles at zoom ${zoom}.`);
   return light;
 }

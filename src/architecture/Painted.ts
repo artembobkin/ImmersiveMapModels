@@ -3,16 +3,16 @@
 // needs another panel. The grid belongs to the wall, never floats in front.
 import { budget } from "../modelling/Budget.ts";
 import type { V3 } from "../render/Camera.ts";
-import { windowByte } from "../render/DrawnWalls.ts";
+import { room } from "./Rooms.ts";
 import { tankZ } from "./Fixtures.ts";
 import { floorBase, openingSize, type House, type Opening } from "./Layout.ts";
 import { awning, felt, iron, paint, palette, tint, wood } from "./Materials.ts";
-import { Frame, Geometry } from "./Mesh.ts";
+import { type Forms, Frame, Geometry } from "./Mesh.ts";
 
-export function paintedHouse(h: House, zoom: 12 | 13, setback: number): Geometry {
+export function paintedHouse(h: House, zoom: 12 | 13, setback: number, forms: Forms): Geometry {
   const { width, depth, height, groundHeight, floors, style, step, storey, bays, pitch } = h;
   const { wall, door, trim, crown } = palette(h), body = paint(wall.colour);
-  const g = new Geometry(), f = new Frame(g);
+  const g = new Geometry(forms), f = new Frame(g);
   const half = width / 2, upper = floors - step, shoulder = height - step * storey, front = step ? -setback : 0;
 
   // The 36 cm jambs remain outside the bay grid. Limit the width after
@@ -21,14 +21,13 @@ export function paintedHouse(h: House, zoom: 12 | 13, setback: number): Geometry
     kind: Opening, from = 0, to = count) {
     const cell = (span - 0.72) / count, margin = 0.36 / cell;
     const a = from ? from : -margin, b = to === count ? count + margin : to;
-    const { width, sill, head, base, top } = openingSize(h, kind, cell, first, frame === f);
+    const { sill, head, base, top } = openingSize(h, kind, cell, first, frame === f);
     const shift = 0.5 - ((sill + head) / 2 - base) / (top - base);
-    const shape = windowByte(Math.min(width / cell, Math.floor((1 - 2 * margin) * 16) / 16),
-      (head - sill) / (top - base), kind === "arch");
-    const origin = -span / 2 + 0.36, seed = h.seed % 61;
+    const { u, v, shape, lamp } = room(h, frame, cell, 0, first, kind);
+    const origin = -span / 2 + 0.36;
     const glass = kind === "store" ? 0x355572 : kind === "factory" ? 0x426885 : 0x4e7794;
     frame.painted(wall, origin + a * cell, origin + b * cell, base, floorBase(h, last),
-      a + seed, b + seed, first + shift, last + shift, shape, glass);
+      u + a, u + b, v + shift, v + last - first + shift, shape, glass, lamp);
   }
 
   // Preserve the side of the entrance even for a two-bay shop. Give the
@@ -40,8 +39,10 @@ export function paintedHouse(h: House, zoom: 12 | 13, setback: number): Geometry
   grid(f, width, bays, 0, 1, shop ? "store" : style.street.window, left ? 1 : 0, left ? bays : bays - 1);
   f.panel(door, x - w, x + w, entry.sill, entry.head, 0.024);
   if (entry.raised) f.panel(trim, x - w - 0.12, x + w + 0.12, 0, entry.sill, 0.024);
+  const entrance = room(h, f, pitch, left ? 0 : bays - 1, 0, "door");
+  f.panel({ ...paint(0x416688, "glass"), room: entrance }, x - w * 0.72, x + w * 0.72,
+    entry.sill + 0.9, entry.head - 0.62, 0.042);
   if (zoom === 13) {
-    if (!entry.raised) f.panel(iron, x - w * 0.72, x + w * 0.72, 0.9, groundHeight - 1.26, 0.042);
     f.panel(trim, -half, half, groundHeight - 0.2, groundHeight, 0.024);
     f.panel(crown, -half, half, height - 0.32, height, front + 0.024);
   }

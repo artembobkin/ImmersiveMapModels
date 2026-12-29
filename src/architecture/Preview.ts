@@ -1,6 +1,6 @@
-// Read the finished GLB back for inspection. NYC nodes are translations,
-// masonry has a horizontal tangent and downward V. No project files needed.
-import { Glb } from "../archive/Glb.ts";
+// Read the exported glTF instance transforms back for the software preview.
+// The only rotation in a house is about its vertical axis.
+import { Glb, transform } from "../archive/Glb.ts";
 import type { Mat4, V3 } from "../render/Camera.ts";
 import type { Mesh } from "../render/ModelMesh.ts";
 import { SoftwareRenderer, type SurfaceMap } from "../render/SoftwareRenderer.ts";
@@ -25,10 +25,10 @@ function mips({ albedo, normal }: ReturnType<typeof masonryMaps>) {
   return levels;
 }
 
-function mapping(uv: Float32Array, maps: ReturnType<typeof masonryMaps>): SurfaceMap {
+function mapping(uv: Float32Array, maps: ReturnType<typeof masonryMaps>, darkness: number): SurfaceMap {
   let chain: Float32Array[] | undefined;
   return {
-    uv, backdrop: [0.91, 0.935, 0.93],
+    uv, backdrop: [0.91 - darkness * 0.83, 0.935 - darkness * 0.82, 0.93 - darkness * 0.75],
     sample(u: number, v: number, span: number, scale: number, colour: RGB, normal: RGB) {
       const levels = chain ??= mips(maps);
       const lod = Math.min(levels.length - 1, Math.max(0, Math.round(Math.log2(span * pixels))));
@@ -51,9 +51,15 @@ function mapping(uv: Float32Array, maps: ReturnType<typeof masonryMaps>): Surfac
 
 export function decodeStreet(bytes: Uint8Array): { mesh: Mesh; uv: Float32Array } {
   const glb = Glb.open(bytes), materials = glb.array("materials");
-  const parts = glb.primitives().map(({ matrix, primitive }) => ({
-    matrix, indices: glb.accessor(primitive.indices as number).values, attrs: primitive.attributes as Record<string, number>,
-    material: materials[primitive.material as number]!,
+  const cache = new Map<number, Float64Array>();
+  const values = (id: number) => {
+    let data = cache.get(id);
+    if (!data) { data = glb.accessor(id).values; cache.set(id, data); }
+    return data;
+  };
+  const parts = glb.primitives().map(({ matrix, primitive, instance }) => ({
+    matrix, room: instance?._ROOM, indices: values(primitive.indices as number), attrs: primitive.attributes as Record<string, number>,
+    material: materials[primitive.material as number]!, lamp: (primitive.extras as { lamp?: number } | undefined)?.lamp,
   }));
   const size = parts.reduce((sum, p) => sum + p.indices.length, 0) * 3;
   const positions = new Float32Array(size), normals = new Float32Array(size), colours = new Float32Array(size), uv = new Float32Array(size);
@@ -61,20 +67,25 @@ export function decodeStreet(bytes: Uint8Array): { mesh: Mesh; uv: Float32Array 
   const lights = painted ? new Float32Array(size) : undefined, windows = painted ? new Uint32Array(size / 3) : undefined;
   const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
   let out = 0;
-  for (const { matrix, indices, attrs, material } of parts) {
-    const attribute = (name: string) => glb.accessor(attrs[name]!).values;
+  for (const { matrix, indices, attrs, material, lamp, room } of parts) {
+    const attribute = (name: string) => values(attrs[name]!);
     const p = attribute("POSITION"), n = attribute("NORMAL"), tint = attribute("COLOR_0");
     const tex = attrs.TEXCOORD_0 === undefined ? null : attribute("TEXCOORD_0");
     const grid = attrs._GRID === undefined ? null : attribute("_GRID");
     const panes = attrs._WINDOW === undefined ? null : attribute("_WINDOW");
     const scale = (material.normalTexture as { scale: number } | undefined)?.scale;
+    const width = Math.hypot(matrix[0]!, matrix[2]!);
+    const cos = matrix[0]! / width, sin = matrix[2]! / width;
     for (const index of indices) {
+      const q = transform(matrix, p[index * 3]!, p[index * 3 + 1]!, p[index * 3 + 2]!);
+      normals[out] = cos * n[index * 3]! - sin * n[index * 3 + 2]!;
+      normals[out + 1] = n[index * 3 + 1]!;
+      normals[out + 2] = sin * n[index * 3]! + cos * n[index * 3 + 2]!;
       for (let k = 0; k < 3; k++) {
-        const value = p[index * 3 + k]! + matrix[12 + k]!;
+        const value = q[k]!;
         lo[k] = Math.min(lo[k]!, value);
         hi[k] = Math.max(hi[k]!, value);
         positions[out + k] = value;
-        normals[out + k] = n[index * 3 + k]!;
         colours[out + k] = srgb(tint[index * 4 + k]!);
       }
       if (tex && scale) {
@@ -82,10 +93,10 @@ export function decodeStreet(bytes: Uint8Array): { mesh: Mesh; uv: Float32Array 
         uv[out + 1] = tex[2 * index + 1]!;
         uv[out + 2] = scale;
       }
-      if (grid && panes && lights && windows) {
-        lights[out] = grid[2 * index]!;
-        lights[out + 1] = grid[2 * index + 1]!;
-        lights[out + 2] = -1;
+      if ((room || grid) && panes && lights && windows) {
+        lights[out] = room ? room[0]! : grid![2 * index]!;
+        lights[out + 1] = room ? room[1]! : grid![2 * index + 1]!;
+        lights[out + 2] = lamp ?? -1;
         const byte = (k: number) => Math.round(panes[index * 4 + k]! * 255);
         windows[out / 3] = byte(0) | (byte(1) << 8) | (byte(2) << 16) | (byte(3) << 24);
       }
@@ -119,9 +130,9 @@ function camera(mesh: Mesh, aspect: number, yaw: number, pitch: number): Mat4 {
   return m;
 }
 
-export function preview(bytes: Uint8Array, maps: ReturnType<typeof masonryMaps>) {
+export function preview(bytes: Uint8Array, maps: ReturnType<typeof masonryMaps>, darkness = 0) {
   const { mesh, uv } = decodeStreet(bytes);
-  const renderer = new SoftwareRenderer(mapping(uv, maps));
+  const renderer = new SoftwareRenderer(mapping(uv, maps, darkness));
   return (width: number, height: number, yaw: number, pitch: number) =>
-    renderer.render(mesh, camera(mesh, width / height, yaw, pitch), width, height);
+    renderer.render(mesh, camera(mesh, width / height, yaw, pitch), width, height, darkness);
 }

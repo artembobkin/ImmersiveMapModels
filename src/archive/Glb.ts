@@ -100,10 +100,10 @@ export class Glb {
   }
 
   /** Every mesh primitive of the default scene, with its node's world transform. */
-  primitives(): { matrix: Matrix; primitive: Json }[] {
+  primitives(): { matrix: Matrix; primitive: Json; instance?: Record<string, Float64Array> }[] {
     const nodes = this.array("nodes");
     const meshes = this.array("meshes");
-    const out: { matrix: Matrix; primitive: Json }[] = [];
+    const out: { matrix: Matrix; primitive: Json; instance?: Record<string, Float64Array> }[] = [];
     const walk = (n: number, parent: Matrix) => {
       const node = nodes[n];
       if (!node) throw new GlbError(`${this.name}: node ${n} does not exist`);
@@ -112,7 +112,26 @@ export class Glb {
       if (meshIndex !== undefined) {
         const mesh = meshes[meshIndex];
         if (!mesh) throw new GlbError(`${this.name}: mesh ${meshIndex} does not exist`);
-        for (const primitive of (mesh["primitives"] as Json[] | undefined) ?? []) out.push({ matrix: m, primitive });
+        const primitives = (mesh["primitives"] as Json[] | undefined) ?? [];
+        const ext = (node.extensions as { EXT_mesh_gpu_instancing?: { attributes: Record<string, number> } } | undefined)?.EXT_mesh_gpu_instancing;
+        if (!ext) {
+          for (const primitive of primitives) out.push({ matrix: m, primitive });
+        } else {
+          const attrs = Object.entries(ext.attributes).map(([name, index]) => ({ name, ...this.accessor(index) }));
+          const count = attrs.length ? attrs[0]!.values.length / attrs[0]!.width : 0;
+          if (!count || attrs.some((a) => a.values.length !== a.width * count))
+            throw new GlbError(`${this.name}: inconsistent instance counts`);
+          for (let i = 0; i < count; i++) {
+            const trs: Json = {}, instance: Record<string, Float64Array> = {};
+            for (const { name, values, width } of attrs) {
+              if (name === "TRANSLATION" || name === "ROTATION" || name === "SCALE")
+                trs[name.toLowerCase()] = values.subarray(i * width, (i + 1) * width);
+              else if (name.startsWith("_")) instance[name] = values.subarray(i * width, (i + 1) * width);
+            }
+            const matrix = multiply(m, local(trs));
+            for (const primitive of primitives) out.push({ matrix, primitive, instance });
+          }
+        }
       }
       for (const c of (node["children"] as number[] | undefined) ?? []) walk(c, m);
     };
