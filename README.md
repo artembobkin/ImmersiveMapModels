@@ -59,8 +59,14 @@ PNG preview, five GLBs for zooms 12 to 16 and two shared masonry textures.
 The local viewer draws distant windows directly on the walls. These studies
 work without an account and stay off the map.
 
+For a block of typical houses on existing footprints, use `nyc_block`.
+It saves an editable recipe and per-house OSM placement. The [recipe
+guide](docs/nyc.md) covers Swift previews and explicit publication to a
+separate layer or to the map.
+
 ```sh
 ./immersive nyc '{"name":"brooklyn","viewer":"en"}' --file recipe=examples/brooklyn.nyc
+./immersive nyc_block '{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}'
 ```
 
 ## Development

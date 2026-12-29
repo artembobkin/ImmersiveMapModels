@@ -65,6 +65,13 @@ dimensions from the request. These studies are local and never replace
 buildings on the map. For a real building at a particular place follow the
 building workflow below.
 
+For typical housing on a block of existing NYC footprints, use
+`./immersive nyc_block` as in [the recipe guide](docs/nyc.md). Show the
+result in chat and keep the surveyed placement file with its recipe.
+Only publish a surveyed block when asked. Use `nyc_publish` with the
+requested target, `preview` for the separate layer or `map` for the shared
+map. A private local preview needs neither a key nor a publication.
+
 ## Buildings
 
 1. `start` with the prompt's line. When it names a building, the building is begun:

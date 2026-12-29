@@ -110,7 +110,8 @@ export function exportStreet(houses: House[], zoom: NycZoom, forms = new Forms()
       groups.get(mesh)!.push(part);
     }
     return {
-      name: h.id, translation: [h.x, 0, 0],
+      name: h.id, translation: [h.x, 0, h.site?.south ?? 0],
+      rotation: h.site ? [0, -Math.sin(h.site.turn / 2), 0, Math.cos(h.site.turn / 2)] : undefined,
       extras: { recipe: h.recipe, floors: h.floors, bays: h.bays, width: h.width, depth: h.depth },
       children: Array.from(groups, ([mesh, parts]) => {
         const rotation = parts.flatMap(({ cos, sin }) => {

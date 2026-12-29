@@ -1,8 +1,9 @@
-// Local building tiles. No archive credentials, publication or replacement
-// of map buildings. Each owner lives in the tile containing its own origin.
-import { bakeFaces, loadArchiveWasm } from "../archive/ArchiveWasm.ts";
+// Each owner lives in the tile containing its own origin. A surveyed
+// building also names its OSM footprint for the map's replacement marks.
+import { bakeFaces } from "../archive/pkg/archive_wasm.js";
+import { placement, type Place } from "./Project.ts";
 import { extent, includeModelBounds, putTogether, readPiece } from "../archive/PieceTile.ts";
-import { tileOf } from "../archive/Pieces.ts";
+import { tileOf } from "../map/TileGrid.ts";
 import type { V3 } from "../render/Camera.ts";
 import { shadowOf, type NycZoom } from "./Compiler.ts";
 import { instances, material, srgb, type Owner } from "./Instances.ts";
@@ -10,9 +11,15 @@ import type { House } from "./Layout.ts";
 import { rotate, vertex, type Geometry } from "./Mesh.ts";
 
 export interface Level { z: NycZoom; models: Geometry[] }
-interface Located extends Owner { latitude: number; longitude: number; fallback: Geometry; caster: Geometry }
+interface Located extends Owner { osm?: string; latitude: number; longitude: number; fallback: Geometry; caster: Geometry }
 const circumference = 40_075_016.686, rad = Math.PI / 180;
 
+function join(a: Uint8Array, b: Uint8Array) {
+  const both = new Uint8Array(a.byteLength + b.byteLength);
+  both.set(a);
+  both.set(b, a.byteLength);
+  return both;
+}
 function field(number: number, payload: Uint8Array) {
   const tag: number[] = [];
   function put(n: number) {
@@ -21,7 +28,7 @@ function field(number: number, payload: Uint8Array) {
   }
   put(number * 8 + 2);
   put(payload.length);
-  return Buffer.concat([Buffer.from(tag), payload]);
+  return join(new Uint8Array(tag), payload);
 }
 
 // A porch, a fire escape or the rooftop equipment can stand outside
@@ -77,7 +84,7 @@ function compact(owner: Located, z: number, x: number, y: number) {
   // shadow mesh. Metal draws only the placements for an instanced owner.
   const shadow: number[] = [];
   for (const part of owner.caster.parts) for (const i of part.form.indices) shadow.push(...xyz(vertex(part, i).position));
-  const piece = readPiece(bakeFaces(z, x, y, owner.id, owner.latitude, owner.longitude, 15, [],
+  const piece = readPiece(bakeFaces(z, x, y, owner.id, owner.latitude, owner.longitude, 15, owner.osm ? [owner.osm] : [],
     positions, normals, colours, new Uint8Array(colours.length).fill(255), lights, walls, windows, glass, table, shadow));
   if (owner.geometry !== owner.fallback) {
     const { lo, hi } = bounds([owner]);
@@ -89,7 +96,8 @@ function compact(owner: Located, z: number, x: number, y: number) {
 /** A single library for all zooms of the offline WebGL viewer. */
 export function viewerData(houses: House[], levels: Level[]) {
   const owners = levels.flatMap(({ z, models }) => houses.map((h, i): Owner => ({
-    id: z + "/" + h.id, geometry: models[i]!, origin: [h.x, 0, 0], units: 1, cos: 1, sin: 0, height: h.height,
+    id: z + "/" + h.id, geometry: models[i]!, origin: [h.x, -(h.site?.south ?? 0), 0], units: 1,
+    cos: Math.cos(h.site?.turn ?? 0), sin: Math.sin(h.site?.turn ?? 0), height: h.height,
   })));
   // The offline camera uses right, up, south.
   const { lo: a, hi: b } = bounds(owners);
@@ -98,37 +106,52 @@ export function viewerData(houses: House[], levels: Level[]) {
   return { lo, hi, instances: Buffer.from(lib.bytes).toString("base64") };
 }
 
-export async function buildingTiles(name: string, houses: House[], levels: Level[], at: [number, number], bearing: number) {
-  await loadArchiveWasm();
-  const [lat, lon] = at, cos = Math.cos(bearing * rad), sin = Math.sin(bearing * rad);
-  const metres = circumference * Math.cos(lat * rad);
-  const latY = Math.asinh(Math.tan(lat * rad));
+export function placed(house: House, name: string, at: Place, bearing: number) {
+  return { house, ...placement(name, house, at, bearing) };
+}
+export type Placed = ReturnType<typeof placed>;
+
+export function address(p: Placed, z: NycZoom) {
+  const { x, y } = tileOf(p.latitude, p.longitude, z);
+  return { z, x, y, cell: z + "/" + x + "/" + y };
+}
+
+// One complete model field and one instance stream for all owners of the
+// cell. The same writer serves the preview and the server's archive.
+export function streams(cell: ReturnType<typeof address>, houses: { place: Placed; geometry: Geometry; fallback: Geometry }[]) {
+  const { z, x, y } = cell, side = 2 ** z;
+  const owners = houses.map(({ place, geometry, fallback }): Located => {
+    const { house, latitude, longitude, cos, sin, id, osm } = place;
+    const u = (longitude + 180) / 360 * side - x;
+    const v = (1 - Math.asinh(Math.tan(latitude * rad)) / Math.PI) * side * 0.5 - y;
+    return { id, osm, geometry, fallback, latitude, longitude, cos, sin, height: house.height,
+      caster: shadowOf(house, z, geometry.forms), origin: [u * extent, (1 - v) * extent, 0],
+      units: side * extent / (circumference * Math.cos(latitude * rad)) };
+  });
+  const models = putTogether(z, x, y, owners.map((h) => compact(h, z, x, y)))!;
+  const { bytes, count, forms, vertices } = instances(owners);
+  const shadows = owners.reduce((n, h) => n + h.caster.parts.length, 0);
+  return { path: "buildings/2/" + cell.cell + ".mvt", houses: owners.length, count: count - shadows, shadows, forms, vertices,
+    models, instances: bytes };
+}
+
+export function pack(cell: Parameters<typeof streams>[0], houses: Parameters<typeof streams>[1]) {
+  const { models, instances, ...stats } = streams(cell, houses);
+  return { ...stats, data: join(field(16, models), field(17, instances)) };
+}
+
+export function buildingTiles(name: string, houses: House[], levels: Level[], at: Place, bearing: number) {
+  const places = houses.map((h) => placed(h, name, at, bearing));
   const result = [];
   for (const { z, models } of levels) {
-    const side = 2 ** z;
-    const cells = new Map<string, { x: number; y: number; owners: Located[] }>();
+    const cells = new Map<string, { key: ReturnType<typeof address>; items: Parameters<typeof pack>[1] }>();
     const fallback = levels.find((l) => l.z === Math.min(z, 13))!.models;
-    houses.forEach((h, i) => {
-      const longitude = lon + 360 * h.x * cos / metres;
-      const latitude = Math.atan(Math.sinh(latY - 2 * Math.PI * h.x * sin / metres)) / rad;
-      const { x, y } = tileOf(latitude, longitude, z);
-      const u = (longitude + 180) / 360 * side - x;
-      const v = (1 - Math.asinh(Math.tan(latitude * rad)) / Math.PI) * side * 0.5 - y;
-      const key = z + "/" + x + "/" + y;
-      if (!cells.has(key)) cells.set(key, { x, y, owners: [] });
-      cells.get(key)!.owners.push({
-        id: "nyc/" + name + "/" + h.id, geometry: models[i]!, fallback: fallback[i]!, latitude, longitude,
-        caster: shadowOf(h, z, models[i]!.forms), cos, sin, origin: [u * extent, (1 - v) * extent, 0], height: h.height,
-        units: side * extent / (circumference * Math.cos(latitude * rad)),
-      });
+    places.forEach((place, i) => {
+      const key = address(place, z);
+      if (!cells.has(key.cell)) cells.set(key.cell, { key, items: [] });
+      cells.get(key.cell)!.items.push({ place, geometry: models[i]!, fallback: fallback[i]! });
     });
-    for (const [cell, { x, y, owners }] of cells) {
-      const immt = putTogether(z, x, y, owners.map((h) => compact(h, z, x, y)))!;
-      const { bytes, count, forms, vertices } = instances(owners);
-      const shadows = owners.reduce((n, h) => n + h.caster.parts.length, 0);
-      result.push({ path: "buildings/2/" + cell + ".mvt", houses: owners.length, count: count - shadows, shadows, forms, vertices,
-        data: Buffer.concat([field(16, immt), field(17, bytes)]) });
-    }
+    for (const { key, items } of cells.values()) result.push(pack(key, items));
   }
   return result;
 }

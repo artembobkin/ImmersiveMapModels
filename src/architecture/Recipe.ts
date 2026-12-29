@@ -51,7 +51,7 @@ export const presets: Record<Kind, Style> = {
 };
 
 /** One versioned street of boxes. Limits bound a bad recipe before any mesh allocation. */
-export function readStreet(source: string): Lot[] {
+export function readStreet(source: string, surveyed = false): Lot[] {
   if (source.length > 64_000) throw new Error("A NYC recipe can be at most 64000 characters.");
   const tokens = source.matchAll(/\s+|\/\/[^\r\n]*|"[a-zA-Z0-9_-]*"|[a-zA-Z_]\w*|\d+(?:\.\d+)?|./gu);
   let word = "", offset = 0;
@@ -163,7 +163,8 @@ export function readStreet(source: string): Lot[] {
       expect(",");
       styles.set(id, style(kind));
     } else {
-      if (lots.length >= 12) fail("at most 12 houses in a row");
+      const limit = surveyed ? 48 : 12;
+      if (lots.length >= limit) fail("at most " + limit + " houses");
       if (lots.some((l) => l.id === id)) fail(`duplicate box ${id}`);
       const recipe = name(), s = styles.get(recipe);
       if (!s) fail(`unknown recipe ${recipe}, declare it before use`);

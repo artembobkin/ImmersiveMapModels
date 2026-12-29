@@ -7,6 +7,7 @@
 // millimetre grid, the triangles too small to draw left out. A piece replaces the landmark's own
 // buildings and nothing else.
 
+import { tileOf } from "../map/TileGrid.ts";
 import { Palette, rgb } from "../palette/Palette.ts";
 import { bakeFaces, loadArchiveWasm } from "./ArchiveWasm.ts";
 import { litWindows, type Faces } from "./LitWindows.ts";
@@ -21,6 +22,8 @@ import { measuredStoreys, readModel } from "./LandmarkModels.ts";
 import { readJSON, type Files } from "../project/Files.ts";
 import { modelFile, type ModelZoom } from "./ModelZooms.ts";
 import { pieceLevels, pieceZooms, type PieceLevel } from "./PieceTile.ts";
+
+export { tileOf };
 
 /** The zoom of the map tiles whose buildings a model replaces: the basemap's deepest, where a building is one feature. */
 const replacedZoom = 15;
@@ -37,13 +40,6 @@ export interface PieceSource {
   replaces: readonly string[];
   /** An object that is no building: it is shown from zoom 14 on, and its coarsest mesh is for its shadow alone, never a piece. */
   object?: boolean;
-}
-
-/** The tile of `zoom` a place lies in, as the baker reckons it. */
-export function tileOf(latitude: number, longitude: number, zoom: number): { x: number; y: number } {
-  const side = 2 ** zoom;
-  const r = (latitude * Math.PI) / 180;
-  return { x: Math.floor(((longitude + 180) / 360) * side), y: Math.floor(((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * side) };
 }
 
 const roundHalfAway = (v: number) => Math.sign(v) * Math.round(Math.abs(v));

@@ -1,9 +1,68 @@
 # New York house recipes
 
-Use this local tool for stylized, typical New York housing. The agent writes the
-recipe, checks the output and shows the pictures in chat. These are design
-studies in metres, with an optional location for a local preview. For a particular
-real building use the building workflow. Nothing here uploads models.
+Use this tool for stylized, typical New York housing. The agent writes a
+recipe or derives one from a block of OpenStreetMap footprints, reviews the
+result and shows it in chat. Both design commands work locally. For a
+portrait of a particular real building use the building workflow.
+
+## Survey a block
+
+```sh
+./immersive nyc_block '{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85,"limit":24,"size":1650,"viewer":"ru"}'
+./immersive nyc '{"name":"williamsburg","yaw":145,"pitch":32,"darkness":0.55}'
+```
+
+Give a New York City centre in latitude, longitude order. The default radius
+is 65 m (10 to 300), the limit is 24 houses (1 to 48). To follow a single
+street, add its exact map name as `street`. The map's z15 buildings give
+footprints, heights and model marks. The road and POI layers give street
+directions and evidence of ground floor shops. Credit © OpenStreetMap
+contributors when sharing the results.
+
+The planner uses nearly rectangular lots without courtyards, other volumes
+or existing models. It picks an accessible street frontage, leaves space
+at the edges and treats shared walls as party walls. Measured heights
+determine the floors when available. Details such as cornices, doors and fire
+escapes are stylized choices seeded from each OSM id.
+
+Keep `work/nyc/NAME.nyc` and `NAME.project.json` together. Edit the recipe
+and rebuild with `nyc` using its existing name. Every box keeps its id, lot
+dimensions, front centre and orientation. The project file associates each
+box with one OSM way or relation. A new survey of the same name replaces
+these files, so use a new name for a different study.
+
+## Place the block on the map
+
+For a private snapshot on a Mac, use the adjacent WebPage and Swift
+repositories. The publisher assembles complete tiles with the other
+buildings at each address. The snapshot is local and needs no key.
+
+```sh
+(cd ../WebPage/landmarks && scripts/build-buildings.sh)
+node --experimental-transform-types ../WebPage/landmarks/scripts/preview-nyc.mjs "$PWD/work/nyc/williamsburg.project.json"
+../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/williamsburg.published.tiles"
+```
+
+An explicit publication request can send the surveyed recipe with the
+generator key already saved by `start`. Use the requested target only.
+`preview` feeds the separately addressed preview and `map` changes the
+shared map. A preview is visible to anyone using that tile address. No
+upload is part of building, viewing or editing the local files.
+
+```sh
+./immersive nyc_publish '{"name":"williamsburg","target":"preview"}'
+```
+
+The site checks the original lots, ownership and existing models, compiles
+all five levels, then switches the selected layer to the new revision. A
+later individual model always takes precedence. The receipt in
+`NAME.TARGET.receipt.json` gives the tile template and revision. If the
+person requests removal, use `nyc_remove` with the same name and target.
+The local project remains editable.
+
+To inspect a live publication, pass the returned URL template as
+`--source` to the preview executable. The embedded tiles then provide
+camera framing only. The engine fetches all the buildings over the network.
 
 ## Build and review
 
@@ -100,7 +159,7 @@ the tints of its rooms and any automatic wall colour.
 
 ### Box fields
 
-Give 1 to 12 boxes in street order from left to right. Width is 6 to 32 m,
+Give 1 to 12 boxes in street order from left to right for a free design. Width is 6 to 32 m,
 depth 8 to 32 m, floors 2 to 10 including the ground floor. `gap` is zero
 by default. Give 1 to 12 metres to leave space before a subsequent building.
 `step` recesses 1 to 3 upper floors by 1.8 m. Keep at least two floors below
@@ -174,8 +233,8 @@ from Models on a Mac with Xcode and the Swift engine in the same workspace.
 
 The launcher embeds the local layer in `work/nyc/kent-avenue.app`. Open it
 again directly on this Mac. The surrounding map comes from the normal tile
-service. Use Command-B to hide or show the houses. Command-1 through Command-4
-show the neighbourhood, front, courtyard and roof of the tallest house.
+service. Use Command-B to hide or show the houses. Command-1 through Command-5
+show the neighbourhood, front, courtyard, roof and a street close-up.
 Rebuild the app after regenerating the street to replace the embedded copy.
 
 For stills from the same Swift renderer, pass an output prefix to the app.
@@ -193,10 +252,10 @@ let street = try ImmersiveMapLocalTile.generatedBuildings(in: folder)
 await modelTiles.setLocalTiles(buildings: street)
 ```
 
-This adds the street to the existing buildings. It does not clear the lot
-or replace a building. Choose open ground for a map preview. Passing an
-empty array clears the controller's local building tiles. No archive key
-is used. Do not send this output through landmark finish, upload or publish.
+A plain `.tiles` study adds models, so choose open ground for a fictional
+street. For a surveyed block, load the complete `.published.tiles`
+snapshot instead. Passing an empty array clears the controller's local
+tiles. Keep these files out of landmark finish, upload and publish.
 
 ## Shared forms and surfaces
 

@@ -1,16 +1,16 @@
-// A local tool, independent of the active road, landmark and access file.
+// The local preview is independent of the active road, landmark and access file.
 import { readFile } from "node:fs/promises";
 import { nycZooms, type NycZoom } from "../architecture/Compiler.ts";
 import { exportStreet } from "../architecture/Export.ts";
-import { planStreet } from "../architecture/Layout.ts";
+import { loadArchiveWasm } from "../archive/ArchiveWasm.ts";
+import { projectHouses, validName, type Project, type Site } from "../architecture/Project.ts";
 import { masonryMaps, pixels, textureNames } from "../architecture/Materials.ts";
 import { Forms } from "../architecture/Mesh.ts";
 import { buildingTiles, viewerData } from "../architecture/Tiles.ts";
 import { preview } from "../architecture/Preview.ts";
-import { readStreet } from "../architecture/Recipe.ts";
 import { lamps } from "../render/WindowLights.ts";
 import type { Imaging } from "../imaging/Images.ts";
-import { readText } from "../project/Files.ts";
+import { readJSON, readText } from "../project/Files.ts";
 import type { DiskFiles } from "./Disk.ts";
 
 async function png(imaging: Imaging, data: Uint8Array, w: number, h: number) {
@@ -19,11 +19,11 @@ async function png(imaging: Imaging, data: Uint8Array, w: number, h: number) {
   return imaging.encode(canvas, "image/png");
 }
 
-export async function nyc(files: DiskFiles, args: Record<string, unknown>, imaging: Imaging) {
+export async function nyc(files: DiskFiles, args: Record<string, unknown>, imaging: Imaging, sites?: Record<string, Site>) {
   const { name = "street", recipe, viewer, at, bearing = 0, darkness = 0, check = false, zoom = 16, yaw = -29, pitch = 24, size = 1200 } = args;
   for (const k of Object.keys(args)) if (!["name", "recipe", "viewer", "at", "bearing", "darkness", "check", "zoom", "yaw", "pitch", "size"].includes(k))
     throw new Error(`Unknown NYC argument ${k}. See immersive nyc_help.`);
-  if (typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,47}$/.test(name) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(name))
+  if (!validName(name))
     throw new Error("NYC name: 1-48 letters a-z, digits, - or _, starting with a letter. Avoid reserved file names.");
   if (typeof check !== "boolean" || !nycZooms.includes(zoom as NycZoom) ||
       typeof yaw !== "number" || !(Math.abs(yaw) <= 360) || typeof pitch !== "number" || !(pitch >= 0 && pitch <= 90) ||
@@ -39,7 +39,15 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
   const path = name + ".nyc";
   const text = recipe === undefined ? await readText(files, path) : recipe;
   if (typeof text !== "string") throw new Error("Give a NYC recipe with --file recipe=examples/orchard.nyc or the name of one built here.");
-  const houses = planStreet(readStreet(text));
+  const saved = await readJSON<Project>(files, name + ".project.json");
+  if (saved?.sites && !sites) {
+    if (at && (String(saved.at) !== String(at) || (args.bearing !== undefined && bearing !== saved.bearing)))
+      throw new Error("A surveyed block is bound to its OSM footprints. Use nyc_block to survey another area.");
+    sites = saved.sites;
+  }
+  const project: Project = { name, recipe: text, version: 1, at: (at as [number, number] | undefined) ?? saved?.at ?? [0, 0],
+    bearing: args.bearing === undefined && (!at || (saved?.sites && sites === saved.sites)) ? saved?.bearing ?? 0 : bearing, sites };
+  const houses = projectHouses(project);
   const forms = new Forms();
   const levels = nycZooms.map((z) => ({ z, ...exportStreet(houses, z, forms) }));
   for (const [i, h] of houses.entries()) {
@@ -49,7 +57,9 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
     console.log("Checked all levels. No files written.");
     return;
   }
-  const tiles = at ? await buildingTiles(name, houses, levels, at as [number, number], bearing) : [];
+  const located = !!at || !!sites || (recipe === undefined && !!saved);
+  if (located) await loadArchiveWasm();
+  const tiles = located ? buildingTiles(name, houses, levels, project.at, project.bearing) : [];
   const maps = masonryMaps(), selected = levels.find((l) => l.z === zoom)!;
   const render = preview(selected.glb, maps, darkness);
   const height = Math.round(size * (houses.length > 1 ? 0.68 : 1));
@@ -73,10 +83,14 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
         if (typeof path === "string" && /^buildings\/2\/1[2-6]\/\d+\/\d+\.mvt$/.test(path) && !paths.has(path)) await files.remove(root + path);
       }
     }
-    const manifest = { generator: "nyc", at, bearing, template: "buildings/2/{z}/{x}/{y}.mvt",
+    const manifest = { generator: "nyc", at: project.at, bearing: project.bearing, template: "buildings/2/{z}/{x}/{y}.mvt",
       tiles: tiles.map(({ path, houses, forms, count, shadows, vertices, data }) => ({ path, houses, forms, instances: count, shadowInstances: shadows, vertices, bytes: data.length })) };
     await files.write(list, JSON.stringify(manifest, null, 2) + "\n");
+    await files.write(name + ".project.json", JSON.stringify(project, null, 2) + "\n");
     console.log("Local building tiles: " + files.at(list));
+  } else if (saved) {
+    await files.remove(name + ".project.json");
+    await files.remove(name + ".tiles/manifest.json");
   }
   for (const { z, models } of levels) {
     const parts = models.flatMap((m) => m.parts);

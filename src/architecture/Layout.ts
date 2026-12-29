@@ -5,6 +5,8 @@ import type { Lot } from "./Recipe.ts";
 
 export interface House extends Lot {
   x: number;
+  /** Front centre and turn in the local view of a surveyed block. */
+  site?: { osm: string; at: [number, number]; bearing: number; south: number; turn: number };
   left: boolean;
   right: boolean;
   bays: number;
@@ -31,7 +33,7 @@ export function openingSize(h: House, kind: Opening, pitch: number, row: number,
   return { width, sill, head, raised, base, top };
 }
 
-export function planStreet(lots: Lot[]): House[] {
+export function planStreet(lots: Lot[], neighbours?: Record<string, { left: boolean; right: boolean }>): House[] {
   const full = lots.reduce((a, b) => a + b.width + b.gap, 0);
   let x = -full / 2;
   return lots.map((lot, i) => {
@@ -43,7 +45,8 @@ export function planStreet(lots: Lot[]): House[] {
     const pitch = span / bays;
     if (pitch < (window === "factory" ? 2.5 : 1.94) || pitch > 5.5)
       throw new Error(`${id}: ${bays} bays of ${window} windows do not fit ${width} m. Use facade("${window}", "auto").`);
-    const left = i > 0 && !lot.gap, right = i < lots.length - 1 && !lots[i + 1]!.gap;
+    const left = neighbours?.[id]?.left ?? (i > 0 && !lot.gap);
+    const right = neighbours?.[id]?.right ?? (i < lots.length - 1 && !lots[i + 1]!.gap);
     // Even the z14 mesh keeps every pane. Reserve 150 triangles for the
     // shell, crown, steps and tank. Adjust secondary pitch at planning time
     // on the very largest buildings, never from one zoom to the next.

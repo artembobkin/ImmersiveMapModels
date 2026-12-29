@@ -11,6 +11,13 @@ export interface TileKey {
 
 const count = 2 ** tileZoom;
 
+/** The tile of `zoom` a place lies in, as the baker reckons it. */
+export function tileOf(latitude: number, longitude: number, zoom: number): { x: number; y: number } {
+  const side = 2 ** zoom;
+  const r = (latitude * Math.PI) / 180;
+  return { x: Math.floor(((longitude + 180) / 360) * side), y: Math.floor(((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * side) };
+}
+
 /** The tile holding a place. */
 export function tileAt(latitude: number, longitude: number): TileKey {
   const x = Math.floor(((longitude + 180) / 360) * count);
