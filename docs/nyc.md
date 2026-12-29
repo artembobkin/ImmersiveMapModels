@@ -74,7 +74,22 @@ tiles once to frame the views and identify the selected houses. The app
 stores only the framing, selection, name and server address. It fetches the
 buildings from the server each time it needs tiles. Reopen the app directly
 to see the layer again. Use Command-1 for the block, Command-5 for a street
-view and Command-B to hide or show the selected houses.
+view and Command-B to switch between the hosted preview and the public map.
+This switches the actual tile source so the public view loads no preview
+geometry. In a local study Command-B only toggles the selected models.
+
+The Swift viewer offers fixed camera positions for zooms 11 through 16
+(Command-Option-1 through Command-Option-6). Both sources show the same
+simple blocks at zoom 11. At zoom 12 the preview shows painted houses
+in openings in the blocks. The recipe still starts at zoom 12.
+
+Command-I toggles frame statistics. Command-6 starts or stops an 18-second
+flight from the overview to street level. With statistics visible, complete
+the route once for each source to compare the average rate of frames
+submitted to Metal. A new lighting mode, label setting or window size
+clears the comparison. An idle map keeps the last sample on screen.
+A selection spanning multiple projects opens with statistics visible.
+The viewer only flies when asked.
 
 ## Build and review
 
