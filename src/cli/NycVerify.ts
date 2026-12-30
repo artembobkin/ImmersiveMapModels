@@ -5,6 +5,8 @@ import Pbf from "pbf";
 import { modelIDs, readPiece } from "../archive/PieceTile.ts";
 import { publication } from "../architecture/Publication.ts";
 import { validName, type Project } from "../architecture/Project.ts";
+import { tileAt } from "../map/TileGrid.ts";
+import { TileProjection } from "../osm/TileProjection.ts";
 import { readJSON, type Files } from "../project/Files.ts";
 import { fromMap } from "./NycSurvey.ts";
 import type { Receipt } from "./NycPublish.ts";
@@ -80,6 +82,32 @@ function fingerprints(tile: Uint8Array, name: string, path: string) {
   return result;
 }
 
+// A reviewed subset can be on the edge of the original search circle.
+// Fit the actual lots and use the map camera's sign for the frontage,
+// as in the Swift preview. Project the target down to the ground plane.
+export function blockView(project: Project, houses: Awaited<ReturnType<typeof publication>>["houses"]) {
+  const grid = new TileProjection(tileAt(...project.at)), rad = Math.PI / 180;
+  let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity, height = 0;
+  let facing = houses[0]!;
+  for (const h of houses) {
+    const p = grid.metres(h.latitude, h.longitude), c = Math.cos(h.bearing * rad), s = Math.sin(h.bearing * rad);
+    for (const u of [-h.width / 2, h.width / 2]) for (const v of [0, h.depth]) {
+      const x = p.x + c * u + s * v, y = p.y - s * u + c * v;
+      west = Math.min(west, x); east = Math.max(east, x);
+      south = Math.min(south, y); north = Math.max(north, y);
+    }
+    height = Math.max(height, h.height);
+    if (Math.cos((h.bearing - project.bearing) * rad) > Math.cos((facing.bearing - project.bearing) * rad)) facing = h;
+  }
+  const bearing = (720 - facing.bearing) % 360, pitch = 55, reach = height * 0.365 * Math.tan(pitch * rad);
+  const [lon, lat] = grid.lonLat({ x: (west + east) / 2 - Math.sin(bearing * rad) * reach,
+    y: (north + south) / 2 + Math.cos(bearing * rad) * reach });
+  const span = Math.max(42, 2.5 * height, 1.2 * Math.hypot(east - west, north - south));
+  const zoom = Math.log2(grid.size * 2 ** grid.z / span);
+  return "/map/?lon=" + lon.toFixed(7) + "&lat=" + lat.toFixed(7) + "&zoom=" + zoom.toFixed(2) +
+    "&bearing=" + bearing.toFixed(2) + "&pitch=" + pitch;
+}
+
 export async function verifyBlock(files: Files, site: string, args: Record<string, unknown>) {
   const { name } = args;
   if (!validName(name) || Object.keys(args).length !== 1) throw new Error("Give just the surveyed block name.");
@@ -105,7 +133,6 @@ export async function verifyBlock(files: Files, site: string, args: Record<strin
     }
     if (actual.size !== expected.size) throw new Error("Unexpected buildings of " + name + " in " + path);
   }
-  const [lat, lon] = project.at;
   console.log(name + ": verified " + houses.length + (houses.length === 1 ? " house in " : " houses in ") + tiles.length + " public tiles (" + checked + " model comparisons).\n" +
-    site + "/map/?lon=" + lon + "&lat=" + lat + "&zoom=18&bearing=" + project.bearing + "&pitch=55");
+    site + blockView(project, houses));
 }

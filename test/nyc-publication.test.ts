@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { publication } from "../src/architecture/Publication.ts";
 import type { Project } from "../src/architecture/Project.ts";
 import { publishBlock } from "../src/cli/NycPublish.ts";
-import { verifyBlock } from "../src/cli/NycVerify.ts";
+import { blockView, verifyBlock } from "../src/cli/NycVerify.ts";
 import { MemoryFiles, readJSON } from "../src/project/Files.ts";
 
 const site = "https://immersivemap.dev", template = "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt";
@@ -78,6 +78,17 @@ describe("Publishing finished surveyed buildings", () => {
     expect(JSON.parse(network.mock.calls[3]![1].body)).toEqual({ ...args, target: "map", revision: result.revision });
     expect(await files.read(receipt)).toBeNull();
     expect(await files.read("sample.nyc")).not.toBeNull();
+  });
+
+  it("frames the chosen lots even when the original survey centre is several streets away", async () => {
+    const { houses } = await built();
+    const view = (list: typeof houses) => new URL(blockView({ ...project, at: [40.713, -73.963] }, list), site).searchParams;
+    const close = view([{ ...houses[0]!, bearing: -154 }]);
+    expect(Number(close.get("bearing"))).toBe(154);
+    expect(Number(close.get("lon"))).toBeCloseTo(-73.96, 3);
+    expect(Number(close.get("lat"))).toBeCloseTo(40.712, 3);
+    const wide = view([...houses, { ...houses[0]!, longitude: -73.963 }]);
+    expect(Number(wide.get("zoom"))).toBeLessThan(Number(close.get("zoom")));
   });
 
   it("checks public models and instance placements even when another MVT layer is present", async () => {
