@@ -138,7 +138,7 @@ export class ModellingTools {
     }
   }
 
-  /** The site's palette of the place with the building's own colours. */
+  /** Local project materials and the building's own colours. */
   private get palette(): Palette {
     return this.env.palette.with(this.work?.colours ?? []);
   }

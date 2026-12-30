@@ -34,7 +34,7 @@ import { publishBlock } from "./NycPublish.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
 import { finishedUnder, publish } from "./Publish.ts";
-import { foundOnDisk, modelled, objectAt, paletteAt, tileCut, upload, type Sent } from "./Site.ts";
+import { foundOnDisk, modelled, objectAt, tileCut, upload, type Sent } from "./Site.ts";
 import { begin, beginObject, building, usePhotos, wholeOf, type Plot } from "./Task.ts";
 
 import { roadProject, startRoad } from "./roads/Begin.ts";
@@ -102,7 +102,7 @@ function help(): string {
     const { properties = {}, required = [] } = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return `${t.name}\n  ${t.description}\n  Arguments: ${Object.keys(properties).length ? JSON.stringify(properties) + (required.length ? ` Required: ${required.join(", ")}.` : "") : "none"}`;
   });
-  return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key for all models. Once the key is kept, --key may be left out.\n\n"
+  return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key for all models. Once the key is kept, --key may be left out.\n  Model colours are local to each project. Use photo_colour and add_colour to match a material.\n\n"
     + "immersive nyc --file recipe=examples/orchard.nyc\n  Build local stylized New York houses from .nyc recipes. Use immersive nyc_help for rules and examples.\n\n"
     + 'immersive nyc_block \'{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}\'\n  Make a local recipe and six levels (z12 through z17) for simple NYC footprints on the map.\n\n'
     + 'immersive nyc_references \'{"name":"williamsburg"}\'\n  Look up OSM tags and archive photos by exact building id for a surveyed block.\n\n'
@@ -143,7 +143,7 @@ async function folderOf(options: ReadonlyMap<string, string>): Promise<string> {
 
 function environment(folder: string): Environment {
   const files = new DiskFiles(folder), imaging = nodeImaging();
-  return { files, imaging, renderer: pageRenderer, photos: new PhotoStore(files, imaging), tileCut, paletteAt, foundReferences: foundOnDisk(files) };
+  return { files, imaging, renderer: pageRenderer, photos: new PhotoStore(files, imaging), tileCut, foundReferences: foundOnDisk(files) };
 }
 
 /** An answer printed, its pictures as files. */

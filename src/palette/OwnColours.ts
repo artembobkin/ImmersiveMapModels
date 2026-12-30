@@ -1,5 +1,5 @@
 // The colours a building has of its own, made by the agent from its photos where the palette has none near. They are
-// told from the palette's by their names and go with the model, in its files: the palette itself is the site's.
+// told from the palette's by their names and go with the model, in its files.
 
 import { Palette, rgb, type Colour } from "./Palette.ts";
 
@@ -50,12 +50,12 @@ export function medianColour(rgba: ArrayLike<number>): string {
 }
 
 /** A colour of the building's own, checked: its name in the palette's way and its hex. Throws, in words, for one that is not needed. */
-export function ownColour(site: Palette, own: readonly Colour[], given: { name: unknown; colour: unknown; glass: boolean }): Colour {
+export function ownColour(project: Palette, own: readonly Colour[], given: { name: unknown; colour: unknown; glass: boolean }): Colour {
   const word = typeof given.name === "string" ? given.name.replace(/^lm_(glass_)?(own_)?/, "") : "";
   if (!/^[a-z][a-z0-9_]{1,30}$/.test(word)) throw new Error("add_colour: `name` is a short word in small Latin letters, as copper_panel.");
   if (typeof given.colour !== "string" || !/^#[0-9a-fA-F]{6}$/.test(given.colour)) throw new Error("add_colour: `colour` is #RRGGBB, as photo_colour measures it.");
   const name = `lm_${given.glass ? "glass_" : ""}own_${word}`, hex = softened(given.colour), others = own.filter((c) => c[0] !== name);
-  const near = nearest(site.with(others), hex, given.glass)[0];
+  const near = nearest(project.with(others), hex, given.glass)[0];
   if (near && near.far < sameWithin) throw new Error(`Not needed: ${near.name} ${near.hex} is that colour to the eye. Use it.`);
   if (others.length >= ownMost) throw new Error(`The building has ${ownMost} colours of its own already, the most there may be: ${others.map((c) => c[0]).join(", ")}. Give one of them again to change it.`);
   return [name, hex];

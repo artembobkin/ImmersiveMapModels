@@ -20,7 +20,7 @@ const lon = 12.4, lat = 41.9, id = "way/7", side = 1.5e-4, tall = 15;
 // The object's: the tile of the place and the site's name of it.
 const tile = [Math.floor(((lon + 180) / 360) * 2 ** 15), Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 15)], slugOf = (name) => `${name.toLowerCase().replace(" ", "-")}-at-4190000n-1240000e`;
 
-const sent = [], lengths = [], batch = "0123456789abcdef0123456789abcdef", colours = JSON.parse(await readFile(join(root, "test", "palette.json"), "utf8"));
+const sent = [], lengths = [], batch = "0123456789abcdef0123456789abcdef";
 const site = createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://localhost"), chunks = [];
   const answer = (status, body) => response.writeHead(status, { "Content-Type": "application/json", Connection: "close" }).end(JSON.stringify(body));
@@ -41,7 +41,6 @@ const site = createServer((request, response) => {
         buildings: houses.length, tiles: cells.length, template: "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt" });
     }
     else if (pathname === "/api/generator/modelled") answer(200, {});
-    else if (pathname === "/api/generator/palette") answer(200, colours);
     else if (pathname === "/api/generator/object") {
       const slug = slugOf(new URL(request.url, "http://localhost").searchParams.get("name"));
       answer(200, { tile: `15/${tile.join("/")}`, slug, id: `${tile.join("-")}-${slug}`, centre: [lon, lat], reach: 250 });

@@ -30,7 +30,7 @@ const cut = { type: "FeatureCollection", features: [{ type: "Feature", id, prope
 
 async function begun(): Promise<Environment> {
   const files = new DiskFiles(await mkdtemp(join(tmpdir(), "models-")));
-  const env = { files, tileCut: async () => cut, paletteAt: async () => colours, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
+  const env = { files, tileCut: async () => cut, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
   await begin(env, id, lon, lat);
   return env;
 }
@@ -45,7 +45,7 @@ it("is begun once, named by its name and its OSM id", async () => {
 it("is begun whole when a building that stands in it is named, as tall as its tallest part", async () => {
   const square = (osm: string, half: number, properties: object) => ({ type: "Feature", id: osm, properties, geometry: { type: "Polygon", coordinates: [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => [lon + x! * half, lat + y! * half])] } });
   const block = { type: "FeatureCollection", features: [square("way/7", 2e-4, { building: "yes" }), square("way/8", 1e-4, { building: "yes", name: "Block" }), square("way/9", 5e-5, { "building:part": "yes", height: "80" })] } as unknown as FeatureCollection;
-  const env = { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => block, paletteAt: async () => colours } as unknown as Environment;
+  const env = { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => block } as unknown as Environment;
   const entry = await begin(env, "way/8", lon, lat);
   expect(entry.folder).toContain("/block-way-7/");
   const { buildings } = (await readJSON<{ buildings: { osm: string; part: boolean }[] }>(env.files, `${entry.folder}landmark.json`))!;

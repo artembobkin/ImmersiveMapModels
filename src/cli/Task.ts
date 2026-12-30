@@ -1,5 +1,5 @@
 // A building made ready to model: its outline and its parts out of the map's
-// data, its place's palette, the search for its photos begun. And the photos
+// data, local material colours, the search for its photos begun. And the photos
 // taken for it set about it, as its modelling reads them.
 
 import { LandmarkSource } from "../generator/LandmarkSource.ts";
@@ -12,7 +12,7 @@ import { isFrame } from "../modelling/Views.ts";
 import type { OsmBuilding } from "../osm/OsmBuilding.ts";
 import { TileOsm } from "../osm/TileOsm.ts";
 import { TileProjection } from "../osm/TileProjection.ts";
-import { freshPalette } from "../palette/SitePalette.ts";
+import { projectPalette } from "../palette/ProjectPalette.ts";
 import { readJSON, writeJSON } from "../project/Files.ts";
 import type { Environment } from "../tools/Environment.ts";
 import { referenceKey, referencePath, type ReferenceTask } from "../tools/References.ts";
@@ -67,15 +67,14 @@ export async function wholeOf(env: Environment, osmId: string, lon: number, lat:
 export async function begin(env: Environment, osmId: string, lon: number, lat: number): Promise<LandmarkEntry> {
   const before = await building(env);
   if (before) {
-    await freshPalette(env.files, env.paletteAt, lat, lon);
+    await projectPalette(env.files);
     return before;
   }
   const { osm, group } = await wholeOf(env, osmId, lon, lat), it = group[0]!;
   const { files } = env, tile = osm.projection.tile, at = `tiles/${tileName(tile)}/`;
   const ring = it.polygons[0]?.[0];
   if (!ring || ring.length < 3) throw new Error(`The map's data has no outline of ${osmId}.`);
-  const [east, north] = osm.projection.lonLat(it.centroid);
-  await freshPalette(files, env.paletteAt, north, east);
+  await projectPalette(files);
   const name = landmarkName(osm, it, [], group), id = folderName(name, it.id);
   const { landmark, footprint } = landmarkOf(id, name, group, osm.projection);
   const search: ReferenceTask = { building: it.id, name, outline: ring.map((p) => osm.projection.lonLat(p)), members: group.slice(1).map((b) => b.id), top: Math.max(0, ...group.map((b) => b.height ?? 0)) || 20, asked: new Date().toISOString(), done: false };
@@ -114,7 +113,7 @@ const same = (a: Plot, b: Plot) => a.length === b.length && a.width === b.width 
 export async function beginObject(env: Environment, name: string, place: ObjectPlace, given: Plot | null, words?: string): Promise<{ entry: LandmarkEntry; resized: boolean }> {
   const { files } = env, id = `object/${place.id}`, folder = `tiles/${place.tile}/landmarks/${place.slug}/`, search = referencePath(referenceKey(id));
   const [lon, lat] = place.centre;
-  await freshPalette(files, env.paletteAt, lat, lon);
+  await projectPalette(files);
   const before = await readJSON<LandmarkJSON & { plot: Plot }>(files, `${folder}landmark.json`), plot = given ?? before?.plot;
   if (!plot) throw new Error("Say how large the object is, in metres: --size LENGTHxWIDTHxHEIGHT, as 12x12x20. A long one's length runs along --bearing, degrees clockwise from north.");
   if (Math.hypot(plot.length, plot.width) / 2 > place.reach) throw new Error(`An object may reach ${place.reach} m from its place, and one of ${plot.length} by ${plot.width} m reaches farther: check --size, it is in metres.`);

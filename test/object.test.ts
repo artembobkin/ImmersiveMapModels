@@ -35,7 +35,7 @@ const cut = { type: "FeatureCollection", features: [] } as unknown as FeatureCol
 afterEach(() => vi.unstubAllGlobals());
 
 async function empty(): Promise<Environment> {
-  return { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => cut, paletteAt: async () => colours, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
+  return { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => cut, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
 }
 
 it("is begun on a plot of its size, turned to its bearing, and replaces no building", async () => {

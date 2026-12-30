@@ -1,4 +1,4 @@
-// The palette is the site's: read whole or refused, and kept with the building.
+// Material colours are local and kept with the model.
 
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,13 +8,13 @@ import { family } from "../src/archive/Panels.ts";
 import { DiskFiles } from "../src/cli/Disk.ts";
 import { landmarkColour } from "../src/generator/LandmarkSource.ts";
 import { Palette, rgb, tone } from "../src/palette/Palette.ts";
-import { freshPalette, keptPalette } from "../src/palette/SitePalette.ts";
+import { projectPalette } from "../src/palette/ProjectPalette.ts";
 import { medianColour, nearest, ownColour, ownMost, softened } from "../src/palette/OwnColours.ts";
 import colours from "./palette.json" with { type: "json" };
 
 const palette = Palette.from(colours);
 
-it("derives the tones of the site's colours", () => {
+it("derives the tones of a project's colours", () => {
   expect(palette.hex("lm_cream.lit")).toBe("#EFD6AD");
   expect(palette.hex("lm_cream.reveal.side")).toBe("#988C77");
   expect(palette.hex("lm_cream.glass.side")).toBe(tone(colours.pane, [0.91, 0.91, 0.93]));
@@ -28,15 +28,20 @@ it("refuses a palette that is not whole", () => {
   expect(() => Palette.from({ ...colours, glass: [["lm_glass", "#7E9DB0"]] })).toThrow("lm_sky_glass");
 });
 
-it("keeps the palette with the building, and the one before when the site does not answer", async () => {
-  const files = new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), silent = async () => { throw new Error("no answer"); };
-  await expect(keptPalette(files, silent, 55.75, 37.54)).rejects.toThrow("no answer");
-  const asked: number[][] = [];
-  await keptPalette(files, async (...at) => (asked.push(at), colours), 55.75, 37.54);
-  expect(asked).toEqual([[55.75, 37.54]]);
-  expect((await keptPalette(files, silent, 55.75, 37.54)).name).toBe("Test");
-  expect((await freshPalette(files, async () => ({ ...colours, name: "Newer" }), 55.75, 37.54)).name).toBe("Newer");
-  expect((await freshPalette(files, silent, 55.75, 37.54)).name).toBe("Newer");
+it("starts a local palette and preserves an existing project's materials", async () => {
+  const files = new DiskFiles(await mkdtemp(join(tmpdir(), "models-")));
+  const initial = await projectPalette(files);
+  expect(initial.name).toBe("Local");
+  expect(initial.hex("lm_limestone")).toBeTruthy();
+  expect(initial.hex("lm_glass_grey")).toBeTruthy();
+  expect((await projectPalette(files)).all).toEqual(initial.all);
+  const legacy = JSON.stringify(colours);
+  await files.write("palette.json", legacy);
+  expect((await projectPalette(files)).name).toBe("Test");
+  expect(new TextDecoder().decode((await files.read("palette.json"))!)).toBe(legacy);
+  await files.write("palette.json", "{");
+  await expect(projectPalette(files)).rejects.toThrow();
+  expect(new TextDecoder().decode((await files.read("palette.json"))!)).toBe("{");
 });
 
 it("paints no wall with tinted glass because its colour is near", () => {

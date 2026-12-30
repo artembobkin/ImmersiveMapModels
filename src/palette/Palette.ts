@@ -1,6 +1,4 @@
-// The palette of a building's place: the colours the site gives (`cli/Site.ts`), and every tone derived from
-// them (a wall's lit, side and shade, its window reveals and glass), in the order of the texture's cells. No
-// colour is kept in this repository: the site is the one place they are changed in.
+// Local material colours and the tones derived from them for walls, reveals and glazing.
 
 export type Colour = readonly [name: string, hex: string];
 
@@ -19,7 +17,7 @@ const glass = 0.52;
 /** A landmark's window has a darker rim. */
 const landmarkReveal = 0.72;
 
-/** A palette as the site gives it, whole: each group's colours in the order of their cells. */
+/** Local palette file, each group's colours in the order of their cells. */
 export interface PaletteFile {
   name: string;
   /** The roads and ground, the roofs and the rim of an edge. */
@@ -94,18 +92,18 @@ export class Palette {
     this.hexByName = byName;
   }
 
-  /** The palette of what the site answered. Throws for one that is not whole: a model in made-up colours is worse than none. */
+  /** Read a complete palette, retaining the material names of older projects. */
   static from(given: unknown): Palette {
     const o = (given ?? {}) as Record<string, unknown>;
     const group = (key: string): Colour[] => {
       const list = o[key];
-      if (!Array.isArray(list) || list.length === 0 || !list.every((c) => Array.isArray(c) && c.length === 2 && typeof c[0] === "string" && isHex(c[1]))) throw new Error(`The site's palette has no colours of "${key}" that read.`);
+      if (!Array.isArray(list) || list.length === 0 || !list.every((c) => Array.isArray(c) && c.length === 2 && typeof c[0] === "string" && isHex(c[1]))) throw new Error(`The project palette has no colours of "${key}" that read.`);
       return list.map((c) => [c[0], c[1]] as const);
     };
     const file: PaletteFile = { name: String(o["name"] ?? ""), base: group("base"), walls: group("walls"), props: group("props"), landmark: group("landmark"), glass: group("glass"), pane: String(o["pane"]) };
-    if (!isHex(file.pane)) throw new Error("The site's palette has no colour of a window's pane.");
+    if (!isHex(file.pane)) throw new Error("The project palette has no colour of a window's pane.");
     const palette = new Palette(file);
-    for (const name of ["rim", "roof", ...Palette.glassColours]) if (!palette.hex(name)) throw new Error(`The site's palette has no colour "${name}".`);
+    for (const name of ["rim", "roof", ...Palette.glassColours]) if (!palette.hex(name)) throw new Error(`The project palette has no colour "${name}".`);
     return palette;
   }
 

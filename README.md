@@ -4,8 +4,8 @@ Tell your agent what to model and where. It can make a building, a monument,
 a road or a complete bridge with its approaches, supports and markings.
 One prompt and one key cover them all.
 
-1. Copy the modelling prompt from [the map](https://immersivemap.dev/map/).
-2. Paste it into your agent and describe the result you want. For example,
+1. An administrator can obtain the private modelling prompt and key.
+2. Paste the prompt into your agent and describe the result you want. For example,
    "Model the junction beside the station, including the pedestrian islands.
    Show me the markings before you publish."
 3. Ask for corrections in the conversation. When you ask for publication,
@@ -28,6 +28,13 @@ Reference images and local surveys stay in the working folder.
 Things that are no buildings (a monument, a fountain, a sculpture) can be
 modelled too, by their name and place: a real one from its photos, or one you make
 up, as you describe it. They replace nothing on the map.
+
+Building and object materials are local. The generator starts each project
+with a set of named materials and saves the colours in its own `palette.json`.
+Reopening the project keeps this file, including earlier custom materials.
+For example, to match the stone in a facade, the agent uses `photo_colour`
+and adds a colour with `add_colour` if needed. The GLB and map pieces
+contain the resulting RGB values. The material index for Arnis is independent.
 
 Photos are searched through the site: its own archive first, then the open and
 street photo services. Only for a side none of them shows does the agent search
