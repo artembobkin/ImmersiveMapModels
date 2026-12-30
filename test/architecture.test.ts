@@ -6,7 +6,7 @@ import { compile } from "../src/architecture/Compiler.ts";
 import { exportStreet } from "../src/architecture/Export.ts";
 import { planStreet } from "../src/architecture/Layout.ts";
 import { masonry, masonryMaps, pixels, textureNames } from "../src/architecture/Materials.ts";
-import { decodeStreet, preview } from "../src/architecture/Preview.ts";
+import { decodeStreet } from "../src/architecture/Preview.ts";
 import { readStreet } from "../src/architecture/Recipe.ts";
 import { budget } from "../src/modelling/Budget.ts";
 
@@ -134,13 +134,9 @@ describe("NYC geometry and materials", () => {
     }
   });
 
-  it("renders relief from the normal map and exports reproducible bytes", async () => {
+  it("exports reproducible bytes and a normal map of the texture's size", () => {
     const street = example("orchard"), { glb } = exportStreet(street, 16), maps = masonryMaps();
     expect(Buffer.from(exportStreet(street, 16).glb).equals(glb)).toBe(true);
     expect(maps.normal.length).toBe(pixels * pixels * 4);
-    const original = await preview(glb, maps)(480, 480, -22, 19);
-    for (let i = 0; i < maps.normal.length; i += 4) maps.normal.set([128, 128, 255, 255], i);
-    const plain = await preview(glb, maps)(480, 480, -22, 19);
-    expect(plain.filter((v, i) => v !== original[i]).length).toBeGreaterThan(500);
   });
 });

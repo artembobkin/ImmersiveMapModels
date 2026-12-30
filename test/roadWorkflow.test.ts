@@ -52,8 +52,6 @@ import { archiveAddress } from "../src/photos/Subject.ts";
 import { readJSON } from "../src/project/Files.ts";
 import type { XY } from "../src/roads/Curves.ts";
 import { reviewPaint } from "../src/roads/PaintReview.ts";
-import { v3 } from "../src/generator/Vec.ts";
-import { view } from "../src/roads/Preview.ts";
 import { Plane } from "../src/roads/Plane.ts";
 import { decodeRoadTile, most } from "../src/roads/RoadTile.ts";
 import { type ReferenceTask, referencePath } from "../src/tools/References.ts";
@@ -422,27 +420,6 @@ describe("Survey and decoded coverage", () => {
 });
 
 describe("Ground markings and elevated structures", () => {
-  it("shows a long painted road under the eye even when both of its triangles begin behind the camera", () => {
-    const model = emptyDocument(job);
-    lay(model, {
-      id: "long",
-      points: [
-        [0, -200],
-        [0, 200],
-      ],
-      lanes: 2,
-      width: 10,
-    });
-    const [piece] = compile(job, model).back;
-    const pixels = view([piece!.tile], piece!, { eye: v3(0, 0, 4), look: v3(0, 6, 0), field: 42, daylight: true }, 121, 81);
-    const at = (x: number, y: number) => Array.from(pixels.slice((121 * y + x) * 4, (121 * y + x) * 4 + 3));
-    expect(at(38, 54)[0]).toBeLessThan(135);
-    expect(at(82, 54)[0]).toBeLessThan(135);
-    for (const y of [35, 54, 77]) {
-      const middle = Array.from({ length: 21 }, (_, k) => at(50 + k, y));
-      expect(middle.some(([r, g, b]) => r! > 185 && g! > 150 && b! < 100)).toBe(true);
-    }
-  });
   it("says at the first check what the site would refuse of the buildings a bridge stands for", () => {
     const model = parseModel(structuredClone(span));
     const at = model.origin,

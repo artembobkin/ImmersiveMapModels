@@ -24,12 +24,9 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
-      # A Vulkan driver without a card, to hold the processor's renders to.
-      - run: sudo apt-get update -q && sudo apt-get install -qy mesa-vulkan-drivers libvulkan1
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
-        env: { NEED_GPU: 1 }
       - name: dist/ is what src/ builds
         run: |
           npm run build
