@@ -4,8 +4,9 @@ import { readPiece } from "../../archive/PieceTile.ts";
 import { type P2, p2 } from "../../generator/Vec.ts";
 import type { Polygon } from "../../generator/geometry/Planar.ts";
 import { tileOf } from "../../map/TileGrid.ts";
+import type { Level } from "./Build.ts";
 import { clamp } from "./Plan.ts";
-import { mix } from "./Style.ts";
+import { mapPaint } from "./Style.ts";
 
 type XYZ = [number, number, number];
 export type GridPaint = { shape: number; glass: number; lamp: number; cols: number; rows: number; u: number; v: number };
@@ -26,7 +27,10 @@ export class Mesh {
   private panes: number[] = [];
   private table: number[] = [];
   private palette = new Map<number, number>();
-  constructor(readonly centre: P2, readonly scale: number) {}
+  private readonly paint: ReturnType<typeof mapPaint>;
+  constructor(readonly centre: P2, readonly scale: number, z: Level, height: number) {
+    this.paint = mapPaint(z, height);
+  }
   get triangles() { return this.colours.length / 3; }
 
   private vertex(point: XYZ, normal: XYZ, rgb: number, ink = solid, u = 0, v = 0) {
@@ -35,7 +39,7 @@ export class Mesh {
       if (this.palette.size === 256) throw new Error("The building needs more than 256 colours.");
       index = this.palette.size;
       this.palette.set(rgb, index);
-      this.table.push(...components(rgb));
+      this.table.push(...components(this.paint.surface(rgb)));
     }
     this.pos.push((point[0] - this.centre.x) * this.scale, (point[1] - this.centre.y) * this.scale, point[2]);
     this.nor.push(...normal);
@@ -64,6 +68,7 @@ export class Mesh {
     const x = b.x - a.x, y = b.y - a.y, len = Math.hypot(x, y);
     if (len < 0.002 || top - base < 0.002) return;
     const n: XYZ = [y / len, -x / len, 0];
+    if (ink.shape) ink = { ...ink, glass: this.paint.glass(ink.glass) };
     const { u, v, cols, rows } = ink;
     const q = xyz(a, base), r = xyz(b, top);
     this.vertex(q, n, rgb, ink, u, v);
@@ -108,16 +113,18 @@ export class Elevation {
   panel(l: number, r: number, d: number, z0: number, z1: number, colour: number, ink?: GridPaint) {
     if (r - l > 0.002) this.mesh.wall(this.at(l, d), this.at(r, d), z0, z1, colour, ink);
   }
-  box(l: number, r: number, back: number, front: number, floor: number, top: number, colour: number, closed = false) {
+  box(l: number, r: number, back: number, front: number, floor: number, top: number, colour: number, grounded = false,
+      cap = colour) {
     if (r - l < 0.002 || top - floor < 0.002 || front <= back) return;
     const a = this.at(l, front), b = this.at(r, front), c = this.at(r, back), d = this.at(l, back);
     this.mesh.wall(a, b, floor, top, colour);
     this.mesh.wall(b, c, floor, top, colour);
     this.mesh.wall(d, a, floor, top, colour);
-    if (closed) this.mesh.wall(c, d, floor, top, colour);
-    this.mesh.triangle(xyz(a, top), xyz(b, top), xyz(c, top), colour, light);
-    this.mesh.triangle(xyz(a, top), xyz(c, top), xyz(d, top), colour, light);
-    if (floor > 0) {
+    if (grounded) this.mesh.wall(c, d, floor, top, colour);
+    this.mesh.triangle(xyz(a, top), xyz(b, top), xyz(c, top), cap, light);
+    this.mesh.triangle(xyz(a, top), xyz(c, top), xyz(d, top), cap, light);
+    // Plant and stair heads sit on a roof, hiding their bases.
+    if (floor > 0 && !grounded) {
       this.mesh.triangle(xyz(b, floor), xyz(a, floor), xyz(c, floor), colour, down);
       this.mesh.triangle(xyz(c, floor), xyz(a, floor), xyz(d, floor), colour, down);
     }
@@ -126,16 +133,5 @@ export class Elevation {
     const a = this.at(x0, d), b = this.at(x1, d);
     this.mesh.triangle(xyz(a, z0), xyz(b, z1), xyz(b, z1 + height), colour);
     this.mesh.triangle(xyz(a, z0), xyz(b, z1 + height), xyz(a, z0 + height), colour);
-  }
-  cornice(z: number, rgb: number, ornate: boolean) {
-    const span = this.width;
-    this.box(0, span, -0.04, 0.26, z - 0.30, z + 0.11, rgb);
-    if (!ornate) return;
-    this.box(-0.05, span + 0.05, -0.08, 0.45, z + 0.11, z + 0.24, mix(rgb, 0xffdfae, 0.18));
-    const count = Math.min(18, Math.round(span / 0.85));
-    for (let i = 0; i < count; i++) {
-      const x = (i + 0.5) / count * span;
-      this.panel(x - 0.09, x + 0.09, 0.29, z - 0.42, z + 0.11, mix(rgb, 0x281c17, 0.22));
-    }
   }
 }

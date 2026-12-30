@@ -6,7 +6,7 @@ import { houseLimit } from "../src/architecture/Compiler.ts";
 import { build, levels, locate, neighbours } from "../src/architecture/area/Build.ts";
 import { cleanRing, Grid, footprint, structures, type Road } from "../src/architecture/area/Plan.ts";
 import { asTile, packet, digest, unpack } from "../src/architecture/area/Package.ts";
-import { design, paintOf } from "../src/architecture/area/Style.ts";
+import { design, mapPaint, paintOf } from "../src/architecture/area/Style.ts";
 import { inspectArea, keyForArea, publishArea } from "../src/cli/NycAreaDelivery.ts";
 import { covers, surveyTiles } from "../src/cli/NycAreaSurvey.ts";
 import { viewMesh } from "../src/cli/NycAreaView.ts";
@@ -70,6 +70,18 @@ describe("district footprints", () => {
     expect(paintOf("#abc")).toBe(0xaabbcc);
     expect(paintOf("constructor")).toBeUndefined();
   });
+  it("keeps every district owner from z15 and brings out window contrast at street level", () => {
+    expect(levels).toEqual([15, 16, 17]);
+    const built = pieces();
+    for (const z of levels) {
+      expect(built.filter(p => p.zoom === z).flatMap(modelIDs)).toEqual(["area/test/w1", "area/test/w2"]);
+      const { surface, glass } = mapPaint(z, 16);
+      const wall = surface(0xac5443);
+      expect(Math.min(wall >> 16, wall >> 8 & 255, wall & 255)).toBeGreaterThan(210);
+      expect(glass(0x39546a)).toBeLessThan(wall);
+    }
+    expect(mapPaint(15, 16).glass(0x39546a)).toBeGreaterThan(mapPaint(17, 16).glass(0x39546a));
+  });
 });
 
 async function filesFor(parts: PieceContents[]) {
@@ -83,7 +95,7 @@ async function filesFor(parts: PieceContents[]) {
   }
   await files.write(dir + "survey.json", "{}");
   const ids = [...new Set(parts.flatMap(modelIDs))];
-  await files.write(dir + "preview.tiles/manifest.json", JSON.stringify({ name: "test", ids, version: 1, complete: true, tiles,
+  await files.write(dir + "preview.tiles/manifest.json", JSON.stringify({ name: "test", ids, version: 1, firstZoom: 15, complete: true, tiles,
     survey: digest("{}"), packets: [{ sha: p.sha, models: p.models, bytes: p.bytes.length }] }));
   return { files, p, tiles };
 }

@@ -50,6 +50,9 @@ export async function inspectArea(files: Files, name: string) {
   const survey = await files.read(dir + "survey.json");
   if (!manifest || manifest.version !== 1 || manifest.name !== name || !manifest.complete || !manifest.ids.length ||
     !survey || digest(survey) !== manifest.survey) throw new Error("Survey and build the complete area before publication.");
+  const firstZoom = manifest.firstZoom ?? 13;
+  if (firstZoom !== 13 && firstZoom !== 15) throw new Error("Invalid district zoom range.");
+  const countLevels = 18 - firstZoom;
   const packets = manifest.packets.map(p => p.sha);
   if (!packets.length || new Set(packets).size !== packets.length) throw new Error("Missing or repeated packets.");
   const expected = new Map<string, Map<string, string>>();
@@ -57,23 +60,23 @@ export async function inspectArea(files: Files, name: string) {
   if (unique.size !== manifest.ids.length) throw new Error("Repeated building in area.");
   for (const p of manifest.packets) {
     const { raw } = await packetBytes(files, dir, p);
-    const cells = unpack(name, raw);
+    const cells = unpack(name, raw, firstZoom);
     let count = 0;
     for (const [key, piece] of cells) {
-      if (piece.zoom < 13 || piece.zoom > 17) throw new Error("Invalid area zoom.");
+      if (piece.zoom < firstZoom || piece.zoom > 17) throw new Error("Invalid area zoom.");
       let group = expected.get(key);
       if (!group) expected.set(key, group = new Map());
       for (const [i, id] of modelIDs(piece).entries()) {
-        const seen = unique.get(id), flag = 1 << (piece.zoom - 13);
+        const seen = unique.get(id), flag = 1 << (piece.zoom - firstZoom);
         if (seen === undefined || (seen & flag) || !id.startsWith("area/" + name + "/")) throw new Error("Unexpected building " + id);
         unique.set(id, seen | flag);
         group.set(id, digest(piece.models[i]!));
         count++;
       }
     }
-    if (count !== p.models * 5) throw new Error("Incomplete building pyramid.");
+    if (count !== p.models * countLevels) throw new Error("Incomplete building pyramid.");
   }
-  if ([...unique.values()].some(n => n !== 31)) throw new Error("Missing building zoom.");
+  if ([...unique.values()].some(n => n !== (1 << countLevels) - 1)) throw new Error("Missing building zoom.");
   for (const tile of manifest.tiles) {
     const key = tileKey(tile.path), wanted = expected.get(key), data = await files.read(folder + tile.path);
     if (!data || !wanted || digest(data) !== tile.sha || data.length !== tile.bytes) throw new Error("Changed preview tile " + key);

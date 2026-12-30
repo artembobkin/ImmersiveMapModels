@@ -42,7 +42,7 @@ export function groupByTile(input: PieceContents[]) {
 export function packet(name: string, input: PieceContents[]) {
   const cells = groupByTile(input);
   const data = [...cells.values()];
-  const header = new TextEncoder().encode(JSON.stringify({ name, lengths: data.map(d => d.length) }));
+  const header = new TextEncoder().encode(JSON.stringify({ name, firstZoom: levels[0], lengths: data.map(d => d.length) }));
   const title = new Uint8Array(8);
   title.set([73, 77, 78, 65]); // IMNA
   new DataView(title.buffer).setUint32(4, header.length, true);
@@ -52,12 +52,13 @@ export function packet(name: string, input: PieceContents[]) {
   return { sha, bytes, cells, models: input.length / levels.length };
 }
 
-export function unpack(name: string, raw: Uint8Array) {
+export function unpack(name: string, raw: Uint8Array, firstZoom: number = levels[0]) {
   const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   if (v.getUint32(0, true) !== 0x414e4d49) throw new Error("Invalid IMNA header.");
   let pos = 8 + v.getUint32(4, true);
   const header = JSON.parse(new TextDecoder().decode(raw.subarray(8, pos)));
-  if (header.name !== name || !Array.isArray(header.lengths)) throw new Error("Unexpected area manifest.");
+  if (header.name !== name || (header.firstZoom ?? 13) !== firstZoom || !Array.isArray(header.lengths))
+    throw new Error("Unexpected area manifest.");
   const cells = new Map<string, PieceContents>();
   for (const n of header.lengths) {
     if (!Number.isInteger(n) || n < 24 || pos + n > raw.length) throw new Error("Invalid packet length.");

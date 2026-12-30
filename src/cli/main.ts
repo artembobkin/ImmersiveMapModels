@@ -109,7 +109,7 @@ function help(): string {
     + 'immersive nyc_publish or nyc_remove with name\n  Publish finished local geometry or withdraw a surveyed block only when requested. nyc_publish with check:true verifies the files offline.\n\n'
     + "immersive nyc_verify with name\n  Compare the receipt and every surveyed model with the public building tiles. No key needed.\n\n"
     + "immersive nyc_area_survey with name and boundary\n  Survey an NYC polygon of [latitude, longitude] points after start. See nyc_help for a complete example.\n\n"
-    + "immersive nyc_area with name, then nyc_area_view with name and at or osm\n  Build the whole district locally. Inspect both directions from the finished tiles.\n\n"
+    + "immersive nyc_area with name, then nyc_area_view with name and at or osm\n  Build the district locally. Inspect both directions at zooms 15 to 17. Overview zooms keep ordinary blocks.\n\n"
     + "immersive nyc_area_publish with name and check:true\n  Check the local district offline. Only on request, omit check to publish or use nyc_area_remove to withdraw it.\n\n"
     + "immersive nyc_area_verify with name\n  Verify all published district tiles and footprint replacements and print the map link. No key needed.\n\n"
     + 'immersive start --road "Name" --at lat,lon [--size LENGTHxWIDTH] [--file model=place.road.json] [--local]\n  Begin or resume roads, a bridge or a junction. Use immersive road_help for tools, survey, review and publication.\n\n'

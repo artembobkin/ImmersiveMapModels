@@ -7,6 +7,8 @@ import { camera } from "../architecture/Preview.ts";
 import { tileOf } from "../map/TileGrid.ts";
 import { readJSON } from "../project/Files.ts";
 import type { V3 } from "../render/Camera.ts";
+import { wallSteps } from "../render/DrawnWalls.ts";
+import { signAddress } from "../render/Rooms.ts";
 import { SoftwareRenderer } from "../render/SoftwareRenderer.ts";
 import type { Imaging } from "../imaging/Images.ts";
 import type { DiskFiles } from "./Disk.ts";
@@ -27,9 +29,10 @@ function attributes(m: Uint8Array) {
     }
     return values;
   };
-  const palette = deltas(8), light = deltas(10);
+  const palette = deltas(8), shade = deltas(9), light = deltas(10);
   const panes = flags & 0x8000 ? [deltas(11, true), deltas(13, true), deltas(15), deltas(16), deltas(17), deltas(18)] : [];
-  return { light, panes, rgb: (i: number, k: number) => m[table + palette[i]! * 3 + k]! / 255 };
+  const rgb = (i: number, k: number) => Math.round(m[table + palette[i]! * 3 + k]! * shade[i]! / 255) / 255;
+  return { light, panes, rgb };
 }
 
 export function viewMesh(at: Place, items: { piece: PieceContents; index: number }[]) {
@@ -57,11 +60,14 @@ export function viewMesh(at: Place, items: { piece: PieceContents; index: number
         colours[offset + k] = rgb(i, k);
       }
       if (panes.length) {
-        lights[offset] = panes[0]![i]! / 256;
-        lights[offset + 1] = panes[1]![i]! / 256;
+        lights[offset] = panes[0]![i]! / wallSteps;
+        lights[offset + 1] = panes[1]![i]! / wallSteps;
         windows[offset / 3] = panes[2]![i]! | panes[3]![i]! << 8 | panes[4]![i]! << 16 | panes[5]![i]! << 24;
       }
-      lights[offset + 2] = light[i] === 255 ? -1 : light[i]!;
+      // Drawn walls take the palette of lamps directly. For plain faces
+      // the renderer reserves zero for unlit and -1 for luminous signs.
+      const code = light[i]!;
+      lights[offset + 2] = windows[offset / 3] ? (code === 255 ? -1 : code) : (code === 255 ? 0 : signAddress - 1 - code);
       offset += 3;
     }
   }
@@ -86,6 +92,7 @@ export async function areaView(files: DiskFiles, args: Record<string, unknown>, 
   const manifest = await readJSON<SavedArea>(files, folder + "manifest.json");
   const sites = await readJSON<{ id: string; at: Place; osm: string[] }[]>(files, dir + "buildings.json");
   if (!manifest || !sites) throw new Error("First build the area with nyc_area.");
+  if (zoom < (manifest.firstZoom ?? 13)) throw new Error("The map draws ordinary blocks at this zoom. View district models at 15, 16 or 17.");
   const focus = typeof osm === "string" ? sites.find(s => s.osm.includes(osm)) : undefined;
   if (osm !== undefined && !focus) throw new Error("That building is outside this area.");
   const at = args.at ?? focus?.at ?? manifest.at;

@@ -2,6 +2,7 @@
 // with measured material overrides on setbacks and effective floor counts.
 import { windowByte } from "../../render/DrawnWalls.ts";
 import { lightCodes } from "../../render/WindowLights.ts";
+import type { Level } from "./Build.ts";
 import { clamp, type Footprint } from "./Plan.ts";
 
 const walls = {
@@ -37,6 +38,23 @@ export function paintOf(text?: string): number | undefined {
 export function mix(a: number, b: number, t: number) {
   const v = (i: number) => Math.round((a >> i & 255) * (1 - t) + (b >> i & 255) * t) << i;
   return v(16) | v(8) | v(0);
+}
+
+// Match the warm low buildings and cool skyline of the day map. Use the
+// whole building's height so its setbacks never change the base tone.
+export function mapPaint(z: Level, height: number) {
+  const base = mix(0xfffdf9, 0xceddea, clamp(0, (height - 10) / 180, 1));
+  const tint = { 15: 0.055, 16: 0.095, 17: 0.15 }[z];
+  const contrast = { 15: 0.16, 16: 0.28, 17: 0.44 }[z];
+  return {
+    surface(rgb: number) {
+      // A little more contrast on ironwork, cornices and entrance frames.
+      const light = ((rgb >> 16) + 2 * (rgb >> 8 & 255) + (rgb & 255)) / 4;
+      const accent = clamp(0, (100 - light) / 64, 1);
+      return mix(base, rgb, tint * (1 + 1.6 * accent));
+    },
+    glass: (rgb: number) => mix(base, rgb, contrast),
+  };
 }
 const pick = (v: number[], seed: number) => v[seed % v.length]!;
 const officeUse = /^(office|commercial|retail|hotel|industrial|warehouse|supermarket|bank)$/;
@@ -100,7 +118,7 @@ export function design(v: Footprint) {
   const edge = mix(wall, old ? 0x382f2e : 0x213747, kind === "deco" ? 0.35 : 0.70);
   const rooftop = pick([0xa79c8d, 0x8c8580, 0x85796e, 0xa59482, 0x938879, 0xb4a894, 0xb9af9d, 0x898c8e], seed >>> 9);
   const roof = paintOf(t["roof:colour"] ?? t["roof:color"]) ?? (kind === "chapel" ? pick([0x57857a, 0x6b625d, 0x584d45], seed) :
-    mix(wall, curtain ? sky : rooftop, curtain ? 0.46 : 0.73));
+    mix(wall, rooftop, curtain ? 0.95 : 0.83));
   const [pitch, width, windowHeight] = grids[kind];
   const arch = kind === "chapel" || (kind === "loft" || kind === "tenement" || kind === "civic") && seed % 5 === 0;
   const shape = width ? windowByte(width, windowHeight, arch) : 0;

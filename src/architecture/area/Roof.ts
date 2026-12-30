@@ -13,7 +13,7 @@ export function roofRise(v: Footprint, p: Polygon, d: Design) {
   return clamp(0, raw || Math.sqrt(v.area) * (d.kind === "chapel" ? 0.27 : 0.16), (v.height - v.min) * 0.72);
 }
 
-export function roof(mesh: Mesh, v: Footprint, p: Polygon, rise: number, colour: number, z: number) {
+export function roof(mesh: Mesh, v: Footprint, p: Polygon, rise: number, colour: number) {
   const top = v.height;
   if (!rise) { mesh.cap(p, top, colour); return; }
   const c = centroid(p), ring = p.outer;
@@ -36,7 +36,7 @@ export function roof(mesh: Mesh, v: Footprint, p: Polygon, rise: number, colour:
   }
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
-    if (dome && z >= 15) {
+    if (dome) {
       const x = (a.x + c.x) / 2, y = (a.y + c.y) / 2, h1 = h + rise * 0.82;
       const u = (b.x + c.x) / 2, w = (b.y + c.y) / 2;
       mesh.triangle([a.x, a.y, h], [b.x, b.y, h], [u, w, h1], colour);
@@ -46,8 +46,7 @@ export function roof(mesh: Mesh, v: Footprint, p: Polygon, rise: number, colour:
   }
 }
 
-// A stair head, plant and an occasional timber tank. Place every corner
-// inside the roof and keep the same main silhouette at both near zooms.
+// Silhouette first. The plant is just a light box with a darker top.
 export function fixtures(mesh: Mesh, p: Polygon, v: Footprint, d: Design, z: number) {
   if (z < 16 || v.area < 75 || v.height < 8 || d.kind === "chapel" || d.kind === "utility" || v.min > 0) return;
   const c = centroid(p);
@@ -69,20 +68,19 @@ export function fixtures(mesh: Mesh, p: Polygon, v: Footprint, d: Design, z: num
   if (!offset && h < 22) return;
   const x = fits(-4, -1.3, -1.3, 1.3) ? -2.6 - ((seed >>> 14) % 3) * 0.05 : 0;
   const level = h + 1.2 + ((seed >>> 7) % 6) * 0.19;
-  f.box(x - 1.26, x + 1.26, -1.25, 1.25, h, level, colour, true);
-  if (z === 17) f.box(x - 1.32, x + 1.32, -1.32, 1.32, level, level + 0.14, silver, true);
+  if (z === 17 || v.area > 480)
+    f.box(x - 1.26, x + 1.26, -1.25, 1.25, h, level, colour, true, silver);
   if (z === 17 && v.area > 480 && fits(-6.5, 5, 2.5, 5.4)) {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const l = -5.8 + i * 3.5;
-      f.box(l, l + 2.7, 2.7, 5.1, h, h + 1.3, silver, true);
-      f.box(l + 0.26, l + 2.44, 3, 4.8, h + 1.3, h + 1.38, 0x5b6770, true);
+      f.box(l, l + 2.7, 2.7, 5.1, h, h + 1.3, silver, true, 0x5b6770);
     }
   }
   if (offset !== 1 && x && fits(1.1, 4.5, -1.4, 1.4)) {
     if ((seed >>> 3) % 5 === 0 && h > 19 && h < 90 && d.old) {
       const at = f.at(2.8, 0);
-      const ring = Array.from({ length: 10 }, (_, i) => {
-        const angle = i * Math.PI / 5;
+      const ring = Array.from({ length: 8 }, (_, i) => {
+        const angle = i * Math.PI / 4;
         return { x: at.x + Math.cos(angle) * 1.22, y: at.y + Math.sin(angle) * 1.22 };
       });
       const dark = 0x514c4a;
@@ -92,9 +90,7 @@ export function fixtures(mesh: Mesh, p: Polygon, v: Footprint, d: Design, z: num
         mesh.wall(p, q, h + 0.97, h + 3.86, 0x936745);
         mesh.triangle([p.x, p.y, h + 3.86], [q.x, q.y, h + 3.86], [at.x, at.y, h + 4.58], dark);
       });
-    } else {
-      f.box(1.1, 3.7, -0.9, 0.9, h, h + 0.97, silver, true);
-      if (z === 17) f.box(1.3, 3.5, -0.7, 0.7, h + 0.97, h + 1.04, 0x576268, true);
-    }
+    } else if (z === 17 && v.area < 480)
+      f.box(1.1, 3.7, -0.9, 0.9, h, h + 0.97, silver, true, 0x576268);
   }
 }

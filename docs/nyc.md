@@ -17,6 +17,7 @@ A new survey on a finished street can return only protected buildings.
 ```sh
 ./immersive nyc_area_survey '{"name":"east-side","boundary":[[40.7178,-73.9915],[40.7193,-73.9915],[40.7193,-73.9892],[40.7178,-73.9892]]}'
 ./immersive nyc_area '{"name":"east-side"}'
+./immersive nyc_area_view '{"name":"east-side","at":[40.71854,-73.99028],"zoom":15,"radius":150}'
 ./immersive nyc_area_view '{"name":"east-side","at":[40.71854,-73.99028],"radius":80,"yaw":54,"pitch":24}'
 ./immersive nyc_area_publish '{"name":"east-side","check":true}'
 ```
@@ -38,16 +39,23 @@ shops, fire escapes and rooflines. The styles are approximate. Update
 shared variants under `src/architecture/area/` when a type is missing.
 Keep individual models, bridges and structures outside the task intact.
 
+At zooms 13 and 14 the district leaves the ordinary light blocks intact.
+All surveyed models appear from zoom 15. Subtle material colours and window
+grids give way to more contrast at 16 and street details at 17. The
+`detail` section of `coverage.json` counts buildings, triangles and bytes
+for the entire district at each zoom. A single view uses a subset of them.
+
 Keep `work/nyc/NAME.area/` together. Read `coverage.json` for protected
 and excluded objects and investigate missing source records before
 claiming complete coverage. Use `buildings.json` to find a model, its
 OSM outlines, placement and style. The preview uses the finished tiles
 in `preview.tiles/`. Inspect both PNGs from each `nyc_area_view`.
 Use `at` and a radius in metres up to 500, or `osm` such as
-`"way/250267807"` to isolate a surveyed building. Adjust `zoom` (13 to 17),
+`"way/250267807"` to isolate a surveyed building. Adjust `zoom` (15 to 17),
 `yaw` and `pitch` in degrees, `darkness` (0 to 1) and `size` (320 to 2048).
 
-The offline check compares each model at five zooms against the preview.
+The offline check compares each model against the preview at every
+exported zoom. Older five-level exports remain readable.
 Only after approval, publish the district and check it on the public map.
 
 ```sh
