@@ -32,6 +32,31 @@ const tile = (zoom: number) => putTogether(zoom, 1, 2, [{ zoom, x: 1, y: 2, mode
 const ids = new Set(["tower"]);
 
 describe("local display tiles", () => {
+  it("gives both curtain widths one tint while keeping a shared frame, uplight and neighbour intact", () => {
+    const input = tile(16), piece = readPiece(input), original = piece.models[0]!;
+    const { columns, vertices, table } = colourLayout(original);
+    original.set([254, 221, 220], columns + 15 * vertices); // curtain, uplight, curtain (127, 16, 126)
+    const glass = new Map([["tower", { colour: 0x93caee, panels: new Set<number>() }]]);
+    const output = readPiece(tonedTile(input, ids, 0, glass).bytes), m = output.models[0]!;
+    expect(m.slice(table, columns)).toEqual(original.slice(table, columns));
+    expect([...attributeColumn(m, columns, vertices, 9)]).toEqual([255, 0, 255]);
+    expect(m.slice(columns + 10 * vertices, columns + 16 * vertices)).toEqual(original.slice(columns + 10 * vertices, columns + 16 * vertices));
+    for (const [c, channel] of [147, 202, 238].entries()) {
+      expect([...attributeColumn(m, columns, vertices, 16 + c)]).toEqual([channel, 64, channel]);
+    }
+    expect(output.models[1]).toEqual(piece.models[1]);
+  });
+
+  it("only retints the explicitly named solid glass colours", () => {
+    const input = tile(14), selected = new Set(["neighbour"]);
+    const glass = new Map([["neighbour", { colour: 0x93caee, panels: new Set([0x0040ff]) }]]);
+    const output = readPiece(tonedTile(input, selected, undefined, glass).bytes), m = output.models[1]!;
+    const { table, columns, vertices } = colourLayout(m);
+    expect([...m.slice(table, columns)]).toEqual([147, 202, 238]);
+    expect([...attributeColumn(m, columns, vertices, 9)]).toEqual([255, 255, 255]);
+    expect(output.models[0]).toEqual(readPiece(input).models[0]);
+  });
+
   it("keeps the source, neighbours, uplighting and non-colour bytes intact", () => {
     const source = tile(16), copy = source.slice();
     const { bytes, matched } = tonedTile(source, ids, 0);
@@ -71,6 +96,8 @@ describe("local display tiles", () => {
       const files = new DiskFiles(root);
       await files.write("original.tile", tile(15));
       const args = { tiles: ["original.tile"], models: ["tower", "missing"], output: "display" };
+      await expect(mapTone(files, { ...args, flatGlass: { outside: { colour: "#93CAEE" } } })).rejects.toThrow(/outside/);
+      await expect(mapTone(files, { ...args, flatGlass: { tower: { colour: "blue" } } })).rejects.toThrow(/RRGGBB/);
       const report = await mapTone(files, args);
       expect(report).toEqual({ output: "display", tiles: 1, models: 1, pieces: 1, absent: ["missing"] });
       expect(JSON.parse(await readFile(join(root, "display/report.json"), "utf8"))).toEqual(report);

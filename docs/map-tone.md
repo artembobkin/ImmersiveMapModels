@@ -39,6 +39,34 @@ baked shading becomes softer.
 Set the optional `retention` to a number from 0 to 1 to use a fixed fraction
 at every level. At 1 the model bytes stay unchanged.
 
+## Giving one tower a single glass colour
+
+For a building that should keep its original materials, add a `flatGlass`
+entry under its exact ID. Include the ID in `models` as well. See
+[the glass example](../examples/map-glass.json).
+
+```json
+{
+  "flatGlass": {
+    "9647-12320-example-tower": {
+      "colour": "#93CAEE",
+      "panels": ["#7E9DB0"]
+    }
+  }
+}
+```
+
+The entry overrides the paper blend and `retention` for that model. The
+curtain wall panes take the same RGB at every height and the baked vertical
+shade is removed from their frames. The map still draws the window grid,
+reflections, shadows and night lighting. Other selected buildings receive
+the usual paper blend.
+
+Some models have solid strips of glass between window bands. Use the optional
+`panels` list to match these by their original RGB. Omit it for a model with
+drawn glazing alone. Materials shared with unrelated surfaces keep their
+original colour. Start from the original model tiles for all zooms.
+
 ## Reviewing the export
 
 Read `report.json` in the output directory. It records the number of tiles,

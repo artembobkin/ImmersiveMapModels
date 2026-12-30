@@ -104,7 +104,7 @@ function help(): string {
     return `${t.name}\n  ${t.description}\n  Arguments: ${Object.keys(properties).length ? JSON.stringify(properties) + (required.length ? ` Required: ${required.join(", ")}.` : "") : "none"}`;
   });
   return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key for all models. Once the key is kept, --key may be left out.\n  Model colours are local to each project. Use photo_colour and add_colour to match a material.\n\n"
-    + "immersive map_tone --args tone.json\n  Make pale copies of local model tiles under work/. Supply tiles (paths), models (exact archive IDs) and output (new folder). See docs/map-tone.md. Nothing is sent.\n\n"
+    + "immersive map_tone --args tone.json\n  Make pale copies of local model tiles under work/. Supply tiles (paths), models (exact archive IDs) and output (new folder). Use flatGlass for models that keep original materials and use one glass colour. See docs/map-tone.md. Nothing is sent.\n\n"
     + "immersive nyc --file recipe=examples/orchard.nyc\n  Build local stylized New York houses from .nyc recipes. Use immersive nyc_help for rules and examples.\n\n"
     + 'immersive nyc_block \'{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}\'\n  Make a local recipe and six levels (z12 through z17) for simple NYC footprints on the map.\n\n'
     + 'immersive nyc_references \'{"name":"williamsburg"}\'\n  Look up OSM tags and archive photos by exact building id for a surveyed block.\n\n'

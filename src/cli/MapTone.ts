@@ -2,7 +2,7 @@
 // Only complete map tiles containing an explicitly requested model are saved.
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import { tonedTile } from "../archive/MapTone.ts";
+import { tonedTile, type FlatGlass } from "../archive/MapTone.ts";
 import type { DiskFiles } from "./Disk.ts";
 
 function names(list: unknown, what: string): string[] {
@@ -11,8 +11,27 @@ function names(list: unknown, what: string): string[] {
   return [...new Set<string>(list)];
 }
 
+function colour(value: unknown): number {
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) throw new Error("Give a glass colour as #RRGGBB.");
+  return Number.parseInt(value.slice(1), 16);
+}
+
+function glassFinishes(input: unknown, models: ReadonlySet<string>) {
+  const finishes = new Map<string, FlatGlass>();
+  if (input === undefined) return finishes;
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Give flatGlass by model ID.");
+  for (const [id, value] of Object.entries(input)) {
+    if (!models.has(id)) throw new Error("Glass finish outside the model selection: " + id);
+    const { colour: tint, panels = [] } = value ?? {};
+    if (!Array.isArray(panels)) throw new Error("Give panels as a list of original glass colours.");
+    finishes.set(id, { colour: colour(tint), panels: new Set(panels.map(colour)) });
+  }
+  return finishes;
+}
+
 export async function mapTone(files: DiskFiles, args: Record<string, unknown>) {
   const models = new Set(names(args.models, "models")), tiles = names(args.tiles, "tiles");
+  const finishes = glassFinishes(args.flatGlass, models);
   const { output, retention } = args;
   if (typeof output !== "string" || !output.trim()) throw new Error("Give a new output folder under work/.");
   if (retention !== undefined && (typeof retention !== "number" || !Number.isFinite(retention) || retention < 0 || retention > 1))
@@ -26,7 +45,7 @@ export async function mapTone(files: DiskFiles, args: Record<string, unknown>) {
   for (const path of tiles) {
     const original = await files.read(path);
     if (!original) throw new Error("Missing model tile " + path);
-    const { bytes, matched, zoom, x, y } = tonedTile(original, models, retention);
+    const { bytes, matched, zoom, x, y } = tonedTile(original, models, retention, finishes);
     if (!matched.length) continue;
     const name = [zoom, x, y].join("-") + ".tile";
     if (written.has(name)) throw new Error("Two source tiles for " + name);
