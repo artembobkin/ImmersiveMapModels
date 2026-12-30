@@ -1,7 +1,7 @@
 // Inspect the actual compact export in the same offline renderer as the
 // street studies. It draws the two sides without asking for a map client.
 import Pbf from "pbf";
-import { extent, modelCounts, modelGeometry, modelIDs, readPiece, type PieceContents } from "../archive/PieceTile.ts";
+import { attributeColumn, colourLayout, extent, modelCounts, modelGeometry, modelIDs, readPiece, type PieceContents } from "../archive/PieceTile.ts";
 import { isPlace, validName, type Place } from "../architecture/Project.ts";
 import { camera } from "../architecture/Preview.ts";
 import { tileOf } from "../map/TileGrid.ts";
@@ -16,21 +16,10 @@ import type { SavedArea } from "./NycArea.ts";
 import { district } from "./NycAreaSurvey.ts";
 
 function attributes(m: Uint8Array) {
-  const v = new DataView(m.buffer, m.byteOffset, m.byteLength), n = v.getUint32(48, true);
-  const flags = v.getUint16(58, true), table = 64 + v.getUint16(56, true) + 12 * v.getUint32(60, true);
-  const columns = table + 3 * (flags & 0x3fff);
-  const deltas = (k: number, twice = false) => {
-    const values = new Uint16Array(n);
-    for (let i = 0, x = 0; i < n; i++) {
-      const index = columns + k * n + i;
-      const word = m[index]! | (twice ? m[index + n]! << 8 : 0);
-      x = (x + ((word >> 1) ^ -(word & 1))) & (twice ? 65535 : 255);
-      values[i] = x;
-    }
-    return values;
-  };
+  const { table, columns, vertices: n, windows } = colourLayout(m);
+  const deltas = (k: number, twice = false) => attributeColumn(m, columns, n, k, twice);
   const palette = deltas(8), shade = deltas(9), light = deltas(10);
-  const panes = flags & 0x8000 ? [deltas(11, true), deltas(13, true), deltas(15), deltas(16), deltas(17), deltas(18)] : [];
+  const panes = windows ? [deltas(11, true), deltas(13, true), deltas(15), deltas(16), deltas(17), deltas(18)] : [];
   const rgb = (i: number, k: number) => Math.round(m[table + palette[i]! * 3 + k]! * shade[i]! / 255) / 255;
   return { light, panes, rgb };
 }

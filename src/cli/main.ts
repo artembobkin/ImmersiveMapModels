@@ -22,6 +22,7 @@ import { referenceKey } from "../tools/References.ts";
 import { accepted, AgentTools, definitions } from "../tools/Tools.ts";
 import { DiskFiles } from "./Disk.ts";
 import { host, type SiteAccess } from "./Host.ts";
+import { mapTone } from "./MapTone.ts";
 import { nyc } from "./Nyc.ts";
 import { block } from "./NycSurvey.ts";
 import { publishArea, verifyArea } from "./NycAreaDelivery.ts";
@@ -103,6 +104,7 @@ function help(): string {
     return `${t.name}\n  ${t.description}\n  Arguments: ${Object.keys(properties).length ? JSON.stringify(properties) + (required.length ? ` Required: ${required.join(", ")}.` : "") : "none"}`;
   });
   return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key for all models. Once the key is kept, --key may be left out.\n  Model colours are local to each project. Use photo_colour and add_colour to match a material.\n\n"
+    + "immersive map_tone --args tone.json\n  Make pale copies of local model tiles under work/. Supply tiles (paths), models (exact archive IDs) and output (new folder). See docs/map-tone.md. Nothing is sent.\n\n"
     + "immersive nyc --file recipe=examples/orchard.nyc\n  Build local stylized New York houses from .nyc recipes. Use immersive nyc_help for rules and examples.\n\n"
     + 'immersive nyc_block \'{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}\'\n  Make a local recipe and six levels (z12 through z17) for simple NYC footprints on the map.\n\n'
     + 'immersive nyc_references \'{"name":"williamsburg"}\'\n  Look up OSM tags and archive photos by exact building id for a surveyed block.\n\n'
@@ -284,6 +286,11 @@ async function run(line: readonly string[]): Promise<boolean> {
   const { command, args, options } = await readLine(line);
   if (command === "help") {
     console.log(help());
+    return true;
+  }
+  if (command === "map_tone") {
+    if (options.size) throw new Error("Give the map tone arguments in one JSON object.");
+    console.log(JSON.stringify(await mapTone(new DiskFiles(work), args)));
     return true;
   }
   if (command === "nyc_help") {

@@ -114,11 +114,18 @@ export function modelCounts(model: Uint8Array): { vertices: number; triangles: n
 /** The bits of the colours' count that are no count: the vertices have the drawn windows' columns, and the model casts its own shadow. */
 const windowsFlag = 0x8000, shadowFlag = 0x4000;
 
+/** The sRGB table and delta-coded vertex streams of a compact piece. */
+function offsets(model: Uint8Array) {
+  const v = view(model), flags = v.getUint16(at.colours, true);
+  const table = modelBytes + v.getUint16(at.id, true) + v.getUint32(at.replaced, true) * replacedBytes;
+  const columns = table + (flags & ~(windowsFlag | shadowFlag)) * 3;
+  return { table, columns, flags, vertices: v.getUint32(at.vertexCount, true), windows: !!(flags & windowsFlag) };
+}
+
 /** Where in a model its vertices' columns and its indices begin, what casts its shadow, and where it ends by its own counts. */
 function layout(model: Uint8Array): { columns: number; indices: number; shadow: { vertices: number; triangles: number } | null; end: number } {
-  const v = view(model), count = v.getUint32(at.vertexCount, true), length = v.getUint32(at.indexCount, true);
-  const colours = v.getUint16(at.colours, true);
-  const columns = modelBytes + v.getUint16(at.id, true) + v.getUint32(at.replaced, true) * replacedBytes + (colours & ~(windowsFlag | shadowFlag)) * 3;
+  const v = view(model), length = v.getUint32(at.indexCount, true);
+  const { columns, flags: colours, vertices: count } = offsets(model);
   // The drawn windows' columns are eight more bytes a vertex.
   const indices = columns + count * (colours & windowsFlag ? 19 : 11), after = indices + length * 2;
   if (!(colours & shadowFlag)) return { columns, indices, shadow: null, end: after };
@@ -127,6 +134,25 @@ function layout(model: Uint8Array): { columns: number; indices: number; shadow: 
   const vertices = v.getUint32(after, true), shadowIndices = v.getUint32(after + 4, true);
   if (shadowIndices % 3) throw new Error("Invalid model shadow in tile");
   return { columns, indices, shadow: { vertices, triangles: shadowIndices / 3 }, end: after + 8 + vertices * 6 + shadowIndices * 2 };
+}
+
+/** Validate offsets before reading or modifying any colour stream. */
+export function colourLayout(model: Uint8Array) {
+  if (layout(model).end !== model.length) throw new Error("Invalid model geometry in tile");
+  return offsets(model);
+}
+
+/** Decode a compact vertex attribute. A two-byte value has its high
+ * byte stored one column after the low byte. */
+export function attributeColumn(model: Uint8Array, columns: number, count: number, k: number, twice = false) {
+  const values = twice ? new Uint16Array(count) : new Uint8Array(count);
+  for (let i = 0, x = 0; i < count; i++) {
+    const index = columns + k * count + i;
+    const word = model[index]! | (twice ? model[index + count]! << 8 : 0);
+    x = (x + ((word >> 1) ^ -(word & 1))) & (twice ? 65535 : 255);
+    values[i] = x;
+  }
+  return values;
 }
 
 /**

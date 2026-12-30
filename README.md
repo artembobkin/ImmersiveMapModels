@@ -36,6 +36,10 @@ For example, to match the stone in a facade, the agent uses `photo_colour`
 and adds a colour with `add_colour` if needed. The GLB and map pieces
 contain the resulting RGB values. The material index for Arnis is independent.
 
+For an existing archive, [`map_tone`](docs/map-tone.md) prepares lighter
+display copies of selected models locally. It keeps the source materials,
+geometry and neighbouring models intact.
+
 Photos are searched through the site: its own archive first, then the open and
 street photo services. Only for a side none of them shows does the agent search
 the web itself.
