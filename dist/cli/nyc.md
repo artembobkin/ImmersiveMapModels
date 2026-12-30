@@ -1,9 +1,68 @@
 # New York house recipes
 
 Use this tool for stylized, typical New York housing. The agent writes a
-recipe or derives one from a block of OpenStreetMap footprints, reviews the
-result and shows it in chat. Both design commands work locally. For a
+recipe or derives designs from OpenStreetMap footprints, reviews the
+result and shows it in chat. All design commands work locally. For a
 portrait of a particular real building use the building workflow.
+
+## Survey a district
+
+Use a district for continuous coverage, including narrow or irregular lots,
+courtyards, wings and stepped towers. Give a simple boundary in latitude,
+longitude order. The centre of each footprint's bounding box determines
+which district contains it. Keep the same name for later revisions.
+Replace the example coordinates with those of the requested district.
+A new survey on a finished street can return only protected buildings.
+
+```sh
+./immersive nyc_area_survey '{"name":"east-side","boundary":[[40.7178,-73.9915],[40.7193,-73.9915],[40.7193,-73.9892],[40.7178,-73.9892]]}'
+./immersive nyc_area '{"name":"east-side"}'
+./immersive nyc_area_view '{"name":"east-side","at":[40.71854,-73.99028],"radius":80,"yaw":54,"pitch":24}'
+./immersive nyc_area_publish '{"name":"east-side","check":true}'
+```
+
+Run `start` with the supplied key first. The survey saves complete OSM
+outlines, streets, public replacement marks and model reservations. A survey
+can intersect up to 128 source tiles at zoom 15. Use `refresh:true` to
+update cached data. Omit the boundary to reuse the saved polygon.
+The survey also fetches [NYC Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue)
+and [PLUTO](https://data.cityofnewyork.us/d/64uk-42ks) for construction
+year, use, height and floors. Use `city:false` for an OSM-only survey.
+Credit [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+and NYC Open Data when sharing a survey based on both sources.
+
+`nyc_area` builds the district offline. It chooses shared styles from
+local evidence such as construction period, use, materials and dimensions.
+Check representative streets against photos, including the window rhythm,
+shops, fire escapes and rooflines. The styles are approximate. Update
+shared variants under `src/architecture/area/` when a type is missing.
+Keep individual models, bridges and structures outside the task intact.
+
+Keep `work/nyc/NAME.area/` together. Read `coverage.json` for protected
+and excluded objects and investigate missing source records before
+claiming complete coverage. Use `buildings.json` to find a model, its
+OSM outlines, placement and style. The preview uses the finished tiles
+in `preview.tiles/`. Inspect both PNGs from each `nyc_area_view`.
+Use `at` and a radius in metres up to 500, or `osm` such as
+`"way/250267807"` to isolate a surveyed building. Adjust `zoom` (13 to 17),
+`yaw` and `pitch` in degrees, `darkness` (0 to 1) and `size` (320 to 2048).
+
+The offline check compares each model at five zooms against the preview.
+Only after approval, publish the district and check it on the public map.
+
+```sh
+./immersive nyc_area_publish '{"name":"east-side"}'
+./immersive nyc_area_verify '{"name":"east-side"}'
+```
+
+The site validates bounded IMNA packets against the original geometry and
+checks ownership. Each packet carries full zoom pyramids. An interrupted
+upload can resume by repeating the same command. The public map switches
+only when every packet is present. Keep `map.receipt.json` for updates.
+The verification reads back all published model bytes and checks every
+replacement at zooms 15, 16 and 17. It writes `verified.json` and prints
+a map link. If caches are still updating, repeat verification after about
+20 seconds. Use `nyc_area_remove` with the name only on explicit request.
 
 ## Survey a block
 
@@ -122,18 +181,21 @@ Command-Option-1 through Command-Option-7 move to the same view at zooms
 a house needs 4.5 square pixels for its roof and one short wall together,
 0.9 pixels across its shorter side and 1.1 pixels of height in a 512-pixel
 Mercator tile. A house below these limits stays in the block, without a
-separate model or replacement mark. Zooms 16 and 17 include all houses. Closer views keep zoom 17.
+separate model or replacement mark. Zooms 15 through 17 include all
+houses. Closer views keep zoom 17.
 
-Map tiles have their own hard limits. The triangle count includes every
+From zoom 15 every surveyed house keeps its place, including when more
+blocks are published in the same tile. The following detail budgets apply
+to individual block recipes. The triangle count includes every
 repetition, even for details that share the same mesh.
 
 | Zoom | Individual houses | Triangles per house | Placements per house | Houses per tile |
 | --- | --- | ---: | ---: | ---: |
 | 13 | Larger houses, light roofs, painted windows and entrances | 28 | 14 | 1280 |
 | 14 | Painted facades with cornices and roof silhouettes | 50 | 25 | 640 |
-| 15 | Simple openings, awnings and steps | 224 | 72 | 320 |
-| 16 | Rounded edges, recessed openings and roof details | 768 | 160 | 160 |
-| 17 | Dressed window reveals, sash rails, parapets and fire escapes | 1536 | 288 | 80 |
+| 15 | Simple openings, awnings and steps | 224 | 72 | no cap |
+| 16 | Rounded edges, recessed openings and roof details | 768 | 160 | no cap |
+| 17 | Dressed window reveals, sash rails, parapets and fire escapes | 1536 | 288 | no cap |
 
 Trim is simplified first. If the model still exceeds either limit, a
 complete painted facade with the same storeys and night lights takes its

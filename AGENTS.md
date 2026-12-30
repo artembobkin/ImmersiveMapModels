@@ -77,6 +77,16 @@ Use `nyc_publish` with its name, then run `nyc_verify` to check the actual
 map geometry and share the map link. The Swift launcher's `--server`
 option also opens a published block. A private local study needs no key.
 
+For complete coverage of a New York district, infer its boundary from
+the requested streets or landmarks. Run `nyc_area_survey`, then `nyc_area`.
+Read `coverage.json` and check missing footprints, protected buildings
+and exclusions. Compare representative streets with reference photos.
+Use `nyc_area_view` to inspect both directions at different zooms, then
+show the previews in chat. Keep the entire `work/nyc/NAME.area/` folder.
+Check the finished geometry offline with `nyc_area_publish` and
+`check:true`. Publish only when asked. Then run `nyc_area_verify` and
+give the person the map link. See [districts](docs/nyc.md#survey-a-district).
+
 Keep new modelling tools and facade styles in ImmersiveMapModels.
 Update the source, examples, help and tests together. Rebuild the tracked
 `dist/cli` with `npm run build` so a fresh clone has the same tools.

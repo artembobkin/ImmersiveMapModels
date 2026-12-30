@@ -24,6 +24,10 @@ import { DiskFiles } from "./Disk.ts";
 import { host, type SiteAccess } from "./Host.ts";
 import { nyc } from "./Nyc.ts";
 import { block } from "./NycSurvey.ts";
+import { publishArea, verifyArea } from "./NycAreaDelivery.ts";
+import { areaView } from "./NycAreaView.ts";
+import { nycArea } from "./NycArea.ts";
+import { nycAreaSurvey } from "./NycAreaSurvey.ts";
 import { nycReferences } from "./NycReferences.ts";
 import { verifyBlock } from "./NycVerify.ts";
 import { publishBlock } from "./NycPublish.ts";
@@ -104,6 +108,10 @@ function help(): string {
     + 'immersive nyc_references \'{"name":"williamsburg"}\'\n  Look up OSM tags and archive photos by exact building id for a surveyed block.\n\n'
     + 'immersive nyc_publish or nyc_remove with name\n  Publish finished local geometry or withdraw a surveyed block only when requested. nyc_publish with check:true verifies the files offline.\n\n'
     + "immersive nyc_verify with name\n  Compare the receipt and every surveyed model with the public building tiles. No key needed.\n\n"
+    + "immersive nyc_area_survey with name and boundary\n  Survey an NYC polygon of [latitude, longitude] points after start. See nyc_help for a complete example.\n\n"
+    + "immersive nyc_area with name, then nyc_area_view with name and at or osm\n  Build the whole district locally. Inspect both directions from the finished tiles.\n\n"
+    + "immersive nyc_area_publish with name and check:true\n  Check the local district offline. Only on request, omit check to publish or use nyc_area_remove to withdraw it.\n\n"
+    + "immersive nyc_area_verify with name\n  Verify all published district tiles and footprint replacements and print the map link. No key needed.\n\n"
     + 'immersive start --road "Name" --at lat,lon [--size LENGTHxWIDTH] [--file model=place.road.json] [--local]\n  Begin or resume roads, a bridge or a junction. Use immersive road_help for tools, survey, review and publication.\n\n'
     + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES] [--described \"WORDS\"]\n  Begin an object that is no building and replaces none: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.\n\n"
     + `find\n  The buildings round a place, each with its OSM id, its name, and whether the map has a model of it. \`at\` [latitude, longitude], \`name\` words of its name or address, \`radius\` metres (150 by default, ${farthest} at most).\n\n`
@@ -282,6 +290,21 @@ async function run(line: readonly string[]): Promise<boolean> {
     console.log(await readFile(new URL(source ? "../../docs/nyc.md" : "./nyc.md", import.meta.url), "utf8"));
     return true;
   }
+  if (command === "nyc_area_verify") {
+    if (options.size) throw new Error("Give only the area name.");
+    await verifyArea(new DiskFiles(join(work, "nyc")), publicSite, args);
+    return true;
+  }
+  if (command === "nyc_area_view") {
+    if (options.size) throw new Error("Give only JSON arguments for nyc_area_view.");
+    await areaView(new DiskFiles(join(work, "nyc")), args, nodeImaging());
+    return true;
+  }
+  if (command === "nyc_area") {
+    if (options.size) throw new Error("Give only JSON arguments for nyc_area.");
+    await nycArea(new DiskFiles(join(work, "nyc")), args);
+    return true;
+  }
   if (command === "nyc_verify") {
     if (options.size) throw new Error("Give the NYC block name in JSON only.");
     await verifyBlock(new DiskFiles(join(work, "nyc")), publicSite, args);
@@ -310,14 +333,19 @@ async function run(line: readonly string[]): Promise<boolean> {
   const batch = command === "publish" && ("folder" in args || "check" in args);
   if (command === "publish" && (options.has("building") || options.has("object") || (batch && options.has("road"))))
     throw new Error("Use publish with --road for a road or with folder for a batch of buildings.");
-  const sendsBlock = command === "nyc_publish" || command === "nyc_remove";
-  if (sendsBlock && options.size) throw new Error("Give the NYC block name and target in JSON only.");
+  const sendsArea = command === "nyc_area_publish" || command === "nyc_area_remove";
+  const sendsBlock = command === "nyc_publish" || command === "nyc_remove" || sendsArea;
+  if (sendsBlock && options.size) throw new Error("Give the NYC project name and target in JSON only.");
+  if (command === "nyc_area_publish" && args.check === true) {
+    await publishArea(new DiskFiles(join(work, "nyc")), "", args, false);
+    return true;
+  }
   if (command === "nyc_publish" && args.check === true) {
     await publishBlock(new DiskFiles(join(work, "nyc")), "", args, false);
     return true;
   }
-  const references = command === "nyc_references";
-  if (references && options.size) throw new Error("Give the NYC block name in JSON only.");
+  const references = command === "nyc_references" || command === "nyc_area_survey";
+  if (references && options.size) throw new Error("Give the NYC survey arguments in JSON only.");
   const roads = batch || sendsBlock || references || command === "start" || command === "find" ? null : await roadProject(work, options, begunFolder);
   const local = options.has("local") || (roads && (await readJSON<Job>(new DiskFiles(roads), jobFile))?.site === null);
   const kept = local ? null : await readFile(join(work, accessFile), "utf8").then((t) => JSON.parse(t) as SiteAccess, () => null);
@@ -325,7 +353,11 @@ async function run(line: readonly string[]): Promise<boolean> {
   if (!local && !access.key) throw new Error("Give the key of the prompt: immersive start --key KEY");
   host(() => access);
   if (references) {
-    await nycReferences(new DiskFiles(join(work, "nyc")), args);
+    await (command === "nyc_references" ? nycReferences : nycAreaSurvey)(new DiskFiles(join(work, "nyc")), args);
+    return true;
+  }
+  if (sendsArea) {
+    await publishArea(new DiskFiles(join(work, "nyc")), access.site, args, command === "nyc_area_remove");
     return true;
   }
   if (sendsBlock) {

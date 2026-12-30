@@ -41,7 +41,7 @@ function fingerprints(tile: Uint8Array, name: string, path: string) {
   const invalid = () => new Error("Invalid instance stream in " + path);
   if (bytes.length < 32 || bytes.toString("ascii", 0, 4) !== "IMSI" || u(4) !== 1 || u(28) !== 0) throw invalid();
   const count = u(8), runs = u(12), vertices = u(16), indices = u(20), copies = u(24);
-  if (count > 1280 || runs > copies || copies > count * 288) throw invalid();
+  if (count > (bytes.length - 32) / 8 || runs > copies || copies > count * 288) throw invalid();
   let offset = 32;
   const names: string[] = [];
   for (let i = 0; i < count; i++) {

@@ -71,6 +71,14 @@ covers the full workflow and local inspection.
 ./immersive nyc_block '{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}'
 ```
 
+For a [whole district](docs/nyc.md#survey-a-district), use
+`nyc_area_survey` and `nyc_area`. The generator fits shared facade styles
+to the original outlines, courtyards and stepped volumes. It uses
+OpenStreetMap and optional NYC Open Data. From tile zoom 15 onward the
+map keeps every eligible procedural building, even on dense blocks.
+Inspection and construction run locally. The site checks finished
+geometry and switches the entire district to the new version at once.
+
 ## Development
 
 ```sh

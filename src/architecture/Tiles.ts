@@ -161,11 +161,11 @@ export function firstHouseZoom({ house, latitude }: Placed): Exclude<HouseZoom, 
   const span = circumference * Math.cos(latitude * rad);
   const { width, depth, height } = house, side = Math.min(width, depth);
   const area = width * depth + side * height;
-  for (const z of [13, 14, 15] as const) {
+  for (const z of [13, 14] as const) {
     const metres = span / (512 * 2 ** z);
     if (side >= 0.9 * metres && height >= 1.1 * metres && area >= 4.5 * metres * metres) return z;
   }
-  return 16;
+  return 15;
 }
 
 export function buildingTiles(name: string, houses: House[], at: Place, bearing: number) {

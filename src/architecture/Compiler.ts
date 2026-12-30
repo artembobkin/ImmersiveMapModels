@@ -221,14 +221,14 @@ export function compile(h: House, zoom: NycZoom, forms = new Forms()): Geometry 
 export const mapLimits = {
   13: { houses: 1280, triangles: 28, parts: 14 },
   14: { houses:  640, triangles: 50, parts: 25 },
-  15: { houses:  320, triangles: 224, parts: 72 },
-  16: { houses:  160, triangles: 768, parts: 160 },
-  17: { houses:   80, triangles: 1536, parts: 288 },
+  15: { houses: Infinity, triangles: 224, parts: 72 },
+  16: { houses: Infinity, triangles: 768, parts: 160 },
+  17: { houses: Infinity, triangles: 1536, parts: 288 },
 } as const;
 export type HouseZoom = keyof typeof mapLimits;
 export const houseLimit = (z: number): number => mapLimits[z as HouseZoom]?.houses ?? 0;
 
-// At z17 a full tile still submits at most 122,880 visible triangles.
+// Bound the work of each facade independently of how many neighbours it has.
 const mapGrades: Record<15 | 16 | 17, Quality[]> = {
   15: [{ street: 0, secondary: 0, fixtures: 0, arc: 1 }],
   17: [

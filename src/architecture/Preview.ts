@@ -107,7 +107,7 @@ export function decodeStreet(bytes: Uint8Array): { mesh: Mesh; uv: Float32Array 
 }
 
 // Orthographic framing in the coordinates of the actual visible geometry.
-function camera(mesh: Mesh, aspect: number, yaw: number, pitch: number): Mat4 {
+export function camera(mesh: Mesh, aspect: number, yaw: number, pitch: number): Mat4 {
   const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180;
   const right = [Math.cos(a), 0, -Math.sin(a)];
   const up = [-Math.sin(a) * Math.sin(b), Math.cos(b), -Math.cos(a) * Math.sin(b)];
