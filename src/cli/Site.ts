@@ -98,9 +98,10 @@ export async function refusal(r: Response): Promise<Refused> {
 }
 
 /** A model sent to the public map in one request, alone or as one of a batch. Answers the page of the map that shows it. */
-export async function sendModel(files: Files, folder: string, tile: string, of: Sent, batch?: string): Promise<string> {
+export async function sendModel(files: Files, folder: string, tile: string, of: Sent, batch?: string, also: readonly string[] = []): Promise<string> {
   const form = new FormData();
   for (const [name, value] of Object.entries(of)) form.set(name, value as string);
+  for (const osm of also) form.append("with", osm);
   form.set("tile", tile);
   if (batch !== undefined) form.set("batch", batch);
   for (const name of "object" in of ? objectFiles : modelFiles) {

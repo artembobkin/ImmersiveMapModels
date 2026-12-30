@@ -1,7 +1,7 @@
 // Tests of many models sent in one go, against a small site that keeps
 // batches as the real one says it does.
 
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -29,6 +29,7 @@ class Site {
   others = new Set<string>();
   batches: { left: Set<string>; sent: Set<string>; refused: Map<string, string> }[] = [];
   came: string[] = [];
+  members = new Map<string, FormDataEntryValue[]>();
   answers = new Map<string, number[]>();
   now = 0;
   most = 0;
@@ -54,6 +55,7 @@ class Site {
     for (const f of modelFiles) expect(form.get(f)).toBeInstanceOf(Blob);
     expect(b.left.has(osm) || b.refused.has(osm) || b.sent.has(osm)).toBe(true);
     this.came.push(osm);
+    this.members.set(osm, form.getAll("with"));
     this.most = Math.max(this.most, ++this.now);
     await new Promise((done) => setTimeout(done, 1));
     this.now--;
@@ -77,6 +79,21 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 const go = async () => publish((await finishedUnder(root)).ready, site, new DiskFiles(root), "batches.json", (line) => said.push(line), [0, 0]);
+
+it("retains a compound model's primary part and all its members on republication", async () => {
+  await model(1);
+  const dir = join(root, "way-1/tiles/15/1/2/landmarks"), id = "tower-way-999";
+  await rename(join(dir, "house-1"), join(dir, id));
+  await writeFile(join(dir, id, "landmark.json"), JSON.stringify({ id, name: "Tower", buildings: [
+    { osm: "way/999", part: true }, { osm: "way/2", part: true }, { osm: "way/1", part: false },
+  ] }));
+  expect((await go()).sent).toBe(1);
+  expect(there.members.get("way/999")).toEqual(["way/2", "way/1"]);
+  await model(2);
+  const overlaps = await finishedUnder(root);
+  expect(overlaps.ready).toHaveLength(0);
+  expect(overlaps.not).toHaveLength(2);
+});
 
 it("finds the models finish accepted, and says why the others are not sent", async () => {
   await model(1);
@@ -102,6 +119,7 @@ it("sends in batches of the account's size, a few at once, and nothing twice", a
   expect(there.most).toBeLessThanOrEqual(3);
   expect(await go()).toEqual({ sent: 0, before: 9, refused: 0, left: 0 });
   expect(there.came).toHaveLength(9);
+  expect(there.members.get("way/1")).toEqual([]);
 });
 
 it("tries again what the site failed at, and leaves it for the next run", async () => {

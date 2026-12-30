@@ -270,7 +270,7 @@ async function publishAll(access: SiteAccess, args: Record<string, unknown>): Pr
   for (const { what, why } of not) console.log(`NOT TO BE SENT ${what}: ${why}`);
   console.log(`${ready.length} finished models in ${resolve(folder)}${not.length ? `, ${not.length} more that cannot be sent` : ""}.`);
   if (check) {
-    for (const m of ready) console.log(`${m.osm} "${m.name}"`);
+    for (const m of ready) console.log(`${m.osm} "${m.name}"` + (m.also ? " with " + m.also.join(", ") : ""));
     console.log("Nothing was sent.");
     return not.length === 0;
   }

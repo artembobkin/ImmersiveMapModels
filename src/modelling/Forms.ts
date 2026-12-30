@@ -317,12 +317,18 @@ function end(m: Model, ring: readonly V3[], up: boolean, colour: string): void {
   if (points.length >= 3) m.cap(points, ring[0]!.z, up, colour);
 }
 
+/** A glass curtain wall ends under an opaque roof. A low glass canopy keeps its glass. */
+export function capColour(surface: string, height: number, framed = false): string {
+  return isWindow(surface) && (framed || height >= sheetFrom.high) ? "lm_roof" : surface;
+}
+
 /** `b.form`: one skin through the sections, its faces treated as said. */
 export function form(kit: FormKit, given: unknown): void {
   const { m, zoom } = kit;
   const a = object(given, "form");
   const rings = sectionRings(a, "form", kit.outline);
-  const body = kit.colour(a["colour"], "form"), top = a["top_colour"] === undefined ? body : kit.colour(a["top_colour"], "form: top_colour");
+  const body = kit.colour(a["colour"], "form"), height = rings.at(-1)![0]!.z - rings[0]![0]!.z;
+  const top = a["top_colour"] === undefined ? capColour(body, height) : kit.colour(a["top_colour"], "form: top_colour");
   if (a["shade"] !== undefined && a["shade"] !== "smooth" && a["shade"] !== "flat") throw new Error('form: shade is "smooth" or "flat"');
   const n = rings[0]!.length, faces = a["faces"] ?? [];
   if (!Array.isArray(faces)) throw new Error("form: faces is a list, [{side, level, colour, inset, push, panels}, ...]");

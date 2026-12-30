@@ -4,7 +4,7 @@
 // tuned on agents' runs: change them with care.
 
 import { creaseDegrees } from "../generator/Smooth.ts";
-import { sheetStorey, type Storeys } from "../render/DrawnWalls.ts";
+import { sheetFrom, sheetStorey, type Storeys } from "../render/DrawnWalls.ts";
 import type { WindowProfile } from "../render/WindowProfile.ts";
 import { Palette } from "../palette/Palette.ts";
 import { skyGlassFrom, type WallInfo } from "./Kit.ts";
@@ -237,7 +237,9 @@ The part named "shared" runs first: put the constants and helper functions the o
       from 0 to 1 (default 0.65). The light fades smoothly to zero at height. Glass, roofs and b.illuminate trim
       keep their own lighting. Set material: "lm_steel" to target one wall colour. A material rule overrides the
       general one, including strength: 0 to exclude it. Put the rule once in shared so it applies at every zoom.
-  b.prism({ring: [[x, y], ...], base, top, colour, frame})
+  b.prism({ring: [[x, y], ...], base, top, colour, frame, top_colour})
+      Glass walls on b.prism and b.form have a flat lm_roof top from ${sheetFrom.high} m high, and framed glass prisms at any height do too.
+      Use top_colour to change just the top, for example to give a glazed atrium its glass roof.
       \`frame: true\` gives a GLASS prism the standard frame. For a measured grid use frame: {storey, step, mullion, colour}.
       Give the real vertical and horizontal spacing and bar width in metres once. Storey height defaults to the building's
       spacing if known, otherwise ${sheetStorey.usual} m. Defaults for step and mullion are 2 and 0.22 m. The width must be positive

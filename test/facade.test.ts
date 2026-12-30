@@ -14,8 +14,38 @@ const centre = [12.4, 41.9] as const;
 const place = ([x, y]: readonly number[]) => [centre[0] + x! / (Math.cos((centre[1] * Math.PI) / 180) * 111_320), centre[1] + y! / 110_574];
 const source = new LandmarkSource({ name: "Tower", centre, buildings: [{ osm: "way/7", part: false, height_m: 120, tags: { building: "yes" }, outline: [[[[-13, -13], [13, -13], [13, 13], [-13, 13], [-13, -13]].map(place)]] }] });
 const wasm = await loadManifold(), font = await loadFont();
-const kitAt = (zoom: 13 | 14 | 15) => makeKit(wasm, source, palette, font, { zoom });
-type Rows = { block(a: object): void; form(a: object): void; windowRow(a: object): object[] };
+const kitAt = (zoom: 13 | 14 | 15 | 16) => makeKit(wasm, source, palette, font, { zoom });
+type Rows = { block(a: object): void; form(a: object): void; prism(a: object): void; windowRow(a: object): object[] };
+
+const square = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
+
+it.each([13, 14, 15, 16] as const)("separates each glass tower roof from the walls at zoom %i", (zoom) => {
+  for (const shape of ["prism", "form"] as const) {
+    const kit = kitAt(zoom), b = kit.b as unknown as Rows;
+    if (shape === "prism") b.prism({ ring: square, base: 0, top: 120, colour: "lm_glass", frame: true });
+    else b.form({ sections: [{ z: 0, size: 20 }, { z: 120, size: 20 }], colour: "lm_glass" });
+    const caps = kit.model.faces.filter(({ a, b, c }) => a.z === 120 && b.z === 120 && c.z === 120);
+    expect(caps).toHaveLength(2);
+    expect(caps.every((f) => f.colour === "lm_roof")).toBe(true);
+    expect(kit.model.faces.filter((f) => !caps.includes(f)).every((f) => f.colour === "lm_glass")).toBe(true);
+    if (shape === "prism") expect(kit.drawn.map((wall) => wall.glass)).toEqual(Array(4).fill("lm_glass"));
+  }
+});
+
+it("keeps low canopies and explicit roof colours while covering even a single framed storey", () => {
+  const topOf = (options: object) => {
+    const kit = kitAt(16);
+    (kit.b as unknown as Rows).prism({ ring: square, base: 117, top: 120, colour: "lm_glass", ...options });
+    return kit.model.faces.find(({ a, b, c }) => a.z === 120 && b.z === 120 && c.z === 120)?.colour;
+  };
+  expect(topOf({})).toBe("lm_glass");
+  expect(topOf({ frame: true })).toBe("lm_roof");
+  expect(topOf({ base: 0, colour: "lm_sky_glass" })).toBe("lm_roof");
+  expect(topOf({ base: 0, colour: "lm_cream" })).toBe("lm_cream");
+  expect(topOf({ frame: true, top_colour: "lm_glass" })).toBe("lm_glass");
+  expect(topOf({ base: 0, top_colour: "lm_dark" })).toBe("lm_dark");
+  expect(() => topOf({ top_colour: "unknown" })).toThrow("prism: top_colour");
+});
 
 it.each([13, 14, 15] as const)("keeps every storey and column of a tower at zoom %i", (zoom) => {
   const kit = kitAt(zoom), b = kit.b as unknown as Rows;

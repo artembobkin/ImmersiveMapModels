@@ -27,7 +27,7 @@ import { numberOf, type Room } from "../render/Rooms.ts";
 import type { Accent } from "../render/Accents.ts";
 import type { Uplight } from "../render/Uplight.ts";
 import { darkestFoot } from "../render/Gradient.ts";
-import { form, lattice, type FormKit } from "./Forms.ts";
+import { capColour, form, lattice, type FormKit } from "./Forms.ts";
 import { GlassRooms, saidRoom, type Said } from "./GlassRooms.ts";
 import { softCorners, windowRow } from "./FacadeStyle.ts";
 import { bandGrid, bayGrid, maxCells, storeyOf, storeysOf, windowByte, type DrawnWall, type WindowAt } from "../render/DrawnWalls.ts";
@@ -707,11 +707,12 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       // Draw plain glass there instead of adding a bar on every facet.
       const body = panes.length ? shell : r;
       const surface = panes.length ? dark : c;
+      const cap = a["top_colour"] === undefined ? capColour(surface, top - base, framed) : colour(a["top_colour"], "prism: top_colour");
       shaded(smoothOf(a["shade"], "prism", !!a["bevel"] && zoom >= 15), () => {
         m.begin();
         if (panes.length) walls(m, body, base, top, surface, undefined, [], undefined, level === 2, true, panes);
         else walls(m, body, base, top, surface);
-        m.cap(body, top, true, surface);
+        m.cap(body, top, true, cap);
         m.cap(body, base, false, surface);
       });
     },

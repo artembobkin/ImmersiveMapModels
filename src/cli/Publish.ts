@@ -8,14 +8,14 @@
 
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { LandmarkJSON } from "../landmarks/LandmarkFolders.ts";
 import { readJSON, writeJSON, type Files } from "../project/Files.ts";
 import { DiskFiles } from "./Disk.ts";
 import { generatorApi } from "./Host.ts";
 import { modelFiles, Refused, refusal, sendModel } from "./Site.ts";
 
-export interface Finished { osm: string; name: string; tile: string; folder: string }
+export interface Finished { osm: string; name: string; tile: string; folder: string; also?: string[] }
 export interface Found { ready: Finished[]; not: { what: string; why: string }[] }
 
 /** The site publishes one model after another: more at once only wait. */
@@ -43,28 +43,42 @@ export async function finishedUnder(root: string): Promise<Found> {
   for (const folder of (await landmarksUnder(resolve(root))).sort()) {
     const files = new DiskFiles(folder);
     const landmark = await readJSON<LandmarkJSON>(files, "landmark.json").catch(() => null);
-    const buildings = landmark?.buildings ?? [], osm = (buildings.find((b) => !b.part) ?? buildings[0])?.osm ?? "";
+    const buildings = landmark?.buildings ?? [], first = buildings[0], outline = buildings.find((b) => !b.part);
+    // An imported compound landmark can be filed under a tower part, with a separate
+    // outline later in its list. Sending the outline alone would move the model
+    // and lose the other members. The site checks the whole group and the author's rights.
+    const joined = first?.part && outline && typeof first.osm === "string"
+      && landmark?.id === basename(folder) && landmark.id.endsWith("-" + first.osm.replace("/", "-"));
+    const osm = (joined ? first : outline ?? first)?.osm ?? "";
+    const also = joined ? buildings.slice(1).map((b) => b.osm) : [];
     const tile = /\/tiles\/(15\/\d+\/\d+)\/landmarks\/[^/]+$/.exec(folder.replaceAll("\\", "/"))?.[1];
     const what = osm ? `${osm} "${landmark!.name}"` : folder, no = (why: string) => void not.push({ what, why });
-    if (!/^(way|relation|node)\/\d+$/.test(osm)) no("it is no building of the map: a batch is of buildings alone");
+    if (![osm, ...also].every((id) => /^(way|relation|node)\/\d+$/.test(id))) no("it is no building of the map: a batch is of buildings alone");
     else if (!tile) no(`its folder does not say its tile: ${folder}`);
     else if ((await readJSON<{ accepted?: unknown }>(files, "work.json").catch(() => null))?.accepted !== true) no("finish has not accepted it as it is now");
     else {
       const has = new Set((await files.list("")).map((f) => f.path)), lacks = modelFiles.filter((f) => !has.has(f));
       if (lacks.length) no(`it has no ${lacks.join(", ")}: call finish again`);
-      else ready.push({ osm, name: landmark!.name, tile, folder });
+      else ready.push({ osm, name: landmark!.name, tile, folder, ...(also.length ? { also } : {}) });
     }
   }
   // Two models of one building: which is meant is the person's to say.
   const times = new Map<string, number>();
-  for (const m of ready) times.set(m.osm, (times.get(m.osm) ?? 0) + 1);
-  for (const m of ready) if (times.get(m.osm)! > 1) not.push({ what: `${m.osm} "${m.name}"`, why: `there are ${times.get(m.osm)} models of it, one in ${m.folder}` });
-  return { ready: ready.filter((m) => times.get(m.osm) === 1), not };
+  const members = (m: Finished) => [m.osm, ...(m.also ?? [])];
+  for (const m of ready) for (const id of members(m)) times.set(id, (times.get(id) ?? 0) + 1);
+  const unique = ready.filter((m) => {
+    const shared = members(m).find((id) => times.get(id)! > 1);
+    if (!shared) return true;
+    not.push({ what: `${shared} "${m.name}"`, why: `there are ${times.get(shared)} models of it, one in ${m.folder}` });
+    return false;
+  });
+  return { ready: unique, not };
 }
 
 /** What a model is, to know one changed since it was sent. */
 async function digestOf(m: Finished): Promise<string> {
   const files = new DiskFiles(m.folder), hash = createHash("sha256").update(m.tile);
+  for (const id of m.also ?? []) hash.update(`\nwith ${id}`);
   for (const name of modelFiles) hash.update(`\n${name}\n`).update(createHash("sha256").update((await files.read(name)) ?? "").digest());
   return hash.digest("hex");
 }
@@ -146,7 +160,7 @@ export async function publish(models: readonly Finished[], site: string, kept: F
     await keep();
     const tell = (words: string) => say(`${++count}/${total} ${m.osm} "${m.name}": ${words}`);
     try {
-      const map = await again(() => sendModel(new DiskFiles(m.folder), "", m.tile, { building: m.osm }, b.batch), wait, () => stop !== null);
+      const map = await again(() => sendModel(new DiskFiles(m.folder), "", m.tile, { building: m.osm }, b.batch, m.also), wait, () => stop !== null);
       out.sent++;
       inRow = 0;
       tell(map);
