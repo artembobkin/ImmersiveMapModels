@@ -24,6 +24,8 @@ import { DiskFiles } from "./Disk.ts";
 import { host, type SiteAccess } from "./Host.ts";
 import { nyc } from "./Nyc.ts";
 import { block } from "./NycSurvey.ts";
+import { nycReferences } from "./NycReferences.ts";
+import { verifyBlock } from "./NycVerify.ts";
 import { publishBlock } from "./NycPublish.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
@@ -99,7 +101,9 @@ function help(): string {
   return "immersive start --key KEY [--building way/123 --at lat,lon]\n  Keep the prompt's key for all models. Once the key is kept, --key may be left out.\n\n"
     + "immersive nyc --file recipe=examples/orchard.nyc\n  Build local stylized New York houses from .nyc recipes. Use immersive nyc_help for rules and examples.\n\n"
     + 'immersive nyc_block \'{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}\'\n  Make a local recipe and six levels (z12 through z17) for simple NYC footprints on the map.\n\n'
-    + 'immersive nyc_publish or nyc_remove with name\n  Publish or withdraw a surveyed block on the shared map only when requested. See nyc_help.\n\n'
+    + 'immersive nyc_references \'{"name":"williamsburg"}\'\n  Look up OSM tags and archive photos by exact building id for a surveyed block.\n\n'
+    + 'immersive nyc_publish or nyc_remove with name\n  Publish finished local geometry or withdraw a surveyed block only when requested. nyc_publish with check:true verifies the files offline.\n\n'
+    + "immersive nyc_verify with name\n  Compare the receipt and every surveyed model with the public building tiles. No key needed.\n\n"
     + 'immersive start --road "Name" --at lat,lon [--size LENGTHxWIDTH] [--file model=place.road.json] [--local]\n  Begin or resume roads, a bridge or a junction. Use immersive road_help for tools, survey, review and publication.\n\n'
     + "immersive start --object \"Name\" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES] [--described \"WORDS\"]\n  Begin an object that is no building and replaces none: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.\n\n"
     + `find\n  The buildings round a place, each with its OSM id, its name, and whether the map has a model of it. \`at\` [latitude, longitude], \`name\` words of its name or address, \`radius\` metres (150 by default, ${farthest} at most).\n\n`
@@ -278,6 +282,11 @@ async function run(line: readonly string[]): Promise<boolean> {
     console.log(await readFile(new URL(source ? "../../docs/nyc.md" : "./nyc.md", import.meta.url), "utf8"));
     return true;
   }
+  if (command === "nyc_verify") {
+    if (options.size) throw new Error("Give the NYC block name in JSON only.");
+    await verifyBlock(new DiskFiles(join(work, "nyc")), publicSite, args);
+    return true;
+  }
   if (command === "nyc_block") {
     if (options.size) throw new Error("nyc_block accepts JSON arguments only.");
     const files = new DiskFiles(join(work, "nyc")), survey = await block(files, args);
@@ -303,12 +312,22 @@ async function run(line: readonly string[]): Promise<boolean> {
     throw new Error("Use publish with --road for a road or with folder for a batch of buildings.");
   const sendsBlock = command === "nyc_publish" || command === "nyc_remove";
   if (sendsBlock && options.size) throw new Error("Give the NYC block name and target in JSON only.");
-  const roads = batch || sendsBlock || command === "start" || command === "find" ? null : await roadProject(work, options, begunFolder);
+  if (command === "nyc_publish" && args.check === true) {
+    await publishBlock(new DiskFiles(join(work, "nyc")), "", args, false);
+    return true;
+  }
+  const references = command === "nyc_references";
+  if (references && options.size) throw new Error("Give the NYC block name in JSON only.");
+  const roads = batch || sendsBlock || references || command === "start" || command === "find" ? null : await roadProject(work, options, begunFolder);
   const local = options.has("local") || (roads && (await readJSON<Job>(new DiskFiles(roads), jobFile))?.site === null);
   const kept = local ? null : await readFile(join(work, accessFile), "utf8").then((t) => JSON.parse(t) as SiteAccess, () => null);
   const access: SiteAccess = command === "start" && options.has("key") ? { site: siteAddress(options.get("site") ?? publicSite), key: options.get("key")! } : kept ?? { site: publicSite, key: "" };
   if (!local && !access.key) throw new Error("Give the key of the prompt: immersive start --key KEY");
   host(() => access);
+  if (references) {
+    await nycReferences(new DiskFiles(join(work, "nyc")), args);
+    return true;
+  }
   if (sendsBlock) {
     await publishBlock(new DiskFiles(join(work, "nyc")), access.site, args, command === "nyc_remove");
     return true;

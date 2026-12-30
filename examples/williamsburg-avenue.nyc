@@ -1,0 +1,34 @@
+nyc(1)
+// Wider lots with ground-floor stores, infill apartments and a loft.
+recipe("deli", "tenement", {
+  wall: smooth("#d6c9ad"), base: "#734038", frames: "#3a302f", trim: "#664437",
+  ground: shop("right"), street: facade("one-over-one"), escape: "none",
+  cornice: "steps", sides: "windows", roof: flat()
+})
+recipe("balconies", "modern", {
+  wall: brick("#994a38"), trim: "#423732", frames: "#27292c", ground: lobby("right"),
+  street: facade("casement"), balcony: balconies("left", 3), roof: flat()
+})
+recipe("broad", "modern", {
+  wall: brick("#af745d"), trim: "#704336", frames: "#312a2a", ground: lobby("left"),
+  street: facade("casement"), sides: "windows", roof: flat()
+})
+recipe("store", "modern", {
+  wall: brick("#a46850"), base: stone("#b59981"), trim: "#6b473b", frames: "#342d2d",
+  ground: shop("right"), street: facade("casement"), sides: "windows", roof: flat()
+})
+recipe("market", "tenement", {
+  wall: brick("#ae674c"), base: "#493530", trim: "#e0cab1", frames: "#332928",
+  street: facade("hung"), ground: shop("left"), escape: "right", crown: "#382520", roof: flat()
+})
+recipe("warehouse", "loft", {
+  wall: brick("#99634b"), trim: "#644434", frames: "#342f2f", base: stone("#c4ac94"),
+  ground: lobby("left"), street: facade("factory"), sides: "windows", roof: flat()
+})
+
+box("a", "deli", { width: 8, depth: 17, floors: 3 })
+box("b", "balconies", { width: 9, depth: 18, floors: 4 })
+box("c", "broad", { width: 13, depth: 20, floors: 5 })
+box("d", "store", { width: 10, depth: 18, floors: 4 })
+box("e", "market", { width: 8, depth: 17, floors: 4 })
+box("f", "warehouse", { width: 14, depth: 19, floors: 4 })

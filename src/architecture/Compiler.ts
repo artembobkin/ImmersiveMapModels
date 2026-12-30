@@ -2,7 +2,7 @@ import { modelZooms } from "../archive/ModelZooms.ts";
 import { budget } from "../modelling/Budget.ts";
 import type { V3 } from "../render/Camera.ts";
 import { facade, type Detail } from "./Facade.ts";
-import { escape, roof, tankZ } from "./Fixtures.ts";
+import { balconies, escape, roof, tankZ } from "./Fixtures.ts";
 import { floorBase, type House } from "./Layout.ts";
 import { felt, palette, tint, type Paint } from "./Materials.ts";
 import { Forms, Frame, Geometry } from "./Mesh.ts";
@@ -176,8 +176,13 @@ function draw(h: House, q: Quality, forms: Forms, compact = false): Geometry {
     course(crown, eaves, height + 0.255, cap, crown);
     f.block(felt, 0, height + 0.26, (front - h.depth) / 2, width - 0.46, 0.028, front + h.depth - 0.46);
   }
-  if (q.street === 3) f.moulding(trim, 0, groundHeight - 0.05, 0, width - 0.35, 0.22, 0.26);
-  else f.block(trim, 0, groundHeight - 0.05, 0.1, width - 0.35, 0.22, 0.2, true);
+  if (style.kind === "modern") {
+    if (style.ground.kind === "shop") f.block(trim, 0, groundHeight - 0.17, 0.17, width - 0.12, 0.34, 0.34, true);
+  } else if (style.kind !== "rowhouse" || style.ground.kind === "shop") {
+    if (q.street === 3) f.moulding(trim, 0, groundHeight - 0.05, 0, width - 0.35, 0.22, 0.26);
+    else f.block(trim, 0, groundHeight - 0.05, 0.1, width - 0.35, 0.22, 0.2, true);
+  }
+  balconies(f, h, q.fixtures);
   escape(f, h, q.fixtures, q.modular);
   roof(f, h, q.fixtures, detailed && (!q.modular || !!q.close));
   return g;

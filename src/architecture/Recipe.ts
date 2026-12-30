@@ -1,22 +1,37 @@
 // The .nyc language is data. Only the calls below exist. A file is never
 // evaluated as JavaScript, even when it came straight from an agent.
-const kinds = ["tenement", "brownstone", "loft"] as const;
+const kinds = ["tenement", "brownstone", "loft", "rowhouse", "modern"] as const;
 const tints = ["auto", "clay", "cherry", "cocoa", "sand", "cream", "sage", "slate"] as const;
-const windows = ["sash", "arch", "factory"] as const;
+const windows = ["sash", "arch", "factory", "hung", "one-over-one", "casement"] as const;
+const balconies = ["left", "right", "center", "full"] as const;
 const cornices = ["brackets", "steps", "plain"] as const;
 const awnings = ["jade", "tomato", "honey", "blue", "none"] as const;
-const doors = ["left", "right"] as const;
+const doors = ["left", "right", "center"] as const;
 const equipment = ["bulkhead", "tank", "chimney"] as const;
 type Kind = typeof kinds[number];
-type Wall = { surface: "brick" | "stone"; tint: typeof tints[number] };
-type Ground = { kind: "shop" | "stoop" | "lobby"; door: typeof doors[number]; awning: typeof awnings[number] };
+type Colour = typeof tints[number] | number;
+type Wall = { surface: "brick" | "stone" | "smooth"; tint: Colour };
+type Ground = {
+  kind: "shop" | "stoop" | "lobby" | "garden";
+  door: typeof doors[number];
+  awning: typeof awnings[number];
+  gardenDoor?: "near" | "far" | "none";
+};
 
 export interface Style {
   kind: Kind;
   wall: Wall;
+  trim?: Colour;
+  frames?: Colour;
+  crown?: Colour;
+  ironwork?: Colour;
+  base?: Wall;
+  top?: Wall;
+  baseBays?: number;
+  balcony?: { where: typeof balconies[number]; first: number; last?: number };
   street: { window: typeof windows[number]; bays: "auto" | number };
   ground: Ground;
-  escape: "left" | "center" | "right" | "none";
+  escape: "left" | "center" | "right" | "staggered" | "none";
   cornice: typeof cornices[number];
   roof: readonly (typeof equipment[number])[];
   sides: "blank" | "windows";
@@ -29,6 +44,8 @@ export interface Lot {
   width: number;
   depth: number;
   floors: number;
+  /** Optional height of an unplaced design in metres. Survey heights live on the site. */
+  height?: number;
   /** Metres before this box, in street order. */
   gap: number;
   /** Number of upper floors set back from the street. */
@@ -48,12 +65,22 @@ export const presets: Record<Kind, Style> = {
     kind: "loft", wall: { surface: "brick", tint: "cream" }, street: { window: "factory", bays: "auto" },
     ground: { kind: "lobby", door: "left", awning: "none" }, escape: "none", cornice: "plain", roof: ["bulkhead"], sides: "windows",
   },
+  rowhouse: {
+    kind: "rowhouse", wall: { surface: "brick", tint: 0xa34b3c }, street: { window: "hung", bays: "auto" },
+    ground: { kind: "garden", door: "left", awning: "none" }, escape: "none", cornice: "brackets", roof: ["chimney"], sides: "blank",
+    trim: 0x654b40, frames: 0x473a35,
+  },
+  modern: {
+    kind: "modern", wall: { surface: "smooth", tint: 0xeeeae1 }, street: { window: "casement", bays: "auto" },
+    ground: { kind: "lobby", door: "left", awning: "none" }, escape: "none", cornice: "plain", roof: ["bulkhead"], sides: "blank",
+    trim: 0x41444a, frames: 0x282e35,
+  },
 };
 
 /** One versioned street of boxes. Limits bound a bad recipe before any mesh allocation. */
 export function readStreet(source: string, surveyed = false): Lot[] {
   if (source.length > 64_000) throw new Error("A NYC recipe can be at most 64000 characters.");
-  const tokens = source.matchAll(/\s+|\/\/[^\r\n]*|"[a-zA-Z0-9_-]*"|[a-zA-Z_]\w*|\d+(?:\.\d+)?|./gu);
+  const tokens = source.matchAll(/\s+|\/\/[^\r\n]*|"#[0-9a-fA-F]{6}"|"[a-zA-Z0-9_-]*"|[a-zA-Z_]\w*|\d+(?:\.\d+)?|./gu);
   let word = "", offset = 0;
   function next(): void {
     for (const token of tokens) {
@@ -107,13 +134,36 @@ export function readStreet(source: string, surveyed = false): Lot[] {
       if (!take(",")) { expect("}"); break; }
     }
   }
+  function colour(): Colour {
+    if (!/^"#[0-9a-fA-F]{6}"$/.test(word)) return choice(tints);
+    const rgb = Number.parseInt(word.slice(2, -1), 16);
+    next();
+    return rgb;
+  }
+  function finish(): Wall {
+    const surface = choice(["brick", "stone", "smooth"] as const, false);
+    expect("(");
+    const tint = colour();
+    expect(")");
+    return { surface, tint };
+  }
   function style(kind: Kind): Style {
     const s = { ...presets[kind] };
     fields({
-      wall() {
-        const surface = choice(["brick", "stone"], false);
-        expect("(");
-        s.wall = { surface, tint: choice(tints) };
+      wall() { s.wall = finish(); },
+      trim() { s.trim = colour(); },
+      frames() { s.frames = colour(); },
+      crown() { s.crown = colour(); },
+      ironwork() { s.ironwork = colour(); },
+      base() { s.base = word.startsWith('"') ? { surface: "smooth", tint: colour() } : finish(); },
+      top() { s.top = finish(); },
+      baseBays() { s.baseBays = number(2, 14, true); },
+      balcony() {
+        expect("balconies"); expect("(");
+        const where = choice(balconies);
+        const first = take(",") ? number(2, 10, true) : 2;
+        const last = take(",") ? number(first, 10, true) : undefined;
+        s.balcony = { where, first, last };
         expect(")");
       },
       street() {
@@ -123,13 +173,14 @@ export function readStreet(source: string, surveyed = false): Lot[] {
         expect(")");
       },
       ground() {
-        const kind = choice(["shop", "stoop", "lobby"], false);
+        const kind = choice(["shop", "stoop", "lobby", "garden"], false);
         expect("(");
         const door = choice(doors);
         s.ground = { kind, door, awning: kind === "shop" && take(",") ? choice(awnings) : "none" };
+        if (kind === "garden" && take(",")) s.ground.gardenDoor = choice(["near", "far", "none"] as const);
         expect(")");
       },
-      escape() { s.escape = choice(["left", "center", "right", "none"]); },
+      escape() { s.escape = choice(["left", "center", "right", "staggered", "none"]); },
       cornice() { s.cornice = choice(cornices); },
       roof() {
         expect("flat"); expect("(");
@@ -146,6 +197,10 @@ export function readStreet(source: string, surveyed = false): Lot[] {
       },
       sides() { s.sides = choice(["blank", "windows"]); },
     });
+    if (s.balcony && s.escape !== "none")
+      fail("balconies and a fire escape would occupy the same street wall");
+    if (s.ground.door === "center" && s.ground.kind !== "lobby")
+      fail("use a central door with lobby or a side door with steps and shops");
     return s;
   }
   const styles = new Map<string, Style>(Object.entries(presets));
@@ -158,7 +213,10 @@ export function readStreet(source: string, surveyed = false): Lot[] {
     const id = name();
     expect(",");
     if (op === "recipe") {
-      if (styles.has(id)) fail(`recipe ${id} already exists`);
+      // These names were available to user recipes before the presets
+      // were added to v1. Honour an explicit definition before first use.
+      const custom = (id === "rowhouse" || id === "modern") && styles.get(id) === presets[id] && !lots.some((l) => l.recipe === id);
+      if (styles.has(id) && !custom) fail(`recipe ${id} already exists`);
       const kind = choice(kinds);
       expect(",");
       styles.set(id, style(kind));
@@ -174,12 +232,18 @@ export function readStreet(source: string, surveyed = false): Lot[] {
         width() { lot.width = number(6, 32); },
         depth() { lot.depth = number(8, 32); },
         floors() { lot.floors = number(2, 10, true); },
+        height() {
+          if (surveyed) fail("a surveyed box keeps its site's height");
+          lot.height = number(6, 46);
+        },
         gap() { lot.gap = number(0, 12); },
         step() { lot.step = number(0, 3, true); },
       });
       if (!lot.width || !lot.depth || !lot.floors) fail(`${id} needs width, depth and floors`);
       if (lot.gap && (lots.length === 0 || lot.gap < 1)) fail("gap needs a preceding house and at least one metre");
       if (lot.step > lot.floors - 2) fail("a setback needs at least two floors below it");
+      if (s.balcony && (s.balcony.last ?? s.balcony.first) > lot.floors - lot.step)
+        fail("balconies need an upper floor below the setback");
       if (lot.step && s.escape !== "none") fail("a fire escape needs a continuous street wall, remove step or set escape to \"none\"");
       lots.push(lot);
     }

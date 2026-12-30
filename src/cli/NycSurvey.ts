@@ -12,12 +12,12 @@ const roadArchive = "20260922";
 const retail = new Set(["cafe", "fast_food", "restaurant", "bar", "pub", "bakery", "clothes", "florist",
   "coffee", "convenience", "supermarket", "books", "hairdresser", "salon", "pharmacy", "deli", "shoes",
   "ice_cream", "beauty", "electronics", "jewelry", "optician", "gift", "dry_cleaning", "laundry", "shop"]);
-async function fromMap(path: string) {
+export async function fromMap(path: string) {
   let error: unknown;
   for (let i = 0; i < 3; i++) {
     try {
-      const response = await fetch(service + path, { signal: AbortSignal.timeout(18_000),
-        headers: { "User-Agent": "ImmersiveMapModels/1", "Connection": "close" } });
+      const response = await fetch(service + path, { redirect: "error", signal: AbortSignal.timeout(18_000),
+        headers: { "User-Agent": "ImmersiveMapModels/1" } });
       if (response.status === 204) return new Uint8Array();
       if (!response.ok) throw new Error("HTTP " + response.status);
       return new Uint8Array(await response.arrayBuffer());

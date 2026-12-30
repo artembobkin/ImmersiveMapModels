@@ -103,9 +103,11 @@ describe("NYC geometry and materials", () => {
   });
 
   it("has consistent tangent space, fixed UV scale and no collapsed triangles after float32 conversion", () => {
-    const street = [...example("orchard"), ...example("brooklyn")];
+    const street = [...example("orchard"), ...example("brooklyn"), ...example("williamsburg")];
     for (const z of modelZooms) for (const h of street) for (const [name, b] of compile(h, z).batches) {
-      const p = Float32Array.from(b.positions), n = b.normals, tex = name === "brick" || name === "stone" ? masonry[name] : null;
+      const p = Float32Array.from(b.positions), n = b.normals;
+      const fine = h.style.kind === "rowhouse" || h.style.kind === "modern";
+      const metres = name === "brick" && fine ? 0.86 : name === "brick" || name === "stone" ? masonry[name].metres : 0;
       let minArea = Infinity, minFacing = Infinity, error = 0;
       for (let i = 0; i < b.indices.length; i += 3) {
         const a = b.indices[i]! * 3, c = b.indices[i + 1]! * 3, d = b.indices[i + 2]! * 3;
@@ -115,14 +117,14 @@ describe("NYC geometry and materials", () => {
         minArea = Math.min(minArea, Math.hypot(x, y, zz) / 2);
         for (const o of [a, c, d]) {
           minFacing = Math.min(minFacing, x * n[o]! + y * n[o + 1]! + zz * n[o + 2]!);
-          if (tex) {
+          if (metres) {
             const t = o / 3 * 4;
             error = Math.max(error, Math.abs(n[o]! * b.tangents[t]! + n[o + 2]! * b.tangents[t + 2]!),
-              Math.abs(b.tangents[t + 3]! + 1), Math.abs(b.uv[o / 3 * 2 + 1]! * tex.metres + p[o + 1]!));
+              Math.abs(b.tangents[t + 3]! + 1), Math.abs(b.uv[o / 3 * 2 + 1]! * metres + p[o + 1]!));
           }
         }
-        if (tex) {
-          const u = Math.abs(b.uv[a / 3 * 2]! - b.uv[c / 3 * 2]!) * tex.metres;
+        if (metres) {
+          const u = Math.abs(b.uv[a / 3 * 2]! - b.uv[c / 3 * 2]!) * metres;
           error = Math.max(error, Math.abs(u - Math.hypot(ux, uz)));
         }
       }

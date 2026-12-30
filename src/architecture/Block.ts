@@ -87,49 +87,52 @@ function neighbours(f: Front, nearby: Footprint[]) {
   return { left, right, blocked };
 }
 
-const pick = <T>(items: T[], seed: number): T => items[seed % items.length]!;
+// A small stock of finishes. Reuse the same recipe wherever it occurs
+// on a block. Box dimensions, neighbour flags and room seeds stay local.
+const finishes = [
+  { name: "red", wall: 'brick("#a44337")', trim: "#653f34", door: "left", cornice: "brackets", window: "hung" },
+  { name: "buff", wall: 'brick("#af7358")', trim: "#dfc8a5", door: "right", cornice: "brackets", window: "hung" },
+  { name: "sand", wall: 'smooth("#b79b84")', trim: "#604135", door: "left", cornice: "plain", window: "one-over-one" },
+  { name: "slate", wall: 'smooth("#404b5a")', trim: "#2b3442", door: "left", cornice: "steps", window: "hung" },
+  { name: "clay", wall: 'brick("#b2533f")', trim: "#603629", door: "right", cornice: "steps", window: "one-over-one" },
+  { name: "cream", wall: 'brick("#e5dbd1")', trim: "#463a30", door: "right", cornice: "plain", window: "one-over-one" },
+];
 function describe(b: Footprint, f: Front, shops: Point[]) {
-  // Nearby OSM ways often have consecutive ids. Mix the entire identifier
-  // before choosing details so their low bits do not repeat down the row.
+  // A footprint alone cannot establish fire escapes, roof equipment or
+  // a business. Pick a provisional facade by proportion and street access.
   let hash = 2166136261;
   for (const c of b.osm) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   hash = Math.imul(hash ^ hash >>> 16, 0x7feb352d);
   const seed = (hash ^ hash >>> 15) >>> 0;
   const width = decimal(f.width - 0.18, 2), depth = decimal(f.depth - 0.18, 2);
   if (width < 6 || width > 32 || depth < 8 || depth > 32 || (b.height !== undefined && (b.height < 6.1 || b.height > 39))) return;
-  const low = b.height ? b.height < 14 : true;
   const retail = shops.some((p) => {
     const v = sub(p, f.middle), behind = -dot(v, f.out);
     return Math.abs(dot(v, f.u)) < f.width / 2 && behind >= -1.2 && behind < f.depth;
   });
-  const kind = width > 13 ? "loft" : width <= 9.5 && low && !retail && !f.road.major && f.clearance >= 8 ? "brownstone" : "tenement";
-  const shop = retail || (kind !== "brownstone" && (f.road.major || (seed >>> 6) % 5 === 1));
-  const ground = shop ? 4.1 : kind === "brownstone" ? 4.6 : 3.9;
-  const typical = kind === "loft" ? 3.75 : kind === "brownstone" ? 3.45 : 3.15;
-  const floors = b.height ? Math.max(2, Math.round((b.height - ground) / typical) + 1) : 3 + (seed % 2);
-  if (floors > 10 || (b.height !== undefined && b.height < (kind === "brownstone" ? 4 : shop ? 3.85 : 3.15) + 2.41 * (floors - 1))) return;
-  const colour = kind === "brownstone" ? pick(["cocoa","sand","cherry"], seed >>> 1) :
-    pick(["cherry","clay","slate","cream","sand","cocoa"], seed >>> 2);
-  const door = seed % 2 ? "left" : "right", awning = pick(["tomato","honey","jade","blue"], seed >>> 13);
-  const wall = (kind === "brownstone" ? "stone" : "brick") + '("' + colour + '")';
-  const entry = shop ? 'shop("' + door + '", "' + awning + '")' :
-    (kind === "brownstone" ? "stoop" : "lobby") + '("' + door + '")';
-  const escape = kind === "tenement" && floors >= 4 ? pick(["center","right","left","none"], seed >>> 9) : "none";
-  const window = kind === "loft" ? "factory" : kind === "brownstone" || (seed >>> 19) % 4 === 1 ? "arch" : "sash";
-  const cornice = kind === "loft" ? "plain" : pick(["brackets","steps","brackets","plain"], seed >>> 22);
-  const equipment = floors >= 5 && width > 9 && (seed >>> 10) % 3 === 0 ? '"bulkhead", "tank"' :
-    (seed & 16) ? '"bulkhead", "chimney"' : '"chimney"';
+  const narrow = width <= 9.5, height = b.height;
+  const garden = narrow && !retail && !f.road.major && f.clearance >= 9 && height !== undefined &&
+    ((height >= 8.5 && height <= 9.7) || (height >= 11.1 && height <= 12.8));
+  const kind = narrow ? "rowhouse" : width >= 12 && height !== undefined && height >= 16 ? "modern" : "tenement";
+  const ground = garden ? 5.48 : retail ? 4.1 : 3.9;
+  const floors = height ? Math.min(10, Math.max(2, Math.round((height - ground) / (garden ? 3.45 : 3.15)) + 1)) : 3;
+  if (height !== undefined && height < (garden ? 4.8 : retail ? 3.85 : 3.15) + 2.41 * (floors - 1)) return;
+  const finish = finishes[seed % finishes.length]!;
+  const entry = retail ? "shop" : garden ? "garden" : "lobby";
+  const window = narrow ? finish.window : kind === "modern" ? "casement" : "sash";
+  const style = kind + "-" + entry + "-" + finish.name;
   const id = b.osm.charAt(0) + b.osm.split("/")[1]!;
-  const recipe = 'recipe("r' + id + '", "' + kind + '", { wall: ' + wall + ', ground: ' + entry +
-    ', street: facade("' + window + '"), cornice: "' + cornice + '", escape: "' + escape + '", roof: flat(' + equipment + '), sides: "windows" })\n' +
-    'box("' + id + '", "r' + id + '", { width: ' + width + ', depth: ' + depth + ', floors: ' + floors + ' })';
-  return { id, recipe };
+  const recipe = `recipe("${style}", "${kind}", { wall: ${finish.wall}, trim: "${finish.trim}", frames: "#302e2d", ` +
+    `ground: ${entry}("${finish.door}"), street: facade("${window}"), cornice: "${kind === "modern" ? "plain" : finish.cornice}", ` +
+    'escape: "none", roof: flat(), sides: "windows" })';
+  const box = `box("${id}", "${style}", { width: ${width}, depth: ${depth}, floors: ${floors} })`;
+  return { id, recipe, box };
 }
 
 export function planBlock(survey: Survey, name: string, radius: number, limit: number, street?: string) {
   const { at, roads, buildings } = survey;
   const projection = new TileProjection(tileAt(...at)), centre = projection.metres(...at);
-  const candidates: { site: Site; id: string; recipe: string; distance: number }[] = [];
+  const candidates: { site: Site; id: string; recipe: string; box: string; distance: number }[] = [];
   const counts: Record<string, number> = {};
   const skip = (reason: string) => { counts[reason] = (counts[reason] ?? 0) + 1; };
   const entries = buildings.map((b) => {
@@ -160,8 +163,9 @@ export function planBlock(survey: Survey, name: string, radius: number, limit: n
   // Stable clockwise-facing view toward the street with the most doors.
   const facing = (b: number) => chosen.reduce((n, h) => n + Number(Math.cos((h.site.bearing - b) * Math.PI / 180) > 0.975), 0);
   const first = chosen.reduce((a, b) => facing(b.site.bearing) > facing(a.site.bearing) ? b : a);
+  const recipes = new Set(chosen.map((b) => b.recipe));
   const project: Project = { name, version: 1, at, bearing: first.site.bearing,
-    recipe: "nyc(1)\n" + chosen.map((b) => b.recipe).join("\n\n") + "\n",
+    recipe: ["nyc(1)", ...recipes, "", ...chosen.map((b) => b.box), ""].join("\n"),
     sites: Object.fromEntries(chosen.map((b) => [b.id, b.site])) };
   return { project, counts, remaining: candidates.length - chosen.length };
 }

@@ -1,20 +1,53 @@
-import type { House } from "./Layout.ts";
+import { balconyAt, floorBase, type House } from "./Layout.ts";
 import { felt, iron, paint, palette, rail, tint, wood, zinc } from "./Materials.ts";
 import type { Frame } from "./Mesh.ts";
 import type { Detail } from "./Facade.ts";
+
+/** Shallow projecting terraces with side returns. Stop at the shoulder:
+ * the setback above already has its own walkable roof. */
+export function balconies(f: Frame, h: House, detail: Detail) {
+  if (!h.style.balcony) return;
+  const { sash, trim } = palette(h);
+  const depth = 1.13;
+  for (let row = 1; row < h.floors - h.step; row++) {
+    const deck = balconyAt(h, row);
+    if (!deck) continue;
+    const { x, width } = deck;
+    const y = floorBase(h, row);
+    f.block(trim, x, y, depth / 2, width, 0.18, depth, true);
+    if (!detail) {
+      f.panel(sash, x - width / 2, x + width / 2, y + 0.96, y + 1.06, depth);
+      continue;
+    }
+    const n = Math.ceil(width / 3.5);
+    for (let i = 0; i < n; i++)
+      f.guardrail(sash, x + width * ((i + 0.5) / n - 0.5), y, depth, width / n, detail >= 2);
+    for (const sign of [-1, 1]) {
+      const end = f.wall(x + sign * width / 2, depth / 2, sign > 0 ? 1 : 3);
+      end.guardrail(sash, 0, y, 0, depth);
+    }
+  }
+}
 
 export function escape(f: Frame, h: House, detail: Detail, modular = false) {
   const where = h.style.escape;
   if (where === "none") return;
   const { pitch, bays, groundHeight, floors, storey } = h;
+  const { ironwork: iron } = palette(h);
+  const staggered = where === "staggered";
   const pair = where === "left" ? 0 : where === "right" ? bays - 2 : Math.floor((bays - 2) / 2);
-  const x = (pair + 1 - bays / 2) * pitch, width = Math.min(2 * pitch - 0.28, pitch + 2.06);
+  const mid = (pair + 1 - bays / 2) * pitch, width = Math.min(2 * pitch - 0.28, pitch + 2.06);
   // Standard flights fit inside the landing. Scaling the run, rise and
   // thickness together gives every storey the same small set of bars.
   const reach = width / 2 - 0.44, depth = 1.2;
   const dx = modular ? Math.floor(reach * 8 / storey) * storey / 8 : reach;
   const scale = modular ? storey / 3.15 : 1;
   for (let i = 0; i < floors - 1; i++) {
+    // Shift the landing by one bay each storey. The flight joins the
+    // overlapping inside edges, so its centre remains between landings.
+    const shift = staggered ? (i % 2 ? 0.5 : -0.5) * pitch : 0;
+    const centre = staggered ? (Math.floor((bays - 3) / 2) + 1.5 - bays / 2) * pitch : mid;
+    let x = centre + shift;
     const y = groundHeight + storey * i + 0.09;
     f.block(iron, x, y, depth / 2, width, 0.17, depth, true);
     if (modular && detail) {
@@ -35,7 +68,8 @@ export function escape(f: Frame, h: House, detail: Detail, modular = false) {
       }
     }
     if (i >= floors - 2) continue;
-    const run = i % 2 ? dx : -dx;
+    const run = staggered ? -Math.sign(shift) * dx : i % 2 ? dx : -dx;
+    x = centre;
     f.bar(iron, [x - run, y, 0.99], [x + run, y + storey, 0.99], 0.18 * scale);
     if (detail >= 1) {
       if (modular) f.flight(rail, x, y, 1.11, 2 * run, storey, 0.8);

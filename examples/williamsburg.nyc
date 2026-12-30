@@ -1,0 +1,41 @@
+nyc(1)
+// Reusable Williamsburg facades. Choose a pattern once, then repeat it
+// with the dimensions of each lot. Heights here belong to a local study.
+recipe("navy", "rowhouse", {
+  wall: smooth("#404b5a"), trim: "#2b3442", frames: "#222933", base: "#dcd5c6",
+  street: facade("hung", 3), ground: garden("left", "far"), roof: flat()
+})
+recipe("red", "rowhouse", {
+  wall: brick("#a44337"), trim: "#653f34", frames: "#493531", base: "#814237",
+  street: facade("hung", 3), ground: garden("left", "near"), roof: flat()
+})
+recipe("walkup", "rowhouse", {
+  wall: smooth("#504d52"), trim: "#293849", frames: "#24252a", base: "#3a4c71",
+  ground: garden("left", "none"), street: facade("one-over-one", 3),
+  escape: "staggered", ironwork: "#233764", cornice: "steps", roof: flat()
+})
+recipe("tile", "modern", {
+  wall: brick("#e5dbd1"), base: stone("#b2a092"), frames: "#252935", trim: "#343741",
+  ground: lobby("left"), street: facade("casement", 2), balcony: balconies("right", 3), roof: flat()
+})
+recipe("buff", "rowhouse", {
+  wall: brick("#af7358"), trim: "#dfc8a5", crown: "#302d2b", frames: "#282427", ground: lobby("left"),
+  street: facade("hung", 4), cornice: "brackets", roof: flat()
+})
+recipe("paired", "modern", {
+  wall: brick("#d0d6dc"), top: smooth("#e8e7df"), frames: "#25282f", trim: "#717579", baseBays: 3,
+  street: facade("casement", 2), ground: lobby("left"), roof: flat()
+})
+recipe("gallery", "modern", {
+  wall: smooth("#f6f3ed"), frames: "#22252a", trim: "#282b2f", base: "#525257",
+  baseBays: 3, balcony: balconies("center", 3, 4),
+  street: facade("casement", 2), ground: shop("left"), roof: flat()
+})
+
+box("a", "navy", { width: 6.13, depth: 15.94, floors: 2, height: 9.4 })
+box("b", "red", { width: 6.1, depth: 10.69, floors: 2, height: 9.2 })
+box("c", "walkup", { width: 6.19, depth: 10.85, floors: 3, height: 11.9 })
+box("d", "tile", { width: 6.29, depth: 13.29, floors: 4, height: 11.8 })
+box("e", "buff", { width: 6.56, depth: 17.94, floors: 4, height: 12.6 })
+box("f", "paired", { width: 6.47, depth: 27.24, floors: 4, height: 16.76 })
+box("g", "gallery", { width: 6.72, depth: 12.27, floors: 4, height: 16.76 })

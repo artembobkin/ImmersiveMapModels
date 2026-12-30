@@ -68,10 +68,20 @@ building workflow below.
 For typical housing on a block of existing NYC footprints, use
 `./immersive nyc_block` as in [the recipe guide](docs/nyc.md). Show the
 result in chat and keep the surveyed placement file with its recipe.
-Only publish a surveyed block when asked. Use `nyc_publish` with the block
-name for the shared building tiles. A private local study needs neither a
-key nor a publication. Open a published block with the Swift launcher's
-`--server` option to see it on the map.
+Use `nyc_references` for available evidence about the surveyed buildings.
+Compare representative fronts with street views. Reuse suitable facade
+recipes along a street and add a shared variant when the style is missing.
+Inspect the map detail from both sides and run `nyc_publish` with
+`check:true` before publishing a surveyed block. Only publish when asked.
+Use `nyc_publish` with its name, then run `nyc_verify` to check the actual
+map geometry and share the map link. The Swift launcher's `--server`
+option also opens a published block. A private local study needs no key.
+
+Keep new modelling tools and facade styles in ImmersiveMapModels.
+Update the source, examples, help and tests together. Rebuild the tracked
+`dist/cli` with `npm run build` so a fresh clone has the same tools.
+Keep surveys, local projects, receipts and access files under `work/`
+out of the public repository.
 
 ## Buildings
 

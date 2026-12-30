@@ -1,45 +1,39 @@
-// Portable part of publication. The site takes the recipe, never meshes,
-// templates, URLs or scripts supplied by a client. A single Forms catalogue
-// spans projects, so identical details in one tile have one vertex range.
-import { initSync } from "../archive/pkg/archive_wasm.js";
-import { houseLimit, mapHouse, type HouseZoom } from "./Compiler.ts";
-export { houseLimit } from "./Compiler.ts";
-import { Forms } from "./Mesh.ts";
+// Compile on the modeller's computer. The map receives only its own MVT
+// fields 16/17 plus the placement data needed to verify the survey.
+import { loadArchiveWasm } from "../archive/ArchiveWasm.ts";
 import { projectHouses, type Project } from "./Project.ts";
-import { address, firstHouseZoom, placed, streams } from "./Tiles.ts";
+import { buildingTiles, firstHouseZoom, placed } from "./Tiles.ts";
 
-function owners(project: Project) {
-  if (!project?.sites) throw new Error("Only an OSM block can replace buildings. Use nyc_block first.");
-  return projectHouses(project).map((h) => placed(h, project.name, project.at, project.bearing));
-}
-
-/** Small enough for the spatial index. Exact footprint dimensions stay available for acceptance. */
-export function describe(project: Project) {
-  const houses = owners(project).map((place) => {
-    const { id, house: h, osm, latitude, longitude } = place;
+export function placements({ name, at, bearing }: Project, models: ReturnType<typeof projectHouses>) {
+  return models.map((h) => {
+    const place = placed(h, name, at, bearing);
+    const { id, osm, latitude, longitude } = place;
     return { id, osm: osm!, latitude, longitude, bearing: h.site!.bearing, width: h.width, depth: h.depth,
       height: h.height, firstZoom: firstHouseZoom(place) };
   });
-  return { name: project.name, houses };
 }
 
-/** The houses `ids` of one cell. The caller chose them, by the first zoom
- * each had when its block was published and by the cell's limit, and that
- * choice is not made again here: the thresholds may have moved since. */
-export function buildCell(module: WebAssembly.Module, projects: Project[], z: HouseZoom, x: number, y: number, ids: string[]) {
-  if (!ids.length || ids.length > houseLimit(z)) throw new Error("Invalid procedural cell size at zoom " + z);
-  initSync({ module });
-  const wanted = new Set(ids), cells = new Forms();
-  const items: Parameters<typeof streams>[1] = [];
-  for (const p of projects) {
-    for (const place of owners(p)) {
-      if (!wanted.has(place.id)) continue;
-      const a = address(place, z);
-      if (a.x !== x || a.y !== y) throw new Error("Misplaced house " + place.id);
-      items.push({ place, ...mapHouse(place.house, z, cells) });
-      wanted.delete(place.id);
-    }
+export async function publication(project: Project) {
+  if (!project?.sites) throw new Error("Only an OSM block can replace buildings. Use nyc_block first.");
+  const { name, at, bearing } = project;
+  const models = projectHouses(project);
+  const houses = placements(project, models);
+  await loadArchiveWasm();
+  const tiles = buildingTiles(name, models, at, bearing);
+  // The manifest is deliberately a whitelist. No project text, comments,
+  // reference photos, local paths, credentials or code over the wire.
+  const cells = tiles.map(({ path, data }) => ({ cell: path.slice("buildings/2/".length, -4), bytes: data.length }));
+  const header = new TextEncoder().encode(JSON.stringify({ version: 1, target: "map", name, at, houses, cells }));
+  const length = 8 + header.length + tiles.reduce((n, t) => n + t.data.length, 0);
+  if (length > 16 * 1024 * 1024) throw new Error("The block exceeds 16 MiB. Use smaller surveyed groups.");
+  const bytes = new Uint8Array(length);
+  bytes.set([73, 77, 78, 89]); // IMNY, u32 manifest size, UTF-8 JSON, then the complete cells in order.
+  new DataView(bytes.buffer).setUint32(4, header.length, true);
+  bytes.set(header, 8);
+  let offset = 8 + header.length;
+  for (const { data } of tiles) {
+    bytes.set(data, offset);
+    offset += data.length;
   }
-  if (!items.length || wanted.size || items.length !== ids.length) throw new Error("Incomplete block index.");
-  return streams({ z, x, y, cell: z + "/" + x + "/" + y }, items);
+  return { bytes, houses, tiles };
 }

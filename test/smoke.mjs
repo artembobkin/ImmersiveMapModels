@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +26,20 @@ const site = createServer((request, response) => {
   const answer = (status, body) => response.writeHead(status, { "Content-Type": "application/json", Connection: "close" }).end(JSON.stringify(body));
   request.on("data", (c) => chunks.push(c)).on("end", () => {
     if (request.headers.authorization !== "Bearer smoke") answer(401, { error: "no key" });
+    else if (pathname === "/api/generator/nyc") {
+      assert.equal(request.method, "POST");
+      assert.equal(request.headers["content-type"], "application/octet-stream");
+      const bytes = Buffer.concat(chunks);
+      assert.equal(bytes.subarray(0, 4).toString(), "IMNY");
+      const end = 8 + bytes.readUInt32LE(4), header = JSON.parse(bytes.subarray(8, end));
+      const { name, target, houses, cells } = header;
+      assert.equal(name, "portion");
+      assert.equal(houses.length, 1);
+      assert.equal(cells.reduce((sum, cell) => sum + cell.bytes, end), bytes.length);
+      assert(!bytes.includes("Sample Street") && !bytes.includes("rowhouse") && !bytes.includes("modern"));
+      answer(200, { name, target, revision: createHash("sha256").update(bytes).digest("hex"),
+        buildings: houses.length, tiles: cells.length, template: "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt" });
+    }
     else if (pathname === "/api/generator/modelled") answer(200, {});
     else if (pathname === "/api/generator/palette") answer(200, colours);
     else if (pathname === "/api/generator/object") {
@@ -108,7 +123,39 @@ try {
   assert.equal((await readdir(nyc)).filter((n) => n.startsWith("nyc-v1-")).length, 2);
   assert.equal((await readdir(nyc)).filter((n) => /^block\.z1[2-7]\.glb$/.test(n)).length, 6);
 
+  // A close-up of map geometry must leave the full local model intact.
+  const full = await readFile(join(nyc, "block.z17.glb"));
+  await ok("nyc", { name: "block", focus: ["elm", "oak"], mapDetail: true, size: 320 }, /PICTURE/);
+  assert.deepEqual(await readFile(join(nyc, "block.z17.glb")), full);
+  assert.equal(await readFile(join(nyc, "block.nyc"), "utf8"), saved);
+  assert.equal(await readFile(join(nyc, "block.html"), "utf8"), html);
+  assert.equal((await run("nyc", { name: "block", focus: "missing" })).status, 1);
+
+  // Keep the placement and party walls of a reviewed subset, including
+  // an omitted neighbour. A recipe may change the shared facade style.
+  const at = [40.712, -73.96], bearing = 26;
+  const site = { osm: "way/7", at, bearing, left: true, right: true, height: 9.3, street: "Sample Street" };
+  const row = 'nyc(1) box("w7","rowhouse",{width:6.25,depth:12,floors:2})';
+  const survey = { version: 1, name: "surveyed", at, bearing, recipe: row + ' box("w8","rowhouse",{width:6.2,depth:12,floors:2})',
+    sites: { w7: site, w8: { ...site, osm: "way/8", at: [40.712, -73.9599] } } };
+  await writeFile(join(nyc, "surveyed.nyc"), survey.recipe);
+  await writeFile(join(nyc, "surveyed.project.json"), JSON.stringify(survey));
+  const subset = { name: "portion", recipe: row.replace("rowhouse", "modern"), from: "surveyed", size: 320 };
+  for (const recipe of [row.replace("w7", "w9"), row.replace("6.25", "7.25")])
+    assert.equal((await run("nyc", { ...subset, recipe })).status, 1);
+  await ok("nyc", subset, /PICTURE/);
+  assert.deepEqual(JSON.parse(await readFile(join(nyc, "portion.project.json"), "utf8")),
+    { version: 1, name: "portion", at, bearing, sites: { w7: site }, recipe: subset.recipe });
+  assert.equal(await readFile(join(nyc, "surveyed.project.json"), "utf8"), JSON.stringify(survey));
+
+  await ok("nyc_publish", { name: "portion", check: true }, /Nothing sent/);
   await ok("start", null, /is begun in/, "--site", address, "--key", "smoke", "--building", id, "--at", `${lat},${lon}`);
+  await ok("nyc_publish", { name: "portion" }, /portion on map/);
+  assert.equal(JSON.parse(await readFile(join(nyc, "portion.map.receipt.json"), "utf8")).buildings, 1);
+  await ok("nyc_references", { name: "surveyed" }, /Local references/);
+  const notes = JSON.parse(await readFile(join(nyc, "surveyed.references.json"), "utf8"));
+  assert.equal(notes.w7.tags.name, "Town hall");
+  assert.equal(notes.w8.tags, null);
   await ok("find", { at: [lat, lon] }, /Town hall/);
   const wrong = await run("view_photo", null, "{photo: 1}");
   assert.equal(wrong.status, 1);

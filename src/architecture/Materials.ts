@@ -4,7 +4,7 @@ import type { House } from "./Layout.ts";
 // Colours in sRGB, as in the rest of the generator. The glTF stores linear
 // vertex tints, so changing a brick colour does not add another material.
 export type Surface = "solid" | "brick" | "stone" | "glass" | "iron" | "painted";
-export interface Paint { colour: number; surface: Surface; room?: Room }
+export interface Paint { colour: number; surface: Surface; room?: Room; repeat?: number }
 export const paint = (colour: number, surface: Surface = "solid"): Paint => ({ colour, surface });
 export const iron = paint(0x394453, "iron"), rail = paint(0x53616a, "iron"), brass = paint(0xe3ad62, "iron");
 export const felt = paint(0x767881), zinc = paint(0x87969a, "iron"), wood = paint(0xc18553);
@@ -18,14 +18,24 @@ export function tint(p: Paint, strength: number): Paint {
 }
 
 export function palette(h: House) {
-  const { surface, tint: name } = h.style.wall;
-  const base = colours[name === "auto" ? auto[h.seed % auto.length]! : name];
-  const wall = paint(base, surface);
-  const trim = h.style.kind === "brownstone" ? tint(paint(base), 1.26) : cream;
-  const sash = h.style.kind === "loft" ? iron : tint(cream, 0.95);
-  const door = paint([0x246865, 0x6e3930, 0x28455f, 0x34594a][h.seed % 4]!);
-  const crown = h.style.kind === "brownstone" ? paint(0x694838) : h.style.kind === "loft" ? iron : paint(0x365962);
-  return { wall, trim, sash, door, crown };
+  const rgb = (c: House["style"]["wall"]["tint"]) => typeof c === "number" ? c : colours[c === "auto" ? auto[h.seed % auto.length]! : c];
+  const { kind, frames, trim: detail, base } = h.style;
+  // The shared sheet has ten courses. Keep the historic texture scale of
+  // existing studies and use a smaller brick module for the new facades.
+  const finish = ({ surface, tint }: House["style"]["wall"]) => {
+    const p = paint(rgb(tint), surface === "smooth" ? "solid" : surface);
+    if (surface === "brick" && (kind === "rowhouse" || kind === "modern")) p.repeat = 0.86;
+    return p;
+  };
+  const wall = finish(h.style.wall);
+  const trim = detail !== undefined ? paint(rgb(detail)) : kind === "brownstone" ? tint(paint(wall.colour), 1.26) : cream;
+  const sash = frames !== undefined ? paint(rgb(frames)) : kind === "loft" ? iron : tint(cream, 0.95);
+  const door = frames !== undefined ? sash : paint([0x246865, 0x6e3930, 0x28455f, 0x34594a][h.seed % 4]!);
+  const crown = h.style.crown !== undefined ? paint(rgb(h.style.crown)) : detail !== undefined ? trim :
+    kind === "brownstone" ? paint(0x694838) : kind === "loft" ? iron : paint(0x365962);
+  const ironwork = h.style.ironwork !== undefined ? paint(rgb(h.style.ironwork), "iron") : iron;
+  const plinth = base !== undefined ? finish(base) : kind === "modern" && h.style.ground.kind === "shop" ? trim : wall;
+  return { wall, trim, sash, door, crown, plinth, ironwork };
 }
 
 // A single repeatable pair for the street, for every zoom and every recipe.
@@ -37,6 +47,9 @@ export const masonry = {
   brick: { metres: 2.4, relief: 0.68, colourLayer: 0, normalLayer: 0 },
   stone: { metres: 4.8, relief: 0.4, colourLayer: 0, normalLayer: 0 },
 };
+export function textureSpan(p: Paint) {
+  return p.surface === "brick" || p.surface === "stone" ? p.repeat ?? masonry[p.surface].metres : 0;
+}
 export const textureNames = ["nyc-v1-masonry.png", "nyc-v1-normal.png"] as const;
 export const pixels = 256;
 export function masonryMaps() {

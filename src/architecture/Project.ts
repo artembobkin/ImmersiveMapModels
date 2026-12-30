@@ -2,7 +2,7 @@
 // front centre and bearing of its own lot, independent of the camera.
 import { tileAt } from "../map/TileGrid.ts";
 import { TileProjection } from "../osm/TileProjection.ts";
-import { planStreet, type House } from "./Layout.ts";
+import { fitHeight, planStreet, type House } from "./Layout.ts";
 import { readStreet } from "./Recipe.ts";
 
 export type Place = [number, number];
@@ -56,15 +56,7 @@ export function projectHouses(p: Project): House[] {
     h.x = dx * cos + dz * sin;
     h.site = { osm: s.osm, at: s.at, bearing: s.bearing, south: dz * cos - dx * sin, turn: (s.bearing - p.bearing) * Math.PI / 180 };
     // Keep a measured height whenever it gives plausible floor heights.
-    if (s.height !== undefined) {
-      const minGround = h.style.ground.kind === "stoop" ? 4 : h.style.ground.kind === "shop" ? 3.85 : 3.15;
-      h.groundHeight = Math.max(minGround, Math.min(5.1, s.height - (h.floors - 1) *
-        Math.min(4.45, Math.max(2.65, (s.height - h.groundHeight) / (h.floors - 1)))));
-      const storey = (s.height - h.groundHeight) / (h.floors - 1);
-      if (!Number.isFinite(s.height) || storey < 2.4 || storey > 4.6) throw new Error("Implausible floor height for " + h.id);
-      h.storey = storey;
-      h.height = s.height;
-    }
+    if (s.height !== undefined) fitHeight(h, s.height);
   }
   return houses;
 }

@@ -5,7 +5,7 @@ import { budget } from "../modelling/Budget.ts";
 import type { V3 } from "../render/Camera.ts";
 import { room } from "./Rooms.ts";
 import { tankZ } from "./Fixtures.ts";
-import { floorBase, openingSize, type House, type Opening } from "./Layout.ts";
+import { floorBase, gardenLevel, groundGrid, openingSize, type House, type Opening } from "./Layout.ts";
 import { awning, felt, iron, paint, palette, tint, wood, type Paint } from "./Materials.ts";
 import { type Forms, Frame, Geometry } from "./Mesh.ts";
 
@@ -19,7 +19,9 @@ export function paintedGrid(frame: Frame, h: House, span: number, count: number,
   const shift = 0.5 - ((sill + head) / 2 - base) / (top - base);
   const { u, v, shape, lamp } = room(h, frame, cell, 0, first, kind);
   const glass = kind === "store" ? 0x355572 : kind === "factory" ? 0x426885 : 0x4e7794;
-  frame.painted(overviewWall ?? palette(h).wall, from, to, base, floorBase(h, last),
+  const paints = palette(h);
+  const ground = !first && frame.cos === 1 && h.style.ground.kind !== "garden";
+  frame.painted(overviewWall ?? (ground ? paints.plinth : paints.wall), from, to, base, floorBase(h, last),
     u + (from - origin) / cell, u + (to - origin) / cell, v + shift, v + last - first + shift,
     shape, overviewWall ? 0x96a4b1 : glass, lamp);
 }
@@ -32,8 +34,9 @@ function distantWall(rgb: number) {
 }
 
 export function paintedHouse(h: House, zoom: 12 | 13 | "overview", setback: number, forms: Forms): Geometry {
-  const { width, depth, height, groundHeight, floors, style, step, storey, bays, pitch } = h;
-  const { wall, door, trim, crown } = palette(h);
+  const { width, depth, height, groundHeight, floors, style, step, storey } = h;
+  const { bays, pitch, door: index } = groundGrid(h);
+  const { wall, door, trim, crown, plinth } = palette(h);
   const overview = zoom === "overview" ? distantWall(wall.colour) : undefined;
   const body = overview ?? paint(wall.colour);
   const g = new Geometry(forms), f = new Frame(g);
@@ -41,30 +44,41 @@ export function paintedHouse(h: House, zoom: 12 | 13 | "overview", setback: numb
 
   // Preserve the side of the entrance even for a two-bay shop. Give the
   // door its own patch of masonry so it cannot have a window behind it.
-  const left = style.ground.door === "left", edge = left ? -half + 0.36 + pitch : half - 0.36 - pitch;
+  const left = index === 0;
+  const x = (index + 0.5 - bays / 2) * pitch;
+  const a = left ? -half : x - pitch / 2, b = index === bays - 1 ? half : x + pitch / 2;
   const shop = style.ground.kind === "shop";
-  if (overview) {
-    paintedGrid(f, h, width, bays, 0, 1, "door", left ? -half : edge, left ? edge : half, overview);
+  // The most complex distant silhouette has only one spare panel for
+  // the entrance. Use a continuous ground band at this scale.
+  const band = overview && step && !h.left && !h.right && style.sides === "windows" && style.ground.door === "center";
+  if (band) {
+    paintedGrid(f, h, width, bays, 0, 1, style.street.window, -half, half, overview);
+  } else if (overview) {
+    paintedGrid(f, h, width, bays, 0, 1, "door", a, b, overview);
   } else {
-    const entry = openingSize(h, "door", pitch, 0, true), x = edge + (left ? -1 : 1) * pitch / 2, w = entry.width / 2;
-    f.panel(body, left ? -half : edge, left ? edge : half, 0, groundHeight);
+    const entry = openingSize(h, "door", pitch, 0, true), w = entry.width / 2;
+    f.panel(style.ground.kind === "garden" ? body : paint(plinth.colour), a, b, 0, groundHeight);
     f.panel(door, x - w, x + w, entry.sill, entry.head, 0.024);
     if (entry.raised) f.panel(trim, x - w - 0.12, x + w + 0.12, 0, entry.sill, 0.024);
-    const entrance = room(h, f, pitch, left ? 0 : bays - 1, 0, "door");
+    const entrance = room(h, f, pitch, index, 0, "door");
     f.panel({ ...paint(0x416688, "glass"), room: entrance }, x - w * 0.72, x + w * 0.72,
       entry.sill + 0.9, entry.head - 0.62, 0.042);
   }
-  paintedGrid(f, h, width, bays, 0, 1, shop ? "store" : style.street.window, left ? edge : -half, left ? half : edge, overview);
+  if (!band) for (const [start, end] of [[-half, a], [b, half]] as const) {
+    if (end <= start) continue;
+    paintedGrid(f, h, width, bays, 0, 1, shop ? "store" : style.street.window, start, end, overview);
+  }
   if (zoom === 13) {
-    f.panel(trim, -half, half, groundHeight - 0.2, groundHeight, 0.024);
+    if (style.ground.kind === "garden") f.panel(paint(plinth.colour), left ? b : -half, left ? half : a, 0, gardenLevel, 0.024);
+    else if (style.kind !== "modern" || shop) f.panel(trim, -half, half, groundHeight - 0.2, groundHeight, 0.024);
     f.panel(crown, -half, half, height - 0.32, height, front + 0.024);
   }
   if (!overview && style.ground.awning !== "none") {
     const a = -half + 0.42 + (left ? pitch : 0), b = half - 0.42 - (left ? 0 : pitch);
     f.panel(paint(awning[style.ground.awning]), a, b, 2.78, 3.57, 0.052);
   }
-  paintedGrid(f, h, width, bays, 1, upper, style.street.window, -half, half, overview);
-  if (step) paintedGrid(f.wall(0, front), h, width, bays, upper, floors, style.street.window, -half, half, overview);
+  paintedGrid(f, h, width, h.bays, 1, upper, style.street.window, -half, half, overview);
+  if (step) paintedGrid(f.wall(0, front), h, width, h.bays, upper, floors, style.street.window, -half, half, overview);
 
   function other(frame: Frame, span: number, count: number, first: number, last: number, glazed: boolean) {
     if (!glazed) frame.panel(body, -span / 2, span / 2, floorBase(h, first), floorBase(h, last));

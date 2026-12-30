@@ -4,6 +4,8 @@ import { nycZooms, type NycZoom } from "../architecture/Compiler.ts";
 import { exportStreet } from "../architecture/Export.ts";
 import { loadArchiveWasm } from "../archive/ArchiveWasm.ts";
 import { projectHouses, validName, type Project, type Site } from "../architecture/Project.ts";
+import { placements } from "../architecture/Publication.ts";
+import { readStreet } from "../architecture/Recipe.ts";
 import { masonryMaps, pixels, textureNames } from "../architecture/Materials.ts";
 import { Forms } from "../architecture/Mesh.ts";
 import { buildingTiles, viewerData } from "../architecture/Tiles.ts";
@@ -21,7 +23,8 @@ async function png(imaging: Imaging, data: Uint8Array, w: number, h: number) {
 
 export async function nyc(files: DiskFiles, args: Record<string, unknown>, imaging: Imaging, sites?: Record<string, Site>) {
   const { name = "street", recipe, viewer, at, bearing = 0, darkness = 0, check = false, zoom = 17, yaw = -29, pitch = 24, size = 1200 } = args;
-  for (const k of Object.keys(args)) if (!["name", "recipe", "viewer", "at", "bearing", "darkness", "check", "zoom", "yaw", "pitch", "size"].includes(k))
+  const { focus, mapDetail = false, from } = args;
+  for (const k of Object.keys(args)) if (!["name", "recipe", "viewer", "at", "bearing", "darkness", "check", "zoom", "yaw", "pitch", "size", "focus", "mapDetail", "from"].includes(k))
     throw new Error(`Unknown NYC argument ${k}. See immersive nyc_help.`);
   if (!validName(name))
     throw new Error("NYC name: 1-48 letters a-z, digits, - or _, starting with a letter. Avoid reserved file names.");
@@ -47,8 +50,48 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
   }
   const project: Project = { name, recipe: text, version: 1, at: (at as [number, number] | undefined) ?? saved?.at ?? [0, 0],
     bearing: args.bearing === undefined && (!at || (saved?.sites && sites === saved.sites)) ? saved?.bearing ?? 0 : bearing, sites };
+  if (from !== undefined) {
+    // Keep a separate, reviewed subset of a survey. The other houses are
+    // still neighbours, even if their facades are not in this recipe.
+    if (!validName(from) || !args.name || from === name || at || sites || saved || recipe === undefined || await files.read(path))
+      throw new Error("Use from with a surveyed block, a new name and a recipe containing the reviewed boxes. Omit at and bearing.");
+    const source = await readJSON<Project>(files, from + ".project.json");
+    if (!source?.sites || source.name !== from || await readText(files, from + ".nyc") !== source.recipe)
+      throw new Error("Build the source block with nyc first. Its project and recipe must match.");
+    const lots = new Map(projectHouses(source).map((h) => [h.id, h]));
+    sites = {};
+    for (const box of readStreet(text, true)) {
+      const original = lots.get(box.id);
+      if (!original || original.width !== box.width || original.depth !== box.depth)
+        throw new Error("Keep the surveyed id, width and depth of " + box.id + ".");
+      sites[box.id] = source.sites[box.id]!;
+    }
+    Object.assign(project, { at: source.at, bearing: source.bearing, sites });
+  }
   const houses = projectHouses(project);
   const forms = new Forms();
+  if (typeof mapDetail !== "boolean" || (mapDetail && zoom === 12))
+    throw new Error("NYC mapDetail is a boolean for zooms 13 through 17.");
+  if (focus !== undefined || mapDetail) {
+    // Inspection must not replace the block, its viewer or its exported meshes.
+    if (viewer || check || at) throw new Error("Use focus or mapDetail for a PNG only, without viewer, check or at.");
+    const ids = focus === undefined ? [] : Array.isArray(focus) ? focus : [focus];
+    if ((focus !== undefined && !ids.length) || new Set(ids).size !== ids.length ||
+        ids.some((id) => !houses.some((h) => h.id === id)) || ids.join("-").length > 128)
+      throw new Error("NYC focus needs one box id or a list of distinct ids from this recipe, up to 128 characters together.");
+    const first = houses.find((h) => h.id === ids[0]);
+    const oriented = first?.site ? projectHouses({ ...project, bearing: first.site.bearing }) : houses;
+    const row = ids.length ? oriented.filter((h) => ids.includes(h.id)) : oriented;
+    const stream = exportStreet(row, zoom as NycZoom, forms, mapDetail);
+    const render = preview(stream.glb, masonryMaps(), darkness);
+    const height = Math.round(size * (row.length > 1 ? 0.76 : 1));
+    const file = name + (mapDetail ? ".map" : "") + (ids.length ? ".focus." + ids.join(".") : "") +
+      `.z${zoom}.${yaw}.${pitch}${darkness ? ".dark-" + darkness : ""}.png`;
+    if (file.length > 255) throw new Error("Shorten the focus list or round the view angles for a portable filename.");
+    await files.write(file, await png(imaging, await render(size, height, yaw, pitch), size, height));
+    console.log("PICTURE " + files.at(file));
+    return;
+  }
   const levels = nycZooms.map((z) => ({ z, ...exportStreet(houses, z, forms) }));
   for (const [i, h] of houses.entries()) {
     console.log(`${h.id} (${h.recipe}): ${h.width} x ${h.depth} m, ${h.floors} floors, ${h.bays} street bays. Triangles: ${levels.map((l) => "z" + l.z + " " + l.counts[i]).join(", ")}.`);
@@ -59,7 +102,7 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
   }
   const located = !!at || !!sites || (recipe === undefined && !!saved);
   if (located) await loadArchiveWasm();
-  const tiles = located ? buildingTiles(name, houses, levels, project.at, project.bearing) : [];
+  const tiles = located ? buildingTiles(name, houses, project.at, project.bearing) : [];
   const maps = masonryMaps(), selected = levels.find((l) => l.z === zoom)!;
   const render = preview(selected.glb, maps, darkness);
   const height = Math.round(size * (houses.length > 1 ? 0.68 : 1));
@@ -83,7 +126,8 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
         if (typeof path === "string" && /^buildings\/2\/1[2-7]\/\d+\/\d+\.mvt$/.test(path) && !paths.has(path)) await files.remove(root + path);
       }
     }
-    const manifest = { generator: "nyc", at: project.at, bearing: project.bearing, template: "buildings/2/{z}/{x}/{y}.mvt",
+    const manifest = { generator: "nyc", at: project.at, bearing: project.bearing,
+      survey: sites ? { name, houses: placements(project, houses) } : undefined, template: "buildings/2/{z}/{x}/{y}.mvt",
       tiles: tiles.map(({ path, houses, forms, count, shadows, vertices, data }) => ({ path, houses, forms, instances: count, shadowInstances: shadows, vertices, bytes: data.length })) };
     await files.write(list, JSON.stringify(manifest, null, 2) + "\n");
     await files.write(name + ".project.json", JSON.stringify(project, null, 2) + "\n");

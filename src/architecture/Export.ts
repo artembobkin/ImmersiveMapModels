@@ -1,7 +1,7 @@
 import { packGlb } from "../generator/ModelGlb.ts";
 import { Forms, type Form, type Part } from "./Mesh.ts";
 import { modelledPane } from "./Rooms.ts";
-import { compile, type NycZoom } from "./Compiler.ts";
+import { compile, mapHouse, type NycZoom } from "./Compiler.ts";
 import type { House } from "./Layout.ts";
 import { masonry, textureNames, type Surface } from "./Materials.ts";
 
@@ -20,7 +20,7 @@ function material(surface: Surface) {
 
 /** One named node per house, one material table per street. The only images
  * in any GLB are relative URIs. Even the normal map is shared across levels. */
-export function exportStreet(houses: House[], zoom: NycZoom, forms = new Forms()) {
+export function exportStreet(houses: House[], zoom: NycZoom, forms = new Forms(), mapDetail = false) {
   const accessors: object[] = [], bufferViews: object[] = [], chunks: Uint8Array[] = [], surfaces: Surface[] = [];
   let length = 0;
   function attribute(data: Float32Array | Uint16Array | Uint8Array, width: number, bounds = false) {
@@ -41,7 +41,8 @@ export function exportStreet(houses: House[], zoom: NycZoom, forms = new Forms()
       normalized: data instanceof Uint8Array || undefined, min: bounds ? min : undefined, max: bounds ? max : undefined,
     }) - 1;
   }
-  const models = houses.map((house) => compile(house, zoom, forms));
+  const models = houses.map((house) => mapDetail && zoom !== 12 ?
+    mapHouse(house, zoom, forms).geometry : compile(house, zoom, forms));
   const prototypes = new Map<Form, { position: number; normal: number; indices: number; tangent?: number }>();
   const colours = new Map<string, number>(), meshes: object[] = [], children: object[] = [];
   const byPaint = new Map<string, number>(), shapes = new Map<string, number>();

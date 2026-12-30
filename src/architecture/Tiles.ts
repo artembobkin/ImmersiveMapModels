@@ -8,7 +8,7 @@ import type { V3 } from "../render/Camera.ts";
 import { houseLimit, mapHouse, shadowOf, type HouseZoom, type NycZoom } from "./Compiler.ts";
 import { instances, material, srgb, type Owner } from "./Instances.ts";
 import type { House } from "./Layout.ts";
-import { rotate, vertex, type Geometry } from "./Mesh.ts";
+import { Forms, rotate, vertex, type Geometry } from "./Mesh.ts";
 
 export interface Level { z: NycZoom; models: Geometry[] }
 interface Located extends Owner { osm?: string; latitude: number; longitude: number; fallback: Geometry }
@@ -128,7 +128,7 @@ function spatialOrder([x, y]: V3) {
 }
 
 // One complete model field and one instance stream for all owners of the
-// cell. The same writer serves the local export and the server's archive.
+// cell. These same bytes go into the local preview and the public archive.
 export function streams(cell: ReturnType<typeof address>, houses: { place: Placed; geometry: Geometry; fallback: Geometry }[]) {
   const { z, x, y } = cell, side = 2 ** z;
   if (houses.length > houseLimit(z)) throw new Error("Too many procedural houses in " + cell.cell);
@@ -168,18 +168,17 @@ export function firstHouseZoom({ house, latitude }: Placed): Exclude<HouseZoom, 
   return 16;
 }
 
-export function buildingTiles(name: string, houses: House[], levels: Level[], at: Place, bearing: number) {
+export function buildingTiles(name: string, houses: House[], at: Place, bearing: number) {
   const places = houses.map((h) => placed(h, name, at, bearing));
   const result = [];
-  const fallback = levels.find((l) => l.z === 13)!.models;
-  for (const { z } of levels) {
-    if (z === 12) continue;
-    const cells = new Map<string, { key: ReturnType<typeof address>; items: Parameters<typeof pack>[1] }>();
-    places.forEach((place, i) => {
+  for (const z of [13, 14, 15, 16, 17] as const) {
+    const cells = new Map<string, { key: ReturnType<typeof address>; forms: Forms; items: Parameters<typeof pack>[1] }>();
+    places.forEach((place) => {
       if (z < firstHouseZoom(place)) return;
       const key = address(place, z);
-      if (!cells.has(key.cell)) cells.set(key.cell, { key, items: [] });
-      cells.get(key.cell)!.items.push({ place, ...mapHouse(place.house, z, fallback[i]!.forms, fallback[i]!) });
+      if (!cells.has(key.cell)) cells.set(key.cell, { key, forms: new Forms(), items: [] });
+      const cell = cells.get(key.cell)!;
+      cell.items.push({ place, ...mapHouse(place.house, z, cell.forms) });
     });
     for (const { key, items } of cells.values()) result.push(pack(key, items));
   }

@@ -121,9 +121,18 @@ fn paneLight(cell: vec2f, shape: i32, first: i32) -> vec4f {
   let office = first == ${lightCodes.office};
   let curtain = office && curtainPane(shape);
   var room = floor(cell);
-  var share = select(1.0, 0.385, first == ${lightCodes.home});
-  var count = select(1, 12, first == ${lightCodes.home});
-  if (office) {
+  var share = 1.0;
+  var count = 1;
+  if (first == ${lightCodes.home}) {
+    // Match the apartment groups in the NYC viewer and SoftwareRenderer.
+    let offset = room.y * 5.0;
+    let bay = room.x + offset + 0.5;
+    let section = paneHash(vec2f(-1.0 - floor(bay / 12.0), room.y), shape);
+    let run = 2.0 + min(floor(section.x * 3.0), 2.0);
+    room.x = floor(bay / run) * run - offset;
+    share = 0.385 * (0.55 + 0.9 * section.y);
+    count = 12;
+  } else if (office) {
     let storey = paneHash(vec2f(-7, room.y), shape);
     let run = select(1.0, 2.0, curtain) + floor(storey.x * 4.0 * 0.999);
     room.x = floor((room.x + floor(storey.y * run)) / run);

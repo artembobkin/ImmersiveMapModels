@@ -2,7 +2,7 @@
 // in their own local frames. Only an instance has a colour or an address.
 import type { V3 } from "../render/Camera.ts";
 import { modelledPane } from "./Rooms.ts";
-import { masonry, type Paint, type Surface } from "./Materials.ts";
+import { textureSpan, type Paint, type Surface } from "./Materials.ts";
 
 export interface Form {
   positions: number[];
@@ -180,7 +180,7 @@ export class Frame {
         const form = local ? this.geo.forms.get("curve:" + keyOf(local), () => ({ ...rectangle(), normals: local }))
           : this.geo.forms.get("panel", rectangle);
         const [x, , z] = this.point(a), [co, , si] = rotate(this, cos, 0, sin);
-        const tile = p.surface === "brick" || p.surface === "stone" ? masonry[p.surface].metres : 0;
+        const tile = textureSpan(p);
         new Frame(this.geo, x, z, co, si).add(p, form, [0, a[1], 0], [width, height, width],
           tile ? [(startU ?? a[0]) / tile, -a[1] / tile, width / tile, -height / tile] : zero);
         return;
@@ -209,7 +209,7 @@ export class Frame {
       });
       return f;
     });
-    const tile = p.surface === "brick" || p.surface === "stone" ? masonry[p.surface].metres : 0;
+    const tile = textureSpan(p);
     this.add(p, form, lo, scale, tile ? [(startU ?? lo[0]) / tile, -lo[1] / tile,
       (startU === undefined ? scale[0] : 1) / tile, -scale[1] / tile] : zero);
   }
@@ -233,7 +233,7 @@ export class Frame {
 
   panel(p: Paint, x0: number, x1: number, y0: number, y1: number, z = 0): void {
     if (x1 - x0 <= 1e-6 || y1 - y0 <= 1e-6) return;
-    const tile = p.surface === "brick" || p.surface === "stone" ? masonry[p.surface].metres : 0;
+    const tile = textureSpan(p);
     this.add(p, this.geo.forms.get("panel", rectangle), [x0, y0, z], [x1 - x0, y1 - y0, 1],
       tile ? [x0 / tile, -y0 / tile, (x1 - x0) / tile, (y0 - y1) / tile] : zero);
   }

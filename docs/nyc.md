@@ -22,8 +22,37 @@ contributors when sharing the results.
 The planner uses nearly rectangular lots without courtyards, other volumes
 or existing models. It picks an accessible street frontage, leaves space
 at the edges and treats shared walls as party walls. Measured heights
-determine the floors when available. Details such as cornices, doors and fire
-escapes are stylized choices seeded from each OSM id.
+guide the floor count. The planner suggests shared facade recipes by width,
+height and street access. The OSM id gives a stable finish. A shop needs
+a nearby shop POI on the lot. Add fire escapes, balconies and roof equipment
+when representative views of the row support them.
+
+Compare a few typical fronts with street imagery. Look for the proportions
+of the openings, entrance level, cladding, cornice and exterior stairs.
+Reuse a few recipes along a street. The three local studies below include
+all 18 facade variants used in South Williamsburg plus a gallery design.
+The houses in the studies are approximate and have no map coordinates.
+
+| Recipe | Features |
+| --- | --- |
+| `examples/williamsburg.nyc` | Raised entrances, brick walk-ups, paired windows and gallery balconies |
+| `examples/williamsburg-rows.nyc` | Six narrow lots with stoops, garden levels and fire escapes |
+| `examples/williamsburg-avenue.nyc` | Shops, a loft and newer apartment buildings on wider lots |
+
+After `start`, `nyc_references` looks up archive photos and selected OSM
+tags by exact building id. It writes local notes to `NAME.references.json`.
+Use `refresh:true` for a fresh lookup. An empty photo list means no matches,
+and `null` means no answer. The notes stay separate from the map project.
+
+```sh
+./immersive nyc_references '{"name":"williamsburg"}'
+./immersive nyc '{"name":"reviewed","from":"williamsburg","viewer":"ru"}' --file recipe=work/nyc/picked.nyc
+```
+
+To keep only some of the survey, put the chosen boxes and their styles
+in `picked.nyc`. Give `from` once, with a new name. Keep the box ids, widths
+and depths. The generator copies the original sites with their heights,
+orientation and party walls. Later builds use the new name alone.
 
 Keep `work/nyc/NAME.nyc` and `NAME.project.json` together. Edit the recipe
 and rebuild with `nyc` using its existing name. Every box keeps its id, lot
@@ -33,29 +62,48 @@ these files, so use a new name for a different study.
 
 ## Place the block on the map
 
-For a private snapshot on a Mac, use the adjacent WebPage and Swift
-repositories. The publisher assembles complete tiles with the other
-buildings at each address. The snapshot is local and needs no key.
+Build and inspect the block locally. The PNG, HTML viewer and GLBs work
+from this repository alone. To see the level of detail used by the map,
+render both sides with `mapDetail:true`. The offline publication check
+compares the recipe, survey and every finished cell in `NAME.tiles/`.
+It needs no key, writes no files and sends nothing.
 
 ```sh
-(cd ../WebPage/landmarks && scripts/build-buildings.sh)
-node --experimental-transform-types ../WebPage/landmarks/scripts/preview-nyc.mjs "$PWD/work/nyc/williamsburg.project.json"
-../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/williamsburg.published.tiles"
+./immersive nyc '{"name":"williamsburg","mapDetail":true,"yaw":-20,"pitch":18}'
+./immersive nyc '{"name":"williamsburg","mapDetail":true,"yaw":145,"pitch":32}'
+./immersive nyc_publish '{"name":"williamsburg","check":true}'
 ```
 
-When the person asks to publish, use the generator key saved by `start`.
-This sends the surveyed recipe to the shared map. Local edits, views and
-builds never publish. A request for the retired preview target is rejected.
+Only when asked to publish, use the key saved by `start`. Then verify
+the result against the public building tiles and give the person the
+map link. If the map cache is still catching up, retry `nyc_verify`
+after about 20 seconds. A failed verification does not trigger a write.
 
 ```sh
 ./immersive nyc_publish '{"name":"williamsburg"}'
+./immersive nyc_verify '{"name":"williamsburg"}'
 ```
 
-The site checks ownership, original lots and existing models. All relevant
-levels are prepared before the block's revision changes. An individual
-model takes precedence. Keep `NAME.map.receipt.json` for updates and
-removal. Only when asked to remove a publication, use `nyc_remove` with
-the same name. The local project stays editable.
+The local generator compiles the surveyed buildings for every map zoom.
+The site receives finished geometry and the minimum placement data needed
+to check it. Recipes, local comments, reference photos and generator code
+stay on this computer. A new house style using the same rendering format
+needs only an update to ImmersiveMapModels. Older clients that send JSON
+recipes must update and rebuild locally before publishing.
+
+The binary IMNY v1 upload starts with `IMNY`, a little-endian uint32
+manifest length and a UTF-8 JSON manifest. It identifies the block, the
+OSM lots, their dimensions and orientation, and the size and address
+of each MVT fragment that follows. The entire upload fits in 16 MiB.
+The site validates geometry, ownership, original lots and existing models.
+An individual model takes precedence over a typical house.
+Every fragment is stored before the map switches to a new revision.
+
+Keep `NAME.map.receipt.json` for verification, updates and removal.
+The receipt identifies the exact submission by SHA-256. The next update
+includes the previous revision to protect against concurrent changes.
+Only when asked to remove a publication, use `nyc_remove` with the same
+name. The local project stays editable.
 
 Open the published block on a Mac from the Models repository.
 
@@ -124,6 +172,8 @@ A selection spanning multiple projects opens with statistics visible.
 ./immersive nyc '{"name":"brooklyn","at":[40.685,-73.994],"bearing":0,"viewer":"ru","darkness":0.55}'
 ./immersive nyc '{"name":"brooklyn","zoom":12,"darkness":1}'
 ./immersive nyc '{"name":"widths","yaw":-12,"pitch":12}' --file recipe=examples/widths.nyc
+./immersive nyc '{"name":"variants","viewer":"ru","yaw":-9,"pitch":12}' --file recipe=examples/williamsburg.nyc
+./immersive nyc '{"name":"variants","focus":["c","d","e"],"mapDetail":true,"yaw":0,"pitch":7}'
 ```
 
 Put new recipes under `work/nyc/` or pass their text as the JSON field
@@ -140,6 +190,12 @@ directly above. Defaults are -29 and 24. `size` is image width in pixels,
 Use `darkness` from 0 (day) through 0.55 (evening) to 1 (late night).
 It affects only the preview. The map applies its own lighting at render time.
 Inspect the result again after edits.
+
+For a close-up, use `focus` with a box id or a list of ids. A surveyed
+view faces the first selected lot. The neighbours still determine which
+walls are blind. Use `mapDetail:true` at zooms 13 through 17 to inspect the
+geometry under the map budgets. Either option produces a PNG only and
+leaves the project, viewer and meshes alone. Omit `viewer`, `check` and `at`.
 
 An optional `viewer` of `"en"` or `"ru"` also writes a portable HTML copy
 for offline inspection with WebGL 2. Drag to orbit, Shift-drag to move,
@@ -184,20 +240,37 @@ the tints of its rooms and any automatic wall colour.
 | `tenement` | Brick, sash windows, left shop door, jade awning, central escape | Brackets, tank and bulkhead, blank sides |
 | `brownstone` | Cocoa stone, arches, right stoop | Stepped cornice, chimney, blank sides |
 | `loft` | Cream brick, factory windows, left lobby | Plain cornice, bulkhead, side windows |
+| `rowhouse` | Red brick, double-hung windows, raised left entrance with a lower door | Brackets, chimney, blank sides |
+| `modern` | Light smooth walls, tall casements, left lobby | Plain cornice, bulkhead, blank sides |
 
 ### Style fields
 
-- `wall` takes `brick(tint)` or `stone(tint)`. Tints are `"auto"`, `"clay"`,
-  `"cherry"`, `"cocoa"`, `"sand"`, `"cream"`, `"sage"` and `"slate"`.
-- `street` takes `facade(window, bays)`. Choose `"sash"`, `"arch"` or
-  `"factory"`. Leave bays out, use `"auto"`, or give a whole number 2 to 14.
-  After 0.36 m at each end, each bay needs 1.94 to 5.5 m, at least 2.5 m
-  for factory glazing. Automatic bays follow the width.
-- `ground` takes `stoop(door)`, `lobby(door)` or `shop(door, awning)`.
-  Door is `"left"` or `"right"` facing the building. Awning is `"jade"`,
+- `wall`, `base` and `top` take `brick(tint)`, `stone(tint)` or `smooth(tint)`.
+  Use `base` for the street plinth and `top` for the uppermost storey.
+  A bare tint for `base` gives a smooth finish. Tints include six-digit
+  sRGB hex such as `"#a44337"`, `"auto"`, `"clay"`, `"cherry"`, `"cocoa"`,
+  `"sand"`, `"cream"`, `"sage"` and `"slate"`. Use them directly for
+  `trim`, `frames`, `crown` and `ironwork`.
+- `street` takes `facade(window, bays)`. Choose `"sash"`, `"arch"`,
+  `"factory"`, `"hung"` (four panes), `"one-over-one"` (two panes)
+  or `"casement"` (tall paired windows). Leave bays out, use `"auto"`,
+  or give a whole number 2 to 14. After 0.36 m at each end, each bay
+  needs 1.94 to 5.5 m. The minimum is 2.5 m for factory glazing and
+  1.44 m for the narrow hung and one-over-one windows. Set `baseBays`
+  to 2 through 14 for a different ground floor grid (1.44 to 5.5 m per bay).
+- `ground` takes `stoop(door)`, `garden(door, lower)`, `lobby(door)` or
+  `shop(door, awning)`. Door is `"left"` or `"right"` facing the building.
+  A lobby can use `"center"` with an odd number of bays. A garden entrance
+  is raised 1.86 m, with a lower door `"near"` or `"far"` (default) from
+  the steps, or `"none"` for windows only. Awning is `"jade"`,
   `"tomato"`, `"blue"`, `"honey"` or `"none"` (also if omitted).
 - `escape` places a zigzag fire escape on adjacent bays. Choose `"left"`,
-  `"center"`, `"right"` or `"none"`.
+  `"center"`, `"right"` or `"none"`. Use `"staggered"` for alternating
+  landings on a facade of at least three bays and three floors.
+- `balcony` takes `balconies(position, first, last)` with `"left"`,
+  `"center"`, `"right"` or `"full"`. The optional range counts from
+  floor 1 at street level and defaults to floor 2 through the last floor
+  below any setback. Set `escape` to `"none"` when using balconies.
 - `cornice` is `"brackets"`, `"steps"` or `"plain"`.
 - `roof` takes `flat()` with any combination of `"tank"`, `"chimney"` and
   `"bulkhead"`, once each.
@@ -212,8 +285,10 @@ by default. Give 1 to 12 metres to leave space before a subsequent building.
 `step` recesses 1 to 3 upper floors by 1.8 m. Keep at least two floors below
 them and set `escape` to `"none"` on this style. A fire escape needs a
 continuous street wall. Round corners occur only on free ends.
+An optional `height` in metres (6 to 46) sets the roof height of a design
+with plausible floor heights. Surveyed boxes always use their site data.
 
-## Five local design views
+## Six local design views
 
 Choose each house once. All levels share the lot, storeys, upper setback,
 bay centres, entrance side and colours. Only the representation changes.
@@ -258,7 +333,8 @@ uses the same data directly from the instance table.
 
 Keep `nyc-v1-masonry.png` and `nyc-v1-normal.png` beside the GLBs. Every
 project uses the same two 256 x 256 images. Both surfaces use repeat sampling
-at a fixed scale (2.4 m for brick, 4.8 m for stone) with different relief
+at a fixed scale (0.86 m for brick on `rowhouse` and `modern`, 2.4 m for
+brick on the other presets and 4.8 m for stone) with different relief
 strengths. Tint comes from linear vertex colours. Only zooms 14 to 17 use
 the images. A viewer that only receives the GLB cannot fetch the two images.
 
@@ -301,9 +377,10 @@ await modelTiles.setLocalTiles(buildings: street)
 ```
 
 A plain `.tiles` study adds models, so choose open ground for a fictional
-street. For a surveyed block, load the complete `.published.tiles`
-snapshot instead. Passing an empty array clears the controller's local
-tiles. Keep these files out of landmark finish, upload and publish.
+street. For a surveyed block, use the local map-detail PNGs before
+publishing and the Swift launcher's `--server` mode afterwards to see
+the actual footprint replacements. Passing an empty array clears the
+controller's local tiles. Keep these files out of landmark finish, upload and publish.
 
 ## Shared forms and surfaces
 
