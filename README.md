@@ -74,8 +74,11 @@ covers the full workflow and local inspection.
 For a [whole district](docs/nyc.md#survey-a-district), use
 `nyc_area_survey` and `nyc_area`. The generator fits shared facade styles
 to the original outlines, courtyards and stepped volumes. It uses
-OpenStreetMap and optional NYC Open Data. From tile zoom 15 onward the
-map keeps every eligible procedural building, even on dense blocks.
+OpenStreetMap and optional NYC Open Data. At tile zooms 13 and 14 the
+map keeps its ordinary light blocks. From zoom 15 onward it shows every
+eligible procedural building, even on dense blocks. Window contrast
+increases at 16 and street details appear at 17. For geometry costs,
+see the per-zoom totals for the whole district in `coverage.json`.
 Inspection and construction run locally. The site checks finished
 geometry and switches the entire district to the new version at once.
 
