@@ -5,12 +5,9 @@
 // four corners and zooms comes last.
 //
 // The work is kept under the building's folder (work.json, the parts' code), so a new session goes on
-// where the last stopped, in the browser alone (`ProjectFiles`): only the finished model is written to
-// the server, and with it the recipe it was built from (recipe.json, the work as finish accepted it,
-// kept in the server's database), so the model can be worked on again from any browser: a browser
-// without the work takes it from the recipe. The model as it grows is the draft (draft/model.glb),
-// which the page shows in the task's own view. The landmark's model (model.glb, zoom 16's, with the
-// other zooms' in levels/) is written by `finish` alone: until a model is accepted it is on no map.
+// where the last stopped. The model as it grows is the draft (draft/model.glb). The landmark's model
+// (model.glb, zoom 16's, with the other zooms' in levels/) is written by `finish` alone, and with it the
+// recipe it was built from (recipe.json, the work as finish accepted it).
 
 import type { Font } from "opentype.js";
 import type { ManifoldToplevel } from "manifold-3d";
@@ -34,7 +31,7 @@ import { buildingSize, type WallInfo } from "./Kit.ts";
 import { beside, bestPhoto, closeUp, cut, frameIn, fromPhoto, maskedPhoto, overview, placeBefore, type BuildingPhoto, type Drawing } from "./Views.ts";
 import { facedWall, flatCamera, flatWall, gridStep, type Flat } from "./Flat.ts";
 import { photoPlan, type Surroundings } from "./PhotoPlan.ts";
-import { fetchTile, imagery, viewFromAbove, type Imagery, type TileFetch } from "./FromAbove.ts";
+import { keepOrtho, keptOrtho, viewFromAbove } from "./FromAbove.ts";
 import { ccw } from "../generator/Plan.ts";
 import { base64, text, type Content, type ToolDefinition, type ToolResult } from "../tools/Content.ts";
 import { farBands, noBareWalls } from "../tools/Briefs.ts";
@@ -43,7 +40,7 @@ import { facadeReview, recordLook, type FacadeEvidence } from "./FacadeReview.ts
 import { budgetOf, overweight, partFits } from "./Budget.ts";
 import { newWork, partCodes, readPlan, remaining, status, tick, type Work } from "./Work.ts";
 
-/** What the tools work with, handed in by the page (or by a test). */
+/** What the tools work with, handed in by the command (or by a test). */
 export interface ModellingEnvironment {
   files: Files;
   /** The building's folder in the project's files, ending in "/". */
@@ -57,13 +54,11 @@ export interface ModellingEnvironment {
   /** What stands round the building, for the plan a photo is shown with (`photoPlan`); none when not given. */
   surroundings?(): Promise<Surroundings>;
   imaging: Imaging;
-  /** A tile of the imagery from above by its address (`FromAbove.ts`): the network's unless given. */
-  aboveTile?: TileFetch;
+  /** A file the agent names, anywhere on this computer. */
+  open(path: string): Promise<Uint8Array>;
   /** What the model is drawn by. */
   renderer(): Promise<ModelRenderer>;
   detail: Detail;
-  /** Told after a tool changed the model the page shows. */
-  changed(): void;
 }
 
 type Args = Record<string, unknown>;
@@ -94,7 +89,9 @@ export const definitions: ToolDefinition[] = [
     inputSchema: { type: "object", properties: { photo: { type: "integer" }, wall: { type: "integer" } }, required: ["photo"] } },
   { name: "place_photo", description: "Say which side a photo really shows, when what you see in it (the houses and the street round the building, the same windows, door or sign as in another photo) does not fit the side it is said to show: `walls` is the wall it faces, or two walls that meet at the corner it looks at, the one faced most first. The photo is given whole from then on.",
     inputSchema: { type: "object", properties: { photo: { type: "integer" }, walls: { type: "array", items: { type: "integer" }, minItems: 1, maxItems: 2 } }, required: ["photo", "walls"] } },
-  { name: "view_above", description: "Call this before modelling each building. The building from straight above, from a satellite (about a third of a metre a pixel where it is sharpest), north up: its roof, what stands on it, the plan's real shape, courtyards, what lies round it. Two pictures: the imagery alone, and the same with the building's outline in red and its walls numbered. `across`: the metres shown from edge to edge, to look closer at a part of the roof or wider at the surroundings (the building with some room unless given).",
+  { name: "add_ortho", description: "Give a picture of the building from straight above, for view_above: north up, saved to a file (from the city's or the country's open orthophotos, for one). `file` its path on this computer, `bounds` its outer edges in degrees, [west, south, east, north], `credit` whom it is owed to. The last one given counts.",
+    inputSchema: { type: "object", properties: { file: { type: "string" }, bounds: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 }, credit: { type: "string" } }, required: ["file", "bounds"] } },
+  { name: "view_above", description: "Call this before modelling each building. The building from straight above, north up: with a picture given by add_ortho its roof, what stands on it, the plan's real shape, courtyards and what lies round it, alone and with the building's outline in red and its walls numbered. With none, the numbered outline among the houses and streets of the map's data. `across`: the metres shown from edge to edge, to look closer at a part of the roof or wider at the surroundings (the building with some room unless given).",
     inputSchema: { type: "object", properties: { across: { type: "number" } } } },
   { name: "plan", description: "Optional: the parts the model will be made of (the whole list each time), each with its name, what it is, its zoom, the wall it is on and its stretch of that wall, and the photos that show it. A part can be given without a plan.",
     inputSchema: { type: "object", properties: { parts: { type: "array", items: { type: "object", properties: {
@@ -103,7 +100,7 @@ export const definitions: ToolDefinition[] = [
   { name: "set_part", description: "Give (or replace) one part's JavaScript, which uses `b` (see get_task). The model is rebuilt from all the parts; the answer shows this part from close by, beside its place in a photo. `zoom` is " + partZoom + " (the default). The part \"shared\" holds what the others share, in b.shared.",
     inputSchema: { type: "object", properties: { name: { type: "string" }, code: { type: "string" }, zoom: { type: "integer", enum: [13, 14, 15, 16] } }, required: ["name", "code"] } },
   { name: "start_over", description: "Begin the model again from nothing: every part and the plan of the work so far are let go. Only when the person asks for the building to be modelled anew. "
-    + "The model on the map stays until finish accepts the new one.", inputSchema: { type: "object", properties: {} } },
+    + "The finished model of before stays until finish accepts the new one.", inputSchema: { type: "object", properties: {} } },
   { name: "remove_part", description: "Take a part out of the model (and out of the plan).", inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] } },
   { name: "known_building", description: "Say that this is a widely known building, which people are sure to look at closely: its zoom 16 model may then have " + budgetOf(16, true) + " triangles instead of " + budgetOf(16) + " and its zoom 13 model " + budgetOf(13, true) + " instead of " + budgetOf(13) + ", zooms 14 and 15 as every building. Only when the person says it is one. `known`: false takes it back.",
     inputSchema: { type: "object", properties: { known: { type: "boolean" } } } },
@@ -112,7 +109,7 @@ export const definitions: ToolDefinition[] = [
   { name: "render_view", description: "After view_photo, compare the current model beside the photo from its camera. Required for each documented facade after the last edit. If the model is out of frame, correct the camera with place_photo or use a different view.", inputSchema: { type: "object", properties: { photo: { type: "integer" } }, required: ["photo"] } },
   { name: "view_zoom", description: "Compare zoom 13, 14 or 15 with 16 from two sides and check its triangle count. Set night to true to check the windows, illuminated trim and uplighting with the building's lighting profile.",
     inputSchema: { type: "object", properties: { zoom: { type: "integer", enum: [13, 14, 15] }, night: { type: "boolean" } }, required: ["zoom"] } },
-  { name: "finish", description: "Check the facade sources, render_view comparisons, window relief and glazing at all zooms. The first call after a change shows the whole model from its four corners to look over. Share the preview in chat. Only on request call finish again with nothing changed. This accepts all four zooms and publishes the model. Otherwise it says what is left.", inputSchema: { type: "object", properties: {} } },
+  { name: "finish", description: "Check the facade sources, render_view comparisons, window relief and glazing at all zooms. The first call after a change shows the whole model from its four corners to look over. Share the preview in chat. When it is right, call finish again with nothing changed: this accepts all four zooms and writes the finished model. Otherwise it says what is left.", inputSchema: { type: "object", properties: {} } },
 ];
 
 export class ModellingTools {
@@ -255,7 +252,7 @@ export class ModellingTools {
     return p ? frameIn(this.env.source, p) : null;
   }
 
-  /** The task's photos as the person set them anew (a frame drawn or taken off), the pictures made with the old ones dropped. */
+  /** The task's photos set anew, the pictures made with the old ones dropped. */
   setPhotos(photos: readonly BuildingPhoto[]): void {
     this.env.photos = photos;
     this.decoded.clear();
@@ -275,7 +272,7 @@ export class ModellingTools {
     return p;
   }
 
-  /** The model as it grows, written where the task's own view reads it: the draft, on no map. */
+  /** The model as it grows, the draft. */
   private async writeDraft(built: Built): Promise<void> {
     await this.env.files.write(`${this.env.folder}draft/model.glb`, built.glb, "model/gltf-binary");
   }
@@ -298,14 +295,13 @@ export class ModellingTools {
     }
     const finest = models.get(16)!;
     await writeJSON(this.env.files, `${f}materials.json`, finest.materials);
-    // No sign has a picture. The library reads it here, to replace what it knew of a model that had some (`picturedOf`).
+    // No sign has a picture.
     await writeJSON(this.env.files, `${f}signs.json`, []);
-    // The mark the tile's build and the shared library know a generated model by: its faces are named by their palette colours.
+    // The mark a generated model is known by: its faces are named by their palette colours.
     await writeJSON(this.env.files, `${f}generated.json`, { by: "free modelling" });
     // Its pieces, what the shared map is put together from.
     await storePieces(this.env.files, f, pieces);
-    // The model last: it is what says the landmark has one. Written before its pieces, it was published
-    // without them when another model of the tile was published meanwhile, and shown on no map.
+    // The model last: it is what says the landmark has one, whole.
     await this.env.files.write(`${f}model.glb`, meshes.get(16)!, "model/gltf-binary");
   }
 
@@ -343,7 +339,7 @@ export class ModellingTools {
       image: jpeg(await beside(this.env.imaging, [part, model])) };
   }
 
-  /** What of an object stands where the site takes none of it; null for a building. */
+  /** What of an object stands too far from its place, or too high; null for a building. */
   private tooFar(built: Built): string | null {
     const { object } = this.env.source;
     if (!object) return null;
@@ -355,6 +351,10 @@ export class ModellingTools {
     // A little within it: the map's metres are not quite these.
     if (far > object.reach * 0.99) return `it reaches ${Math.ceil(far)} m from its place, and an object may ${object.reach}`;
     return top > tallestObject ? `it is ${Math.ceil(top)} m tall, and an object may be ${tallestObject}` : null;
+  }
+
+  private async surroundings(): Promise<Surroundings> {
+    return (await this.env.surroundings?.()) ?? { buildings: [], streets: [] };
   }
 
   private async facadeChecks(work: Work) {
@@ -390,7 +390,7 @@ export class ModellingTools {
         const sides = p.walls.map((i) => `wall ${i}, the ${walls[i]?.side ?? "?"} side`).join(" and ") || "the surroundings";
         const sure = p.placed ? " You placed it there (place_photo): its place on the plan is a likely one, not the phone's."
           : p.doubt ? ` THE SIDE IS NOT SURE: ${p.doubt}. Check it against the plan and the other photos before you model from it.` : "";
-        const plan = await photoPlan(this.env.imaging, p, this.outline(), (await this.env.surroundings?.().catch(() => null)) ?? { buildings: [], streets: [] });
+        const plan = await photoPlan(this.env.imaging, p, this.outline(), await this.surroundings());
         const shown = jpeg(await fitted(this.env.imaging, whole, 1280));
         recordLook(work, p);
         await this.save();
@@ -403,17 +403,27 @@ export class ModellingTools {
       }
       case "view_above": {
         const across = typeof args["across"] === "number" && Number.isFinite(args["across"]) ? args["across"] : undefined;
-        const source: Imagery | null = await imagery().catch(() => null);
-        const above = source && await viewFromAbove(this.env.imaging, this.env.aboveTile ?? fetchTile, source, this.env.source.centre, this.outline(), across);
-        if (above || !work.above) work.above = above ? "seen" : "unavailable";
+        const { files, folder, imaging, source } = this.env, ortho = await keptOrtho(files, folder, imaging);
+        const above = await viewFromAbove(imaging, ortho, await this.surroundings(), source.centre, this.outline(), across);
+        if (above.plain || !work.above) work.above = above.plain ? "seen" : "unavailable";
         await this.save();
-        if (!above) return [text("No imagery from above came for this place, or none sharp enough to show a building: model it from its photos.")];
-        return [text(`The building from straight above, north up, ${Math.round(above.across)} m across, a pixel of the imagery ${Math.round(above.metresPerPixel * 100) / 100} m on the ground. `
-          + "The second picture has the building's outline from the map in red, its walls numbered as everywhere here. "
-          + "It is a satellite's picture, not the photos' day: its date is not known, so trust the photos where the two differ (a new storey, a sign, another colour). "
-          + "A satellite seldom looks quite straight down: a tall building leans in it, its roof drawn some metres off its foot, so the outline lies on the walls' feet and the roof may lie beside it. "
-          + "Take from it what no street photo shows: the roof's form and colour, what stands on it, courtyards and setbacks, where the volumes begin and end. "
-          + `Imagery: ${source!.credit}.`), jpeg(above.plain), jpeg(above.marked)];
+        if (!above.plain) {
+          return [text(`No picture from above was given: this is the plan alone, north up, ${Math.round(above.across)} m across, the outline in red with its walls numbered as everywhere here. `
+            + "If you can find an orthophoto of the place, save it and add_ortho it, then look again: it shows the roof, courtyards and setbacks. Otherwise model the roof from the photos and say what remains uncertain."), jpeg(above.marked)];
+        }
+        return [text(`The building from straight above, north up, ${Math.round(above.across)} m across, a pixel of the picture ${Math.round(above.metresPerPixel! * 100) / 100} m on the ground. `
+          + "The second picture has the building's outline from the map in red, its walls numbered as everywhere here. If the outline lies on another building, `bounds` were wrong: add_ortho it again. "
+          + "It is not the photos' day: trust the photos where the two differ (a new storey, a sign, another colour). "
+          + "Such a picture seldom looks quite straight down: a tall building leans in it, its roof drawn some metres off its foot, so the outline lies on the walls' feet and the roof may lie beside it. "
+          + "Take from it what no street photo shows: the roof's form and colour, what stands on it, courtyards and setbacks, where the volumes begin and end."), jpeg(above.plain), jpeg(above.marked)];
+      }
+      case "add_ortho": {
+        if (typeof args["file"] !== "string" || !args["file"].trim()) throw new Error("add_ortho: give `file`, the picture's path, and its `bounds`.");
+        const { files, folder, imaging, source } = this.env;
+        await keepOrtho(files, folder, imaging, await this.env.open(args["file"]), { bounds: args["bounds"], credit: args["credit"] }, source.centre);
+        delete work.above;
+        await this.save();
+        return [text(`The picture from above is kept. Look at it with view_above.${this.left(work)}`)];
       }
       case "flat_photo": {
         const p = this.photoOf(args["photo"]);
@@ -519,7 +529,6 @@ export class ModellingTools {
         await this.env.files.write(`${this.env.folder}parts/${fileName(part)}.js`, code, "text/javascript");
         if (built.triangles > 0) await this.writeDraft(built);
         await this.save();
-        this.env.changed();
         const panes = built.raisedPanes.length ? " Raised glass boxes on walls " + built.raisedPanes.join(", ") + ". Use recessed b.block openings for windows." : "";
         const out = this.tooFar(built);
         const heavy = (out ? ` ${out}.` : "") + (over ? ` STILL TOO HEAVY, though lighter than before: ${over}. finish accepts it only within them.` : "");
@@ -529,15 +538,14 @@ export class ModellingTools {
         return [text(`${head}\n${shown.words}${this.left(work)}`), ...(shown.image ? [shown.image] : [])];
       }
       case "start_over": {
-        // The person's to ask for, never the tools' to decide: the work let go, the recipe on the server left
+        // The person's to ask for, never the tools' to decide: the work let go, the finished model left
         // as it is until finish replaces it.
         const was = Object.keys(work.parts).length;
         for (const name of Object.keys(work.parts)) await this.env.files.remove(`${this.env.folder}parts/${fileName(name)}.js`);
         this.work = { ...newWork(), ...(work.known ? { known: true } : {}), above: work.above, views: Object.fromEntries(Object.entries(work.views ?? {}).map(([id, v]) => [id, { frame: v.frame }])) };
         this.built = null;
         await this.save();
-        this.env.changed();
-        return [text(`Begun again from nothing: ${was} part${was === 1 ? "" : "s"} let go. The model on the map stays until finish accepts the new one.${this.left(this.work)}`)];
+        return [text(`Begun again from nothing: ${was} part${was === 1 ? "" : "s"} let go. The finished model of before stays until finish accepts the new one.${this.left(this.work)}`)];
       }
       case "remove_part": {
         const part = String(args["name"] ?? "");
@@ -549,7 +557,6 @@ export class ModellingTools {
         if (this.built && this.built.triangles > 0) await this.writeDraft(this.built);
         await this.env.files.remove(`${this.env.folder}parts/${fileName(part)}.js`);
         await this.save();
-        this.env.changed();
         return [text(`Part "${part}" removed.${this.left(work)}`)];
       }
       case "known_building": {
@@ -632,7 +639,7 @@ export class ModellingTools {
         const left = remaining(work);
         if (left.length) return [text(`Not done yet.\nSTILL TO DO:\n- ${left.join("\n- ")}`)];
         const checks = await this.facadeChecks(work);
-        if (checks.pending.length) return [text("Not accepted: check the building against its sources before publishing." + checks.report)];
+        if (checks.pending.length) return [text("Not accepted: check the building against its sources first." + checks.report)];
         // A model for each zoom, built now from the parts as they stand, and written as the landmark's. One
         // that does not build, is empty or is over its triangles is not accepted: the far ones are what a
         // whole city's tiles are made of.
@@ -676,7 +683,7 @@ export class ModellingTools {
             + (this.env.source.object ? "" : "Is any wall missing or open, the floor or the far side seen through it? ")
             + "Does anything float or end in the air? "
             + `Does each side read as ${this.env.source.object?.described ? "the person described it" : "the photos show it"}? Fix what is wrong with set_part. Show the preview in chat. `
-            + "Only when asked to publish, call finish again with nothing changed since this look.\n"
+            + "When all of it is right, call finish again with nothing changed since this look.\n"
             + "The last picture is the four zooms' models beside each other, 16, 15, 14, 13: the map changes one for another as the person comes nearer. "
             + "Are their colours the same, the building only gaining detail? If one is another colour, correct what that zoom leaves out or fills with one colour. "
             + (this.env.source.object ? "The coarsest, 13, is shown nowhere: it casts the object's shadow, so only its outline and height matter, not its colours." : farBands)), ...review.map(jpeg)];
@@ -686,10 +693,9 @@ export class ModellingTools {
         work.levels = Object.fromEntries([...models].map(([zoom, built]) => [String(zoom), built.triangles]));
         work.accepted = true;
         await this.save();
-        // The recipe kept on the server with the model, for the next time it is worked on.
+        // The recipe kept with the model, for the next time it is worked on.
         const { views: _views, above: _above, ...recipe } = work;
         await writeJSON(this.env.files, `${this.env.folder}recipe.json`, recipe);
-        this.env.changed();
         return [text(`Accepted: ${Object.keys(work.parts).length} parts, ${finest.triangles} triangles, a model for each zoom (${modelZooms.map((z) => `${z}: ${models.get(z)!.triangles}`).join(", ")}).${checks.missing.length ? ` Report sides without a verified photo: ${checks.missing.join(", ")}.` : ""}`)];
       }
       default:

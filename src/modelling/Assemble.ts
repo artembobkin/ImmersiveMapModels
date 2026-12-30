@@ -3,9 +3,9 @@
 // written as the generator's model.glb. A level of detail leaves out the parts that begin at a finer
 // one, and the parts themselves read `b.zoom`.
 //
-// The parts' code is the agent's own, run in the page's worker by the
+// The parts' code is the agent's own, run here by the
 // person whose agent it is. The names a script could reach the network or
-// the page by are hidden from it, which keeps a mistake from doing more
+// the process by are hidden from it, which keeps a mistake from doing more
 // than it meant, not a determined script from it.
 
 import type { Font } from "opentype.js";
@@ -62,7 +62,7 @@ export class PartError extends Error {
   }
 }
 
-/** What a part's code cannot name: it builds, it does not talk to the page or the network. */
+/** What a part's code cannot name: it builds, it does not talk to the process or the network. */
 const hidden = ["process", "global", "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "self", "globalThis", "window", "document", "postMessage", "indexedDB", "caches", "navigator", "localStorage"];
 
 /** The line of a part's own code an error came from, where the engine says it. */

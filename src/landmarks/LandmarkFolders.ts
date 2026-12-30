@@ -102,7 +102,7 @@ export async function listLandmarks(files: Files, tile: TileKey): Promise<Landma
     const hasModel = glb !== undefined;
     const model = glb !== undefined ? { path: `${folder}${glb}`, modified: modified.get(`${folder}${glb}`) ?? "" } : null;
     const working = names.has("work.json") ? (await readJSON<{ accepted?: unknown }>(files, `${folder}work.json`))?.accepted : undefined;
-    // The work is kept in the browser that did it (`ProjectFiles`): where there is none, a model on the server is the accepted one, since only an accepted model is written there.
+    // A model with no work beside it is an accepted one: `finish` alone writes it.
     const accepted = hasModel && (working === true || !names.has("work.json"));
     const begun = working !== undefined && working !== true && names.has("draft/model.glb");
     const task = names.has("photos.json") ? await readJSON<{ created?: string }>(files, `${folder}photos.json`) : null;

@@ -1,41 +1,34 @@
 // An object that is no building: begun by its name and place on a plot of its
-// size, searched for by them, and baked into pieces that replace nothing.
+// size, and baked into pieces that replace nothing.
 
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { modelZooms } from "../src/archive/ModelZooms.ts";
 import { bakePieces, pieceInputs } from "../src/archive/Pieces.ts";
 import { modelCounts, modelShadow, readPiece } from "../src/archive/PieceTile.ts";
 import { DiskFiles } from "../src/cli/Disk.ts";
 import { isBridge, plotOf } from "../src/cli/main.ts";
-import { objectFiles, objectAt, upload, type ObjectPlace } from "../src/cli/Site.ts";
-import { beginObject, plotCorners, usePhotos } from "../src/cli/Task.ts";
+import { beginObject, objectAt, usePhotos } from "../src/cli/Task.ts";
 import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { loadFont } from "../src/generator/Letters.ts";
 import { loadManifold } from "../src/generator/model/Union.ts";
 import { signedArea } from "../src/generator/Vec.ts";
 import { tileAt, tileName } from "../src/map/TileGrid.ts";
 import { assemble } from "../src/modelling/Assemble.ts";
-import type { FeatureCollection } from "../src/osm/TileOsm.ts";
-import { searchWords } from "../src/photos/Subject.ts";
 import { readJSON } from "../src/project/Files.ts";
 import { Palette } from "../src/palette/Palette.ts";
 import type { Environment } from "../src/tools/Environment.ts";
-import { objectScene } from "../src/tools/street/SceneOf.ts";
 import { AgentTools } from "../src/tools/Tools.ts";
 import colours from "./palette.json" with { type: "json" };
 
 const lon = 12.4, lat = 41.9, key = tileAt(lat, lon), slug = "column-at-4190000n-1240000e";
-const place: ObjectPlace = { tile: tileName(key), slug, id: `${key.x}-${key.y}-${slug}`, centre: [lon, lat], reach: 250 };
+const place = objectAt("Column", lat, lon);
 const plot = { length: 40, width: 10, height: 30, bearing: 90 };
-const cut = { type: "FeatureCollection", features: [] } as unknown as FeatureCollection;
-
-afterEach(() => vi.unstubAllGlobals());
 
 async function empty(): Promise<Environment> {
-  return { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => cut, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
+  return { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), map: async () => null } as unknown as Environment;
 }
 
 it("is begun on a plot of its size, turned to its bearing, and replaces no building", async () => {
@@ -80,48 +73,9 @@ it("is gone on with as it is, and set on another plot when one is given", async 
   expect(await readJSON(env.files, search)).toMatchObject({ top: 50, object: { name: "Column", lat, lon } });
 });
 
-it("is searched for by its name, place and plot", async () => {
-  const env = await empty(), { entry } = await beginObject(env, "Column", place, plot), asked: URL[] = [];
-  vi.stubGlobal("fetch", async (url: string) => {
-    asked.push(new URL(url, "https://example.com"));
-    return Response.json({ photos: [], notes: [] });
-  });
-  for (const source of ["archive", "files", "air"]) expect((await new AgentTools(env, entry).call("search_references", { source })).isError).toBe(false);
-  expect(asked.map((u) => u.pathname.split("/").at(-1))).toEqual(["of", "files", "air"]);
-  for (const { searchParams: q } of asked) {
-    expect([q.get("object"), q.get("at"), q.has("osm"), q.has("building")]).toEqual(["Column", "41.900000,12.400000", false, false]);
-  }
-  expect(asked[1]!.searchParams.get("outline")!.split(";")).toHaveLength(4);
-  expect(asked[1]!.searchParams.get("tall")).toBe("30");
-});
-
-it("is searched for near its place when it is longer than a search goes", () => {
-  const long = plotCorners([lon, lat], { ...plot, length: 3000 }), { outline } = searchWords({ name: "Wall", lat, lon, outline: long, tall: 30 }, { lat, lon });
-  for (const [x, y] of outline!.split(";").map((c) => c.split(",").map(Number))) expect(Math.hypot((x! - lon) * Math.cos((lat * Math.PI) / 180) * 111_320, (y! - lat) * 110_574)).toBeLessThan(600);
-});
-
-it("is not hidden by a building it stands on", async () => {
-  const square = (id: string, x: number, half: number) => ({ type: "Feature", id, properties: { building: "yes" }, geometry: { type: "Polygon", coordinates: [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b]) => [lon + x + a! * half, lat + b! * half])] } });
-  const round = { type: "FeatureCollection", features: [square("way/1", 0, 2e-4), square("way/2", 1e-3, 1e-4)] } as unknown as FeatureCollection;
-  const scene = await objectScene(plotCorners([lon, lat], plot), 30, async () => round);
-  expect(scene.others).toHaveLength(1);
-  expect(scene.top).toBe(30);
-});
-
-it("is filed where the site says, and sent by its name and place", async () => {
-  const answers = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(place));
-  vi.stubGlobal("fetch", answers);
-  expect(await objectAt("Column", lat, lon)).toEqual(place);
-  answers.mockResolvedValueOnce(Response.json({ ...place, slug: "../out" }));
-  await expect(objectAt("Column", lat, lon)).rejects.toThrow("download the generator anew");
-  answers.mockResolvedValueOnce(Response.json({ error: "by someone else" }, { status: 409 }));
-  await expect(objectAt("Column", lat, lon)).rejects.toThrow("by someone else");
-  const env = await empty(), { entry } = await beginObject(env, "Column", place, plot);
-  expect(objectFiles).toHaveLength(13);
-  for (const name of objectFiles) await env.files.write(entry.folder + name, "x");
-  await upload(env.files, entry, { object: "Column", at: `${lat},${lon}` });
-  const form = answers.mock.lastCall![1]!.body as FormData;
-  expect([form.get("object"), form.get("at"), form.get("tile"), form.has("building"), form.has("pieces/z13.tile")]).toEqual(["Column", "41.9,12.4", place.tile, false, false]);
+it("is filed by its place and its name", () => {
+  expect(place).toEqual({ tile: tileName(key), slug, id: `${key.x}-${key.y}-${slug}`, centre: [lon, lat], reach: 250 });
+  expect(objectAt("Red whale", -33.85, -70.6).slug).toBe("red-whale-at-3385000s-7060000w");
 });
 
 it("may be a thing made up, modelled from the person's words with no photo", async () => {

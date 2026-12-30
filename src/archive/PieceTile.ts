@@ -3,9 +3,9 @@
 // is accepted (`Pieces.ts`). An archive tile is every piece of its place put together: in the format a
 // model is a run of bytes whole in itself, its places in its own box and its colours in its own table,
 // so the tile is a header and the models' bytes one after another. No geometry is read or made, so a
-// tile is put together in the server's Worker in the time of its bytes, within its memory.
+// tile is put together in the time of its bytes.
 //
-// Plain TypeScript, no WebAssembly and no page: the server imports it. The
+// Plain TypeScript, no WebAssembly. The
 // layout is the format's reference, the comment on the engine's
 // `model_tile::compact`. A tile of the version before is made into one of
 // this by `OldTiles.ts`.

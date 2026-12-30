@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { v3 } from "../../generator/Vec.ts";
-// A project built as it would be sent, read back from its tiles, measured and
+// A project built as the map would have it, read back from its tiles, measured and
 // shown. Nothing here leaves the machine.
 import type { Imaging } from "../../imaging/Images.ts";
 import { writeJSON } from "../../project/Files.ts";
@@ -12,17 +12,16 @@ import { reviewPaint } from "../../roads/PaintReview.ts";
 import { view, type View } from "../../roads/Preview.ts";
 import { decodeRoadTile } from "../../roads/RoadTile.ts";
 import type { DiskFiles } from "../Disk.ts";
-import { claimProblems } from "./Claims.ts";
 import { coverage } from "./Coverage.ts";
 import { roomFor } from "./Piers.ts";
 import { checked } from "./Author.ts";
-import { type Args, type Document, type Job, coord, digest, extent, made, sends } from "./Job.ts";
+import { type Args, type Document, type Job, coord, digest, extent, made, holds } from "./Job.ts";
 import { axialReview, walkReview } from "./Walks.ts";
 
 export function compile(job: Job, model: Document) {
   const read = readRoads(model),
     built = buildRoads(read, true, job.cells);
-  const selected = built.tiles.filter((t) => sends(job.cells, t.zoom, t.x, t.y));
+  const selected = built.tiles.filter((t) => holds(job.cells, t.zoom, t.x, t.y));
   // Keep neighbours for the author's continuous curves, but never ship
   // one extra tile. At zooms 15 and 14 the builder makes the project's
   // part of every tile its cells are in, cut at the cells' outer edge, so
@@ -118,8 +117,8 @@ export async function render(files: DiskFiles, imaging: Imaging, job: Job, model
   return `PICTURE, open it and look: ${files.at(path)}`;
 }
 
-// Only the source, the derived PMTiles and the suppression list ever
-// leave the project. Review pictures and the survey stay on the machine.
+// What a project is built into: the PMTiles and the list of what of the map
+// its bridges stand for.
 export const archiveFile = "build/roads.pmtiles",
   marksFile = "build/marks.json";
 export async function discard(files: DiskFiles) {
@@ -149,20 +148,16 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
       if (road) issues.push(`${pier.id} conflicts with ${road}. Shift this pier or re-lay the deck with its supports.`);
     }
   }
-  issues.push(...claimProblems(doc, built.tiles));
   if (doc.ground.z !== 0) issues.push("Ground on this map is z=0. Measure every rise from it.");
   if (!doc.whole?.length || doc.open?.length)
     issues.push("Resolve every open section and use set_coverage after checking all the streets.");
-  if (job.site && model.training) issues.push("Practice models are for local use only.");
-  if (job.site && !model.observations?.some((o) => typeof o.source === "string" && o.source.trim()))
-    issues.push("Record a survey or a reference with a source before publication.");
   for (let i = w; i <= e; i++)
     for (let j = n; j <= s; j++) {
       if (!built.tiles.some((t) => t.zoom === 16 && t.x === i && t.y === j && t.objects.some((o) => o.kind === "deck")))
         issues.push(`16/${i}/${j} has no surface. Check the extent and the roads in it.`);
     }
   const counts = roadZooms.flatMap((zoom) => {
-    const tiles = built.report.tiles.filter((t) => t.zoom === zoom && sends(job.cells, zoom, t.x, t.y));
+    const tiles = built.report.tiles.filter((t) => t.zoom === zoom && holds(job.cells, zoom, t.x, t.y));
     if (!tiles.length) return [];
     for (const t of tiles) if (t.missing) issues.push(`${zoom}/${t.x}/${t.y}: ${t.missing}`);
     // Each against its own limit: a part of a tile may have its share of the tile's.
@@ -208,7 +203,7 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
     ...built.report,
     issues,
     tiles: built.report.tiles
-      .filter((t) => sends(job.cells, t.zoom, t.x, t.y))
+      .filter((t) => holds(job.cells, t.zoom, t.x, t.y))
       .map((t) => ({ ...t, bytes: bytes.get(tileNumber(t.zoom, t.x, t.y)) })),
     cells: job.cells,
     walks: walks.report,
@@ -247,7 +242,7 @@ export async function review(files: DiskFiles, imaging: Imaging, job: Job, model
   }
   const status = release
     ? `${release.length} bytes, ${marks.reduce((n, m) => n + m[2].length, 0)} bridge building replacements.${marks.length ? " Check build/replaces.json." : ""}`
-    : `Fix ${issues.length} issue(s) before publishing. No archive was accepted.\n${issues.slice(0, 10).join("\n")}`;
+    : `Fix ${issues.length} issue(s) first. No archive was accepted.\n${issues.slice(0, 10).join("\n")}`;
   return {
     accepted: !!release,
     text: [

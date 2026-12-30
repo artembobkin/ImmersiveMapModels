@@ -2,8 +2,7 @@
 // on disk are in the author's plane. OSM elevation tags establish order only.
 import { p2, type P2 } from "../../generator/Vec.ts";
 import { difference, intersection, polygon, polygonArea, unaryUnion, type Polygon } from "../../generator/geometry/Planar.ts";
-import { tileAt, tileName, type TileKey } from "../../map/TileGrid.ts";
-import type { Feature, FeatureCollection } from "../../osm/TileOsm.ts";
+import { readMapData } from "../../osm/MapData.ts";
 import type { XY } from "../../roads/Curves.ts";
 import type { DeckSurface, Area } from "../../roads/Description.ts";
 import { Plane } from "../../roads/Plane.ts";
@@ -78,40 +77,6 @@ export function describe(tags: Tags) {
   return { role, width, lanes: n, oneway: one, surface };
 }
 
-type Element = {
-  id: number;
-  type: string;
-  tags?: Tags;
-  nodes?: number[];
-  geometry?: { lat: number; lon: number }[];
-  lat: number;
-  lon: number;
-};
-// Both "out geom" and a dump of ways with their constituent nodes are useful.
-function features(data: unknown): Feature[] {
-  const obj = data as FeatureCollection & { elements?: Element[]; remark?: string };
-  if (obj.remark) throw new Error(`Incomplete survey. ${obj.remark.slice(0, 200)}`);
-  if (Array.isArray(obj.features)) return obj.features;
-  if (!Array.isArray(obj.elements)) throw new Error("Give a GeoJSON FeatureCollection or an OpenStreetMap extract with elements.");
-  const nodes = new Map(obj.elements.filter((e) => e.type === "node").map((e) => [e.id, e]));
-  return obj.elements.flatMap((e) => {
-    if (e.type !== "way" || !(e.tags?.highway || e.tags?.["area:highway"])) return [];
-    const points = (e.geometry ?? e.nodes?.map((id) => nodes.get(id)) ?? []).map((p) => {
-      if (!p) throw new Error(`Way ${e.id} has a missing node. Ask for out geom.`);
-      return [p.lon, p.lat];
-    });
-    const area = !!e.tags["area:highway"] || e.tags.area === "yes";
-    return [
-      {
-        type: "Feature",
-        id: "way/" + e.id,
-        properties: e.tags,
-        geometry: { type: area ? "Polygon" : "LineString", coordinates: area ? [points] : points },
-      },
-    ] as Feature[];
-  });
-}
-
 // A long way may run out of the frame and come back. In particular, do not
 // take two points remaining after a filter and join them across the frame.
 export function trim(points: XY[], low: XY, high: XY): XY[][] {
@@ -156,7 +121,7 @@ export function guidesOf(data: unknown, model: Document, job: Job): Guide[] {
   const guides: Guide[] = [],
     seen = new Set<string>(),
     names = new Set<string>();
-  for (const f of features(data)) {
+  for (const f of readMapData(data).features) {
     if (!f.geometry) continue;
     const tags: Tags = Object.fromEntries(
       Object.entries(f.properties ?? {})
@@ -203,46 +168,19 @@ export function guidesOf(data: unknown, model: Document, job: Job): Guide[] {
   return guides;
 }
 
-/** The map's data of a tile, as the site gives it to the generator. */
-export type MapData = (tile: TileKey) => Promise<FeatureCollection | null>;
-
-// The roads of the work area and a little round it, out of the site's own
-// data of the map: the tiles the area lies in. Nothing is asked of another service.
-async function mapRoads(job: Job, model: Document, cut: MapData): Promise<string> {
-  if (!job.site) throw new Error("A local project has no map to read. Give the roads with survey --file data=FILE.");
-  const p = new Plane(...model.origin),
-    ring = extent(job, model),
-    a = ring[0]!,
-    b = ring[2]!;
-  const [west, south] = p.place(a[0] - 25, a[1] - 25),
-    [east, north] = p.place(b[0] + 25, b[1] + 25);
-  const first = tileAt(north, west),
-    last = tileAt(south, east),
-    features: Feature[] = [];
-  for (let x = first.x; x <= last.x; x++)
-    for (let y = first.y; y <= last.y; y++) {
-      const tile = await cut({ x, y });
-      if (!tile) throw new Error(`The map has no data of ${tileName({ x, y })}. Give the roads with survey --file data=FILE.`);
-      features.push(...tile.features.filter((f) => f.properties?.["highway"] || f.properties?.["area:highway"]));
-    }
-  return JSON.stringify({ type: "FeatureCollection", features } satisfies FeatureCollection);
-}
-
-export async function survey(files: DiskFiles, job: Job, model: Document, args: Args, cut: MapData) {
-  const remote = args["data"] === undefined && args["source"] === "map";
-  const raw = remote ? await mapRoads(job, model, cut) : args["data"];
-  if (!raw)
-    throw new Error('Give --file data=FILE and {"source":"source and date"}, or {"source":"map"} to read the roads the map has here.');
+export async function survey(files: DiskFiles, job: Job, model: Document, args: Args) {
+  const raw = args["data"];
+  if (!raw) throw new Error('Give --file data=FILE, GeoJSON or OpenStreetMap JSON of the roads, and {"source":"source and date"}.');
   const data = typeof raw === "string" ? raw : JSON.stringify(raw);
   const sha256 = digest(data);
   const source: Observation = {
     id: "survey-" + sha256.slice(0, 12),
     sha256,
-    source: remote ? "The map's data, OpenStreetMap" : named(args["source"]),
-    credit: remote ? "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright" : String(args["credit"] ?? ""),
+    source: named(args["source"]),
+    credit: String(args["credit"] ?? ""),
     date: String(args["date"] ?? new Date().toISOString().slice(0, 10)),
   };
-  const guides = guidesOf(JSON.parse(data.replace(/^\uFEFF/, "")), model, job);
+  const guides = guidesOf(data, model, job);
   if (!guides.length)
     throw new Error(
       "No roads intersect the work area. Check the order of longitude and latitude, and the extract. Give features a highway, area:highway or roadbed property.",

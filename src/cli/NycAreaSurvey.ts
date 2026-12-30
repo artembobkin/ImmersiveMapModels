@@ -1,19 +1,17 @@
-// Freeze a survey separately from the designs. The site supplies OSM facts
-// and the public map supplies the exact identities to keep or replace.
+// Freeze a survey separately from the designs: the map's data of the
+// district, the buildings to leave as they are, and the city's records.
 import { inNewYork, isPlace, validName, type Place } from "../architecture/Project.ts";
 import { tileAt, tileRing, type TileKey } from "../map/TileGrid.ts";
+import { mapFile, readMapData } from "../osm/MapData.ts";
 import { readJSON } from "../project/Files.ts";
 import type { DiskFiles } from "./Disk.ts";
-import type { FeatureCollection } from "../osm/TileOsm.ts";
-import { fromMap } from "./NycSurvey.ts";
-import { citySurvey } from "./NycCity.ts";
-import { modelled, tileCut } from "./Site.ts";
+import { kept, polygonsOf } from "./NycMap.ts";
+import { keepCity } from "./NycCity.ts";
 
 export interface Survey {
   name: string;
   boundary: Place[];
   tiles: TileKey[];
-  city?: false;
 }
 export function district(name: unknown) {
   if (!validName(name)) throw new Error("Give the name of the surveyed NYC area.");
@@ -55,59 +53,31 @@ export function surveyTiles(boundary: Place[]) {
   return tiles;
 }
 
+/** The data of the map a survey keeps, in the district's folder: `map.geojson` with the buildings and the streets. */
+export const surveyData = (dir: string) => dir + "data/";
+
 export async function nycAreaSurvey(files: DiskFiles, args: Record<string, unknown>) {
-  const { name, refresh = false, city = true } = args;
-  const dir = district(name);
-  if (!validName(name) || typeof city !== "boolean" || typeof refresh !== "boolean" || Object.keys(args).some(k => !["name", "boundary", "refresh", "city"].includes(k)))
-    throw new Error("nyc_area_survey takes name, boundary and optional booleans city and refresh.");
-  const previous = await readJSON<Survey>(files, dir + "survey.json");
-  const boundary = (args.boundary ?? previous?.boundary) as Place[];
-  const tiles = surveyTiles(boundary);
-  const spec: Survey = { name, boundary, tiles };
-  if (!city) spec.city = false;
-  const pending = tiles.slice();
-  const found = new Set<string>();
-  let count = 0;
-  async function work() {
-    while (pending.length) {
-      const tile = pending.shift()!;
-      const id = tile.x + "-" + tile.y;
-      for (const layer of ["buildings", "roads"] as const) {
-        const file = dir + "data/" + layer + "-" + id + ".mvt";
-        if (!refresh && await files.read(file)) continue;
-        const data = await fromMap((layer === "roads" ? "20260922" : "buildings/2") + "/15/" + tile.x + "/" + tile.y + ".mvt");
-        await files.write(file, data);
-      }
-      const file = dir + "data/osm-" + id + ".json";
-      let data = refresh ? null : await readJSON<FeatureCollection>(files, file);
-      if (!data) {
-        const cut = await tileCut(tile);
-        data = cut ?? { type: "FeatureCollection", features: [] };
-        await files.write(file, JSON.stringify(data));
-      }
-      for (const f of data.features) {
-        if (typeof f.id !== "string" || !/^(way|relation)\/[1-9]\d*$/.test(f.id) ||
-          !f.geometry?.type.endsWith("Polygon") || !f.properties?.building && !f.properties?.["building:part"]) continue;
-        const range = (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates) as number[][][][];
-        const points = range.flatMap(a => a[0] ?? []);
-        const xs = points.map(p => p[0]!), ys = points.map(p => p[1]!);
-        if (covers(boundary, (Math.min(...ys) + Math.max(...ys)) / 2, (Math.min(...xs) + Math.max(...xs)) / 2)) found.add(f.id);
-      }
-      console.log("Surveyed " + ++count + "/" + tiles.length + " (15/" + tile.x + "/" + tile.y + ")");
-    }
-  }
-  await Promise.all([work(), work(), work()]);
-  // Some authored landmarks have no mesh at z15. A missing z15 mark
-  // by itself never grants permission to replace one.
-  const ids = [...found].sort(), reserved: string[] = [];
-  for (let start = 0; start < ids.length; start += 2500) {
-    const occupied = await modelled(ids.slice(start, start + 2500));
-    reserved.push(...Object.keys(occupied));
-    console.log("Checked " + Math.min(ids.length, start + 2500) + "/" + ids.length + " source identities.");
-  }
-  await files.write(dir + "data/occupied.json", JSON.stringify(reserved));
-  if (city) await citySurvey(files, dir, boundary, refresh || previous?.city === false ||
-    JSON.stringify(previous?.boundary) !== JSON.stringify(boundary));
-  await files.write(dir + "survey.json", JSON.stringify(spec));
-  console.log("Saved " + files.at(dir + "survey.json"));
+  const { name, osm, keep, city_buildings, lots } = args, dir = district(name);
+  if (!validName(name) || Object.keys(args).some(k => !["name", "boundary", "osm", "keep", "city_buildings", "lots"].includes(k)))
+    throw new Error("nyc_area_survey takes name, boundary and an optional list keep, with --file osm=map.json and optional files city_buildings and lots.");
+  const boundary = (args.boundary ?? (await readJSON<Survey>(files, dir + "survey.json"))?.boundary) as Place[];
+  const tiles = surveyTiles(boundary), spared = kept(keep);
+  if (osm === undefined) throw new Error("Give the map's data of the district: --file osm=map.json. See nyc_help.");
+  // What stands across the boundary is a neighbour of what is inside: its whole tiles are kept.
+  const rings = tiles.map(t => tileRing(t)), inTiles = (lon: number, lat: number) =>
+    rings.some(([nw, , se]) => lon >= nw!.longitude && lon <= se!.longitude && lat <= nw!.latitude && lat >= se!.latitude);
+  const map = readMapData(osm);
+  map.features = map.features.filter(f => {
+    const t = f.properties ?? {}, g = f.geometry;
+    if (!t.building && !t["building:part"] && !t.highway) return false;
+    const points = (g?.type.endsWith("Polygon") ? polygonsOf(f).flatMap(p => p[0] ?? []) : g?.type === "LineString" ? g.coordinates : []) as number[][];
+    return points.some(p => inTiles(p[0]!, p[1]!));
+  });
+  const buildings = map.features.filter(f => polygonsOf(f).length && !f.properties?.highway).length;
+  if (!buildings) throw new Error("The map's data given has no building in this district: check the file and the order of the boundary, [latitude, longitude].");
+  await files.write(surveyData(dir) + mapFile, JSON.stringify(map));
+  await files.write(surveyData(dir) + "keep.json", JSON.stringify([...spared]));
+  const rows = await keepCity(files, surveyData(dir), city_buildings, lots);
+  await files.write(dir + "survey.json", JSON.stringify({ name, boundary, tiles } satisfies Survey));
+  console.log(buildings + " building volumes and " + (map.features.length - buildings) + " ways in " + tiles.length + " tiles. City records: " + rows + ".\nSaved " + files.at(dir + "survey.json"));
 }

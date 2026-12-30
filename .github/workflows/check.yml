@@ -87,8 +87,8 @@ jobs:
           export PATH="/usr/bin:/bin:/c/Windows/System32:/c/Windows/System32/WindowsPowerShell/v1.0"
           if command -v node; then exit 1; fi
           ./immersive help | grep -q render_view
-          # The JSON comes through as it was written: it is the key that is missing.
-          (./immersive find '{"at": [48.87, 2.29], "name": "a b"}' 2>&1 || true) | grep "Give the key"
+          # The JSON comes through as it was written: it is the map's data that is missing.
+          (./immersive find '{"at": [48.87, 2.29], "name": "a b"}' 2>&1 || true) | grep "Give the map's data"
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: "pictures-${{ matrix.on }}", path: shown, if-no-files-found: ignore }

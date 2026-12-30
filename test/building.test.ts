@@ -4,101 +4,124 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { DiskFiles } from "../src/cli/Disk.ts";
 import { nodeImaging } from "../src/cli/NodeImaging.ts";
 import { buildingsNear } from "../src/cli/Find.ts";
-import { foundOnDisk } from "../src/cli/Site.ts";
-import { begin, building } from "../src/cli/Task.ts";
+import { begin, building, usePhotos } from "../src/cli/Task.ts";
 import { loadFont } from "../src/generator/Letters.ts";
 import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { loadManifold } from "../src/generator/model/Union.ts";
 import { assemble } from "../src/modelling/Assemble.ts";
 import { budgetOf } from "../src/modelling/Budget.ts";
-import { readJSON, writeJSON } from "../src/project/Files.ts";
+import { readJSON } from "../src/project/Files.ts";
 import { tileAt, tileName } from "../src/map/TileGrid.ts";
 import type { FeatureCollection } from "../src/osm/TileOsm.ts";
 import { Palette } from "../src/palette/Palette.ts";
 import colours from "./palette.json" with { type: "json" };
 import { AgentTools } from "../src/tools/Tools.ts";
+import { PhotoStore } from "../src/photos/PhotoStore.ts";
+import { keptMap } from "../src/osm/MapData.ts";
 import type { Environment } from "../src/tools/Environment.ts";
 
 const palette = Palette.from(colours);
 const lon = 12.4, lat = 41.9, id = "way/7";
 const ring = [[lon - 1e-4, lat - 1e-4], [lon + 1e-4, lat - 1e-4], [lon + 1e-4, lat + 1e-4], [lon - 1e-4, lat + 1e-4], [lon - 1e-4, lat - 1e-4]];
-const cut = { type: "FeatureCollection", features: [{ type: "Feature", id, properties: { building: "yes", name: "Town hall", height: "12" }, geometry: { type: "Polygon", coordinates: [ring] } }] } as unknown as FeatureCollection;
+const map = { type: "FeatureCollection", features: [{ type: "Feature", id, properties: { building: "yes", name: "Town hall", height: "12" }, geometry: { type: "Polygon", coordinates: [ring] } }] } as unknown as FeatureCollection;
+
+async function empty(): Promise<Environment> {
+  const files = new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), imaging = nodeImaging();
+  const open = async (path: string) => {
+    const bytes = await files.read(path);
+    if (!bytes) throw new Error(`no file ${path}`);
+    return bytes;
+  };
+  return { files, imaging, photos: new PhotoStore(files, imaging), map: () => keptMap(files), open, renderer: async () => { throw new Error("none"); } };
+}
 
 async function begun(): Promise<Environment> {
-  const files = new DiskFiles(await mkdtemp(join(tmpdir(), "models-")));
-  const env = { files, tileCut: async () => cut, foundReferences: { load: async () => [], save: async () => undefined } } as unknown as Environment;
-  await begin(env, id, lon, lat);
+  const env = await empty();
+  await begin(env, map, id, lon, lat);
   return env;
 }
+
+/** What a tool says, its pictures left out. */
+const said = async (env: Environment, name: string, args: Record<string, unknown> = {}) =>
+  (await new AgentTools(env, (await building(env))!).call(name, args)).content.map((c) => (c.type === "text" ? c.text : "PICTURE")).join(" ");
 
 it("is begun once, named by its name and its OSM id", async () => {
   const env = await begun(), entry = (await building(env))!;
   expect(entry.folder).toBe(`tiles/${tileName(tileAt(lat, lon))}/landmarks/town-hall-way-7/`);
-  expect((await begin(env, id, lon, lat)).folder).toBe(entry.folder);
-  await expect(begin({ ...env, files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))) }, "way/8", lon, lat)).rejects.toThrow("no building way/8");
+  expect((await begin(env, map, id, lon, lat)).folder).toBe(entry.folder);
+  await expect(begin(await empty(), map, "way/8", lon, lat)).rejects.toThrow("no building way/8");
 });
 
 it("is begun whole when a building that stands in it is named, as tall as its tallest part", async () => {
   const square = (osm: string, half: number, properties: object) => ({ type: "Feature", id: osm, properties, geometry: { type: "Polygon", coordinates: [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => [lon + x! * half, lat + y! * half])] } });
   const block = { type: "FeatureCollection", features: [square("way/7", 2e-4, { building: "yes" }), square("way/8", 1e-4, { building: "yes", name: "Block" }), square("way/9", 5e-5, { "building:part": "yes", height: "80" })] } as unknown as FeatureCollection;
-  const env = { files: new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), tileCut: async () => block } as unknown as Environment;
-  const entry = await begin(env, "way/8", lon, lat);
+  const env = await empty(), entry = await begin(env, block, "way/8", lon, lat);
   expect(entry.folder).toContain("/block-way-7/");
   const { buildings } = (await readJSON<{ buildings: { osm: string; part: boolean }[] }>(env.files, `${entry.folder}landmark.json`))!;
   expect(buildings.map((b) => [b.osm, b.part])).toEqual([["way/7", false], ["way/8", true], ["way/9", true]]);
   expect(await readJSON(env.files, "references/way-7.json")).toMatchObject({ building: "way/7", top: 80, members: ["way/8", "way/9"] });
-  expect((await buildingsNear(async () => block, lat, lon, 100)).map((b) => [b.osm, b.height]).sort()).toEqual([["way/7", 80], ["way/8", 80]]);
+  expect(buildingsNear(block, lat, lon, 100).map((b) => [b.osm, b.height]).sort()).toEqual([["way/7", 80], ["way/8", 80]]);
 });
 
 it("refuses a tool it does not have, in words", async () => {
-  const env = await begun(), entry = (await building(env))!;
-  const said = await new AgentTools(env, entry).call("no_such_tool", {});
-  expect(said.isError).toBe(true);
+  const env = await begun();
+  expect((await new AgentTools(env, (await building(env))!).call("no_such_tool", {})).isError).toBe(true);
 });
 
-it("asks the archive first, then the services, and takes the agent's own photos last", async () => {
-  const env = await begun(), entry = (await building(env))!, tools = new AgentTools(env, entry);
-  const words = async (name: string, args: Record<string, unknown>) => (await tools.call(name, args)).content.map((c) => (c.type === "text" ? c.text : "")).join("");
-  const own = { photos: [{ page: "https://example.com/a", picture: "https://example.com/a.jpg", facade: "south-facade" }] };
-  expect(await words("search_references", { source: "files" })).toContain("archive comes first");
-  expect(await words("import_own_photos", own)).toContain('source: "archive"');
-  // The archive that does not answer holds nobody up.
-  vi.stubGlobal("fetch", async () => new Response("{}", { status: 503 }));
-  expect(await words("search_references", { source: "archive" })).toContain("did not answer");
-  expect(await words("import_own_photos", own)).toMatch(/sources come first.*street.*facade.*files/s);
-  vi.unstubAllGlobals();
+it("takes photos given as files, by the sides they show, and sets them about the building", async () => {
+  const env = await begun(), { imaging, files } = env, entry = (await building(env))!;
+  for (const [name, shade] of [["south.png", "#ccbb99"], ["east.png", "#99bbcc"]] as const) {
+    const s = imaging.surface(80, 60);
+    s.context.fillStyle = shade;
+    s.context.fillRect(0, 0, 80, 60);
+    await files.write(name, await imaging.encode(s, "image/png"));
+  }
+  expect(await said(env, "import_photos")).toMatch(/4 sides, 12 m tall.*south-facade/);
+  expect(await said(env, "get_task")).toContain("no photos to model it from yet");
+  expect(await said(env, "import_photos", { photos: [{ file: "none.jpg", facades: ["south-facade"] }] })).toMatch(/Not imported.*no file none.jpg/);
+  expect(await said(env, "import_photos", { photos: [{ file: "south.png", facades: ["the roof"] }] })).toContain("No facade the roof");
+  const some = await said(env, "import_photos", { photos: [
+    { file: "south.png", facades: ["south-facade"], author: "A", license: "CC0", page: "https://example.com/a" },
+    { file: "east.png", facades: ["east facade"], at: [lat, lon + 5e-4], pitch: 10, fov: 60 },
+    { file: "landmark.txt", facades: ["west-facade"] },
+  ] });
+  expect(some).toMatch(/2 imported.*Not imported: landmark.txt.*No photo yet of: .*north-facade/);
+  const [south, east] = await env.photos.all();
+  expect(south!.pose).toMatchObject({ id: 1, heading: 0 });
+  expect(south!.pose.lat).toBeLessThan(lat - 1e-4);
+  expect(east!.pose).toMatchObject({ id: 2, lon: lon + 5e-4, heading: 270, fov: 60 });
+  expect(await said(env, "finish_references")).toContain("were not looked at");
+  expect(await said(env, "review_reference_frames")).toMatch(/#1.*#2.*PICTURE/s);
+  expect(await said(env, "finish_references")).toContain("Done: 2 photos");
+  expect(await usePhotos(env, entry)).toBe(2);
+  expect(await readJSON(files, `${entry.folder}credits.json`)).toMatchObject({ photos: [{ id: 1, author: "A", license: "CC0", link: "https://example.com/a" }, { id: 2, author: null }] });
+  // One imported by mistake is taken out, and the photos are to be finished again.
+  expect(await said(env, "remove_photos", { photos: ["#1"] })).toMatch(/Taken out: #1/);
+  expect(await readJSON(files, "references/way-7.json")).toMatchObject({ done: false, imported: { [`file:${east!.sourceId}`]: 2 }, checked: [2] });
+  expect(await said(env, "remove_photos", { photos: ["#1"] })).toContain("No imported photo");
+  await expect(usePhotos(env, entry)).rejects.toThrow("finish_references first");
+  // Given again it is the same photo, seen from elsewhere, and its frame is to be looked at anew.
+  await said(env, "import_photos", { photos: [{ file: "east.png", facades: ["north-facade"] }] });
+  expect((await env.photos.all()).map((p) => p.pose.id).sort()).toEqual([1, 2]);
+  expect(await readJSON(files, "references/way-7.json")).toMatchObject({ checked: [] });
 });
 
-it("goes on with its own search after something was decided of a photo", async () => {
-  const env = await begun(), entry = (await building(env))!, kept = foundOnDisk(env.files);
-  await kept.save([{ source: "street", id: "k:1", verdict: "rejected", why: "blurred" }]);
-  await kept.save([{ source: "street", id: "k:1", verdict: "seen" }]);
-  expect(await kept.load()).toEqual([{ source: "street", id: "k:1", verdict: "rejected", why: "blurred", photo: null }]);
-  const photo = { id: "k:2", lon, lat: lat - 5e-4, compass: 0, pitch: null, pano: false, camera: "perspective", fov: 60, width: 1920, height: 1080, captured: 1.7e12, sequence: "k:s", quality: null, fromDevice: true, poseDoubt: false, author: "A", license: "CC0", link: "https://example.com/2", small: "https://example.com/2.jpg" };
-  vi.stubGlobal("fetch", async (url: string) => (String(url).includes("photos/street") ? Response.json({ photos: [photo], notes: ["One service did not answer."] }) : new Response("{}", { status: 503 })));
-  // Each command is a run of its own.
-  const words = async (args: object) => (await new AgentTools({ ...env, foundReferences: kept, imaging: nodeImaging() }, entry).call("search_references", args as Record<string, unknown>)).content.map((c) => (c.type === "text" ? c.text : "")).join("");
-  await words({ source: "archive" });
-  expect(await words({ source: "street", facade: "south-facade" })).toMatch(/1 of 1 street photos.*One service did not answer.*s1 44 m, from the south, shows the south facade whole/s);
-  vi.unstubAllGlobals();
-});
-
-it("takes a photo imported by mistake out, by its number", async () => {
-  const env = await begun(), entry = (await building(env))!, kept = foundOnDisk(env.files), path = "references/way-7.json";
-  const task = (await readJSON<object>(env.files, path))!;
-  await writeJSON(env.files, path, { ...task, done: true, archive: true, imported: { "files:c:1": 1, "street:k:2": 2 }, shows: { "files:c:1": ["south-facade"], "street:k:2": ["east-facade"] }, frames: { 1: "none" }, checked: [1, 2] });
-  const tools = new AgentTools({ ...env, foundReferences: kept }, entry);
-  const reject = async (photos: string[]) => (await tools.call("reject_references", { photos, why: "a metro station" })).content.map((c) => (c.type === "text" ? c.text : "")).join("");
-  expect(await reject(["#1"])).toMatch(/Rejected: #1 .*is taken out/);
-  const after = (await readJSON<Record<string, unknown>>(env.files, path))!;
-  expect(after).toMatchObject({ done: false, imported: { "street:k:2": 2 }, shows: { "street:k:2": ["east-facade"] }, frames: {}, checked: [2] });
-  expect(Object.keys(after["imported"] as object)).toEqual(["street:k:2"]);
-  expect(await kept.load()).toMatchObject([{ source: "files", id: "c:1", verdict: "rejected", why: "a metro station" }]);
-  expect(await reject(["#1"])).toContain("No imported photo");
+it("is seen from above in the picture given, and as a plan without one", async () => {
+  const env = await begun(), { imaging, files } = env, entry = (await building(env))!;
+  await files.write(`${entry.folder}photos.json`, JSON.stringify({ photos: [{ id: 1, walls: [0], eye: [0, -40, 1.5], forward: [0, 1, 0], fov: 60, aspect: 1.3, lens: "wide" }] }));
+  expect(await said(env, "view_above")).toMatch(/^No picture from above was given[^]*PICTURE$/);
+  const s = imaging.surface(200, 200);
+  s.context.fillStyle = "#336633";
+  s.context.fillRect(0, 0, 200, 200);
+  await files.write("above.png", await imaging.encode(s, "image/png"));
+  expect(await said(env, "add_ortho", { file: "above.png", bounds: [lon + 1, lat, lon + 2, lat + 1] })).toContain("does not hold the building");
+  expect(await said(env, "add_ortho", { file: "above.png", bounds: [lon - 1e-3, lat - 1e-3, lon + 1e-3, lat + 1e-3], credit: "City" })).toContain("is kept");
+  expect(await said(env, "view_above")).toMatch(/^The building from straight above[^]*PICTURE PICTURE$/);
+  expect(await readJSON(files, `${entry.folder}work.json`)).toMatchObject({ above: "seen" });
 });
 
 it("is built at every zoom within its triangles, and runs a part's code with no network", async () => {

@@ -149,7 +149,7 @@ ${shots}
 Call view_photo for every photo before you model: the sides differ from each other. In a photo you are shown,
 everything but this building is blacked out and the building is framed in red: model what is inside the frame and
 nothing else. Most frames come from the phone's place and compass, a few metres and degrees off, so they are a little
-wider than the building; some the person drew by hand, closely. A photo with no frame the person chose to give whole:
+wider than the building; some were set by hand, closely. A photo with no frame was given whole on purpose:
 the building is the one this task names, find it in the photo by its walls and model it alone.
 WHICH SIDE A PHOTO SHOWS comes from its phone's place and compass, which can be wrong by more than the phone knew: a
 front modelled on the wrong side of the building is the worst mistake there is. view_photo answers with a plan beside
@@ -367,7 +367,7 @@ ask for speed, or for the finest model you can make, work so. Nothing here asks 
 4. finish. After the checks its first call shows the whole model from its four corners: look at every side, the ones no photo shows too,
    for a wall that is missing or open (the floor or the far side seen through it), anything floating, a side unlike the
    photos. It shows the four zooms' models beside each other as well: their colours must be the same. Fix what is wrong and review again.
-   Show the preview in chat. Only when the person asks to publish, call finish again with nothing changed since that
-   look. It builds the four models and puts them on the public map. finish does NOT accept a zoom that is empty or
+   Show the preview in chat. When it is right, call finish again with nothing changed since that look. It builds the
+   four models and writes them into the building's folder. finish does NOT accept a zoom that is empty or
    over its triangles: leave more out of it and call it again.`;
 }

@@ -11,13 +11,13 @@ import { ccw, outward } from "../generator/Plan.ts";
 import { pictureAxes } from "./Compass.ts";
 import type { BuildingPhoto } from "./Views.ts";
 
-/** How deep inside an outline a photo's place is still taken as the phone's error, and how far before the wall it is then taken to stand, in metres: the site's own. */
+/** How deep inside an outline a photo's place is still taken as the phone's error, and how far before the wall it is then taken to stand, in metres. */
 const insideReach = 10, beforeWall = 2;
 
 /**
  * Where a photo placed inside an outline stood in truth: out through the nearest wall, `beforeWall`
  * before it. Null for a place outside the ring, or deeper in than `insideReach`, where it may be a
- * courtyard. The same as the site's index of what a photo sees.
+ * courtyard.
  */
 export function movedOut(at: readonly [number, number], ring: readonly (readonly [number, number])[]): [number, number] | null {
   let inside = false, best = Infinity, near: [number, number] = [at[0], at[1]], wall: [number, number] = [0, 0];
@@ -43,7 +43,7 @@ export function movedOut(at: readonly [number, number], ring: readonly (readonly
   return [near[0] + (out[0] / l) * beforeWall, near[1] + (out[1] / l) * beforeWall];
 }
 
-/** Where a photo was taken and how the phone was held, as the site's server gives it (`/api/internal/account/photos/poses`). */
+/** Where a photo was taken and how the phone was held. */
 export interface Pose {
   id: number;
   lat: number;

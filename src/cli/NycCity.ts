@@ -1,9 +1,9 @@
-// Complement OSM tags with NYC Open Data. Source records stay with the
-// local survey. Nothing from a nearby lot is copied by address or distance.
+// Complement OSM tags with records of NYC Open Data, given as files: the
+// building footprints (5zhs-2jue) and the tax lots (64uk-42ks). They stay
+// with the local survey. Nothing from a nearby lot is copied by address or distance.
 import { contains, polygonArea, type Polygon } from "../generator/geometry/Planar.ts";
 import { centroid } from "../generator/geometry/Measures.ts";
 import { centre, bounds, Grid, type Address, type Footprint } from "../architecture/area/Plan.ts";
-import type { Place } from "../architecture/Project.ts";
 import type { TileProjection } from "../osm/TileProjection.ts";
 import type { Files } from "../project/Files.ts";
 import { readJSON } from "../project/Files.ts";
@@ -15,36 +15,23 @@ interface Building {
 interface Lot {
   bbl: string; address: string; yearbuilt: string; bldgclass: string; landuse: string; numfloors: string; histdist: string;
 }
-export async function citySurvey(files: Files, dir: string, ring: Place[], refresh: boolean) {
-  const lats = ring.map(p => p[0]), lons = ring.map(p => p[1]);
-  const s = Math.min(...lats) - 0.001, n = Math.max(...lats) + 0.001;
-  const w = Math.min(...lons) - 0.0015, e = Math.max(...lons) + 0.0015;
-  async function data(path: string, id: string, select: string, where: string) {
-    const file = dir + "data/" + path + ".json";
-    if (!refresh && await files.read(file)) return;
-    const rows: unknown[] = [];
-    for (;;) {
-      const query = new URLSearchParams({ $select: select, $where: where, $order: ":id", $limit: "25000", $offset: String(rows.length) });
-      const response = await fetch("https://data.cityofnewyork.us/resource/" + id + ".json?" + query, { redirect: "error" });
-      if (!response.ok) throw new Error("NYC Open Data " + id + " returned " + response.status);
-      const records = await response.json() as unknown[];
-      if (!Array.isArray(records)) throw new Error("Missing city records for " + id);
-      rows.push(...records);
-      if (records.length < 25000) break;
-    }
-    await files.write(file, JSON.stringify(rows));
-    console.log(id + " (" + path + "): " + rows.length);
+/** The records given, as JSON lists of rows, kept with the survey; those of a survey before are let go. Answers how many. */
+export async function keepCity(files: Files, folder: string, buildings: unknown, lots: unknown): Promise<number> {
+  let count = 0;
+  for (const [name, given] of [["city-buildings", buildings], ["lots", lots]] as const) {
+    if (given === undefined) { await files.remove(folder + name + ".json"); continue; }
+    const rows = (typeof given === "string" ? JSON.parse(given.replace(/^\uFEFF/, "")) : given) as unknown;
+    if (!Array.isArray(rows)) throw new Error("The city's records are a JSON list of rows, as NYC Open Data gives them: " + name);
+    await files.write(folder + name + ".json", JSON.stringify(rows));
+    count += rows.length;
   }
-  const box = "within_box(the_geom," + [n, w, s, e].join(",") + ")";
-  await data("city-buildings", "5zhs-2jue", "the_geom,bin,construction_year,base_bbl,mappluto_bbl,height_roof", box);
-  await data("lots", "64uk-42ks", "bbl,address,yearbuilt,bldgclass,landuse,numfloors,histdist",
-    "latitude between " + s + " and " + n + " AND longitude between " + w + " and " + e);
+  return count;
 }
 
-export async function cityRecords(files: Files, dir: string, frame: TileProjection) {
-  const lots = await readJSON<Lot[]>(files, dir + "data/lots.json") ?? [];
+export async function cityRecords(files: Files, folder: string, frame: TileProjection) {
+  const lots = await readJSON<Lot[]>(files, folder + "lots.json") ?? [];
   const byLot = new Map(lots.map(v => [+v.bbl, v]));
-  const rows = await readJSON<Building[]>(files, dir + "data/city-buildings.json") ?? [];
+  const rows = await readJSON<Building[]>(files, folder + "city-buildings.json") ?? [];
   const byBin = new Map<string, { info: Address; area: number }>();
   const grid = new Grid<{ poly: Polygon; info: Address }>(25);
   for (const row of rows) {

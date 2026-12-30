@@ -1,20 +1,24 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { gunzipSync } from "node:zlib";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadArchiveWasm } from "../src/archive/ArchiveWasm.ts";
-import { modelGeometry, modelIDs, type PieceContents } from "../src/archive/PieceTile.ts";
+import { modelGeometry, modelIDs, readPiece } from "../src/archive/PieceTile.ts";
 import { houseLimit } from "../src/architecture/Compiler.ts";
 import { build, levels, locate, neighbours } from "../src/architecture/area/Build.ts";
 import { cleanRing, Grid, footprint, structures, type Road } from "../src/architecture/area/Plan.ts";
-import { asTile, packet, digest, unpack } from "../src/architecture/area/Package.ts";
+import { groupByTile } from "../src/architecture/area/Package.ts";
 import { design, mapPaint, paintOf } from "../src/architecture/area/Style.ts";
-import { inspectArea, keyForArea, publishArea } from "../src/cli/NycAreaDelivery.ts";
-import { covers, surveyTiles } from "../src/cli/NycAreaSurvey.ts";
+import { DiskFiles } from "../src/cli/Disk.ts";
+import { nycArea, type SavedArea } from "../src/cli/NycArea.ts";
+import { covers, nycAreaSurvey, surveyTiles } from "../src/cli/NycAreaSurvey.ts";
+import { block } from "../src/cli/NycSurvey.ts";
 import { viewMesh } from "../src/cli/NycAreaView.ts";
 import { tileAt } from "../src/map/TileGrid.ts";
 import { TileProjection } from "../src/osm/TileProjection.ts";
-import { MemoryFiles } from "../src/project/Files.ts";
+import { readJSON } from "../src/project/Files.ts";
 
-const frame = new TileProjection(tileAt(40.72, -73.99)), dir = "test.area/";
+const frame = new TileProjection(tileAt(40.72, -73.99));
 const rect = (x: number, y: number, w: number, h: number) => [
   { x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h },
 ];
@@ -27,7 +31,6 @@ const grid = neighbours(plan), roads = new Grid<Road>(35);
 const pieces = () => plan.flatMap(b => levels.map(z => build("area/test/w" + b.source.osm.split("/")[1],
   locate(b, frame), b, z, roads, grid).piece));
 beforeAll(async () => { await loadArchiveWasm(); });
-afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("district footprints", () => {
   it("includes all source tiles crossed by the boundary, including thin diagonal slivers", () => {
@@ -84,21 +87,6 @@ describe("district footprints", () => {
   });
 });
 
-async function filesFor(parts: PieceContents[]) {
-  const files = new MemoryFiles(), p = packet("test", parts);
-  await files.write(dir + "packets/" + p.sha + ".imna.gz", p.bytes);
-  const tiles = [];
-  for (const [key, models] of p.cells) {
-    const path = "buildings/2/" + key + ".mvt", data = asTile(models);
-    await files.write(dir + "preview.tiles/" + path, data);
-    tiles.push({ path, bytes: data.length, sha: digest(data) });
-  }
-  await files.write(dir + "survey.json", "{}");
-  const ids = [...new Set(parts.flatMap(modelIDs))];
-  await files.write(dir + "preview.tiles/manifest.json", JSON.stringify({ name: "test", ids, version: 1, firstZoom: 15, complete: true, tiles,
-    survey: digest("{}"), packets: [{ sha: p.sha, models: p.models, bytes: p.bytes.length }] }));
-  return { files, p, tiles };
-}
 describe("ready district geometry", () => {
   it("joins the north and south neighbours in a street view across a tile seam", () => {
     const homes = [-13, 1].map((y, i) => footprint("way/" + (8 + i), [{ outer: rect(-4, y, 8, 12), holes: [] }],
@@ -115,51 +103,44 @@ describe("ready district geometry", () => {
     expect(mesh.hi[0] - mesh.lo[0]).toBeCloseTo(8, 1);
   });
 
-  it("checks every submitted owner without network and renders the actual compact window attributes", async () => {
-    const { files, p } = await filesFor(pieces());
-    const network = vi.fn();
-    vi.stubGlobal("fetch", network);
-    await publishArea(files, "", { name: "test", check: true }, false);
-    expect(network).not.toHaveBeenCalled();
-    const cells = unpack("test", gunzipSync(p.bytes));
-    const [first] = [...cells.values()].filter(p => p.zoom === 17);
+  it("renders the actual compact window attributes", () => {
+    const [first] = [...groupByTile(pieces()).values()].map(readPiece).filter(p => p.zoom === 17);
     const mesh = viewMesh([40.72, -73.99], [{ piece: first!, index: 0 }]);
     expect(mesh.positions.every(Number.isFinite)).toBe(true);
     expect(mesh.windows.some(Boolean)).toBe(true);
     expect(mesh.colours.every(x => x >= 0 && x <= 1)).toBe(true);
   });
-  it("stops before a write when a reviewed tile or its survey changed", async () => {
-    const { files, tiles } = await filesFor(pieces());
-    const network = vi.fn();
-    vi.stubGlobal("fetch", network);
-    await files.write(dir + "preview.tiles/" + tiles[0]!.path, new Uint8Array());
-    await expect(publishArea(files, "https://example.invalid", { name: "test" }, false)).rejects.toThrow(/Changed preview/);
-    await files.write(dir + "survey.json", "changed");
-    await expect(inspectArea(files, "test")).rejects.toThrow(/Survey/);
-    expect(network).not.toHaveBeenCalled();
+});
+
+describe("surveys of a file of the map's data", () => {
+  const { latitude, longitude } = frame.centre;
+  const line = (id: string, tags: object, points: { x: number; y: number }[], closed = false) => ({ type: "way", id: Number(id), tags,
+    geometry: [...points, ...(closed ? [points[0]!] : [])].map(p => { const [lon, lat] = frame.lonLat(p); return { lon, lat }; }) });
+  const street = line("1", { highway: "residential", name: "Sample Street" }, [{ x: -80, y: -8 }, { x: 80, y: -8 }]);
+  const house = (id: number, x: number, tags = {}) => line(String(id), { building: "yes", height: "9.3", ...tags }, rect(x, 0, 6.4, 12), true);
+  const osm = JSON.stringify({ elements: [street, house(11, -13), house(12, -6.5), house(13, 0), house(14, 6.5, { min_height: "3" })] });
+
+  it("make a recipe of the houses along a street, and leave the ones to keep", () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const args = { name: "row", at: [latitude, longitude], radius: 60, osm };
+    const { sites, args: made } = block(args);
+    expect(Object.values(sites).map(s => [s.osm, s.street, s.height]).sort()).toEqual([11, 12, 13].map(n => ["way/" + n, "Sample Street", 9.3]));
+    expect(made.recipe).toContain('box("w12"');
+    expect(Object.keys(block({ ...args, keep: ["way/12"] }).sites).sort()).toEqual(["w11", "w13"]);
+    expect(() => block({ ...args, osm: undefined })).toThrow("--file osm=map.json");
   });
 
-  it("resumes a checked upload after an interrupted commit and saves only the matching receipt", async () => {
-    const { files, p, tiles } = await filesFor(pieces());
-    const name = "test", site = "https://example.invalid", target = "map", packets = [p.sha];
-    const receipt = { name, target, revision: keyForArea(name, packets), buildings: p.models, tiles: tiles.length,
-      template: "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt" };
-    const network = vi.fn()
-      .mockResolvedValueOnce(Response.json({ name, revision: p.sha, models: p.models, staged: true }))
-      .mockRejectedValueOnce(new Error("interrupted"))
-      .mockResolvedValueOnce(Response.json({ ...receipt, buildings: p.models + 1 }))
-      .mockResolvedValueOnce(Response.json(receipt));
-    vi.stubGlobal("fetch", network);
-    const commit = () => publishArea(files, site, { name }, false);
-    await expect(commit()).rejects.toThrow("interrupted");
-    expect(await files.read(dir + "staged.json")).not.toBeNull();
-    await expect(commit()).rejects.toThrow(/receipt/);
-    expect(await files.read(dir + "map.receipt.json")).toBeNull();
-    await commit();
-    expect(network).toHaveBeenCalledTimes(4);
-    expect(network.mock.calls[0]![1].body).toEqual(new Uint8Array(p.bytes));
-    for (const [, init] of network.mock.calls.slice(1)) expect(JSON.parse(init.body)).toEqual({ name, target, packets });
-    expect(await files.read(dir + "staged.json")).toBeNull();
-    expect(JSON.parse(new TextDecoder().decode((await files.read(dir + "map.receipt.json"))!))).toEqual({ ...receipt, site });
+  it("build a district without the network", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const files = new DiskFiles(await mkdtemp(join(tmpdir(), "models-"))), boundary = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [latitude + y! * 1e-3, longitude + x! * 1e-3]);
+    await expect(nycAreaSurvey(files, { name: "test", boundary })).rejects.toThrow("--file osm=map.json");
+    await nycAreaSurvey(files, { name: "test", boundary, osm, keep: ["way/13"], lots: "[]" });
+    await nycArea(files, { name: "test" });
+    const manifest = (await readJSON<SavedArea>(files, "test.area/preview.tiles/manifest.json"))!;
+    expect(manifest.ids.sort()).toEqual(["area/test/w11", "area/test/w12", "area/test/w14"]);
+    for (const { path, bytes } of manifest.tiles) expect((await files.read("test.area/preview.tiles/" + path))!.length).toBe(bytes);
+    expect(await readJSON(files, "test.area/coverage.json")).toMatchObject({ protectedIds: ["way/13"], missing: [] });
+    await files.remove("test.area/data/map.geojson");
+    await expect(nycArea(files, { name: "test" })).rejects.toThrow("nyc_area_survey again");
   });
 });

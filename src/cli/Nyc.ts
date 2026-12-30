@@ -1,14 +1,13 @@
-// The local preview is independent of the active road, landmark and access file.
+// Street studies, independent of the roads and landmarks begun here.
 import { readFile } from "node:fs/promises";
 import { nycZooms, type NycZoom } from "../architecture/Compiler.ts";
 import { exportStreet } from "../architecture/Export.ts";
 import { loadArchiveWasm } from "../archive/ArchiveWasm.ts";
 import { projectHouses, validName, type Project, type Site } from "../architecture/Project.ts";
-import { placements } from "../architecture/Publication.ts";
 import { readStreet } from "../architecture/Recipe.ts";
 import { masonryMaps, pixels, textureNames } from "../architecture/Materials.ts";
 import { Forms } from "../architecture/Mesh.ts";
-import { buildingTiles, viewerData } from "../architecture/Tiles.ts";
+import { buildingTiles, firstHouseZoom, placed, viewerData } from "../architecture/Tiles.ts";
 import { preview } from "../architecture/Preview.ts";
 import { lamps } from "../render/WindowLights.ts";
 import type { Imaging } from "../imaging/Images.ts";
@@ -19,6 +18,16 @@ async function png(imaging: Imaging, data: Uint8Array, w: number, h: number) {
   const canvas = imaging.surface(w, h);
   canvas.context.drawPicture(await imaging.fromPixels(data, w, h), 0, 0, w, h);
   return imaging.encode(canvas, "image/png");
+}
+
+/** Where each surveyed house stands and what of the map it stands for. */
+function placements({ name, at, bearing }: Project, models: ReturnType<typeof projectHouses>) {
+  return models.map((h) => {
+    const place = placed(h, name, at, bearing);
+    const { id, osm, latitude, longitude } = place;
+    return { id, osm: osm!, latitude, longitude, bearing: h.site!.bearing, width: h.width, depth: h.depth,
+      height: h.height, firstZoom: firstHouseZoom(place) };
+  });
 }
 
 export async function nyc(files: DiskFiles, args: Record<string, unknown>, imaging: Imaging, sites?: Record<string, Site>) {
@@ -143,7 +152,7 @@ export async function nyc(files: DiskFiles, args: Record<string, unknown>, imagi
   }
   const view = `${name}.z${zoom}.${yaw}.${pitch}${darkness ? ".dark-" + darkness : ""}.png`;
   await files.write(view, picture);
-  console.log(`Local only: ${files.at(path)} and ${name}.z12.glb through ${name}.z17.glb. Keep ${textureNames.join(" and ")} beside the GLBs.`);
+  console.log(`Saved: ${files.at(path)} and ${name}.z12.glb through ${name}.z17.glb. Keep ${textureNames.join(" and ")} beside the GLBs.`);
   if (viewer) {
     const url = new URL(import.meta.url.endsWith(".ts") ? "../architecture/view.html" : "./nyc-view.html", import.meta.url);
     const html = await readFile(url, "utf8");

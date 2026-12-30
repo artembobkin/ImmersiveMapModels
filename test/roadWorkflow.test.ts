@@ -1,5 +1,5 @@
 // An agent starts at a point. The source is editable, checks use the tiles
-// that would reach the map, and an ordinary correction invalidates review.
+// that the map would have, and an ordinary correction invalidates review.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import {
   checkCells,
   emptyDocument,
   extent,
-  sends,
+  holds,
   loadJob,
   modelCells,
   parseModel,
@@ -28,11 +28,9 @@ import {
   type Document,
 } from "../src/cli/roads/Job.ts";
 import { roomFor } from "../src/cli/roads/Piers.ts";
-import { finish } from "../src/cli/roads/Publish.ts";
-import { claimLimits, claimProblems } from "../src/cli/roads/Claims.ts";
-import { digest as sha } from "../src/cli/roads/Job.ts";
+import { finish } from "../src/cli/roads/Finish.ts";
 import { readArchive } from "../src/roads/Archive.ts";
-import { addOrtho, focus, plan, roadPhotos } from "../src/cli/roads/References.ts";
+import { addOrtho, importPhotos, plan } from "../src/cli/roads/References.ts";
 import { archiveFile, compile } from "../src/cli/roads/Review.ts";
 import {
   describe as classify,
@@ -48,20 +46,18 @@ import {
 import { axialReview, walkReview } from "../src/cli/roads/Walks.ts";
 import { area } from "../src/generator/geometry/Planar.ts";
 import type { Environment } from "../src/tools/Environment.ts";
-import { archiveAddress } from "../src/photos/Subject.ts";
+import { PhotoStore } from "../src/photos/PhotoStore.ts";
 import { readJSON } from "../src/project/Files.ts";
 import type { XY } from "../src/roads/Curves.ts";
 import { reviewPaint } from "../src/roads/PaintReview.ts";
 import { Plane } from "../src/roads/Plane.ts";
 import { decodeRoadTile, most } from "../src/roads/RoadTile.ts";
-import { type ReferenceTask, referencePath } from "../src/tools/References.ts";
 import { suspend } from "../src/cli/roads/Suspension.ts";
 import span from "../examples/suspension.road.json" with { type: "json" };
 import practice from "../examples/junction.road.json" with { type: "json" };
 
 const at: XY = [0.002746582, -0.002746582];
-const job: Job = { id: roadId(at), at, cells: boxAround(at), site: null, version: null, name: "Oak Street" };
-const local = { site: "https://test.invalid", key: "" };
+const job: Job = { id: roadId(at), at, cells: boxAround(at), name: "Oak Street" };
 const plane = new Plane(...at);
 const tmp: string[] = [];
 async function fresh() {
@@ -105,7 +101,7 @@ function painted(model: Document, task = job) {
 }
 
 describe("Agent projects", () => {
-  it("converts latitude first, restricts the area and sends every tile the cells are in", () => {
+  it("converts latitude first, restricts the area and has every tile the cells are in", () => {
     expect(position("-0.002746582", "0.002746582")).toEqual(at);
     expect(job.id).toBe("road-32768-32768");
     expect(() => position("", "0")).toThrow();
@@ -114,18 +110,18 @@ describe("Agent projects", () => {
     expect(() => checkCells([32768, 32768, 32776, 32776], at)).toThrow(/64/);
     expect(() => checkCells([32769, 32768, 32769, 32768], at)).toThrow(/selected/);
     const cells = [32768, 32768, 32770, 32769] as const;
-    // A tile of zooms 15 and 14 is sent for a square the cells are only partly in: the project's part of it.
-    expect(sends(cells, 16, 32770, 32769)).toBe(true);
-    expect(sends(cells, 16, 32771, 32769)).toBe(false);
-    expect(sends(cells, 15, 16384, 16384)).toBe(true);
-    expect(sends(cells, 15, 16385, 16384)).toBe(true);
-    expect(sends(cells, 15, 16386, 16384)).toBe(false);
-    expect(sends(cells, 15, 16384, 16385)).toBe(false);
-    expect(sends(cells, 14, 8192, 8192)).toBe(true);
-    expect(sends(cells, 14, 8193, 8192)).toBe(false);
-    expect(sends(cells, 13, 4096, 4096)).toBe(true);
-    expect(sends(cells, 13, 4097, 4096)).toBe(false);
-    expect(sends(cells, 13, 4096, 4095)).toBe(false);
+    // A tile of zooms 15 and 14 is the project's for a square the cells are only partly in: the project's part of it.
+    expect(holds(cells, 16, 32770, 32769)).toBe(true);
+    expect(holds(cells, 16, 32771, 32769)).toBe(false);
+    expect(holds(cells, 15, 16384, 16384)).toBe(true);
+    expect(holds(cells, 15, 16385, 16384)).toBe(true);
+    expect(holds(cells, 15, 16386, 16384)).toBe(false);
+    expect(holds(cells, 15, 16384, 16385)).toBe(false);
+    expect(holds(cells, 14, 8192, 8192)).toBe(true);
+    expect(holds(cells, 14, 8193, 8192)).toBe(false);
+    expect(holds(cells, 13, 4096, 4096)).toBe(true);
+    expect(holds(cells, 13, 4097, 4096)).toBe(false);
+    expect(holds(cells, 13, 4096, 4095)).toBe(false);
     const m = emptyDocument(job);
     m.whole = [extent({ ...job, cells }, m)];
     expect(modelCells(m)).toEqual(cells);
@@ -133,17 +129,14 @@ describe("Agent projects", () => {
     expect(modelCells(m)).toBeUndefined();
   });
 
-  it("resumes the local draft, retains history, never consults the key and disambiguates multiple projects for the agent", async () => {
+  it("resumes the local draft, retains history, and disambiguates multiple projects for the agent", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
-    const network = vi.fn();
-    vi.stubGlobal("fetch", network);
     const f = await fresh();
     const opts = new Map([
-      ["local", "1"],
       ["road", job.name],
       ["at", at.slice().reverse().join(",")],
     ]);
-    await startRoad(f.root, opts, {}, local);
+    await startRoad(f.root, opts, {});
     const folder = await roadProject(f.root, new Map(), /^way-\d+$/);
     const files = new DiskFiles(folder!);
     const { model } = await loadJob(files);
@@ -155,89 +148,40 @@ describe("Agent projects", () => {
       ],
     });
     await saveModel(files, model);
-    await startRoad(f.root, opts, { model }, local);
+    await startRoad(f.root, opts, { model });
     expect((await loadJob(files)).model.roads[0]?.id).toBe("new");
     expect((await files.list("history/")).length).toBe(1);
-    await expect(startRoad(f.root, opts, { model: practice }, local)).rejects.toThrow(/exists/);
+    await expect(startRoad(f.root, opts, { model: practice })).rejects.toThrow(/exists/);
     await f.write("way-7/existing.json", "{}");
     await expect(roadProject(f.root, new Map(), /^way-\d+$/)).rejects.toThrow(/Name the intended project/);
     expect(await roadProject(f.root, new Map([["building", "way/7"]]), /^way/)).toBeNull();
     expect(await roadProject(f.root, new Map([["road", job.id]]), /^way/)).toBe(folder);
-    expect(network).not.toHaveBeenCalled();
   });
 
-  it("requires the original local source to attach to a map and invalidates its prior review", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ job: null })),
-    );
-    const f = await fresh(),
+  it("opens a project of an earlier generator without what it kept of the site", async () => {
+    const files = await fresh(),
       model = emptyDocument(job);
-    const opts = new Map([
-      ["road", job.name],
-      ["at", at.slice().reverse().join(",")],
-    ]);
-    const files = new DiskFiles(f.at(job.id));
     await projectFiles(files, job, model);
     await saveModel(files, model);
-    await files.write("review.json", "{}");
-    await expect(startRoad(f.root, opts, {}, local)).rejects.toThrow(/connect/);
-    await expect(startRoad(f.root, opts, { model: { ...model, id: "other" } }, local)).rejects.toThrow(/connect/);
-    await startRoad(f.root, opts, { model }, local);
-    expect((await loadJob(files)).job.site).toBe(local.site);
-    expect(await files.read("review.json")).toBeNull();
+    await files.write("project.json", JSON.stringify({ ...job, site: "https://example.invalid", version: "a".repeat(64) }));
+    expect((await loadJob(files)).job).toEqual(job);
   });
 
-  it("uses only the six nearest buildings to find photographs and keeps the same selection on import", async () => {
-    const files = await fresh();
-    await projectFiles(files, job, emptyDocument(job));
-    const features = Array.from({ length: 8 }, (_, i) => {
-      const x = 10 * (i + 1);
-      const ring = (
-        [
-          [x, 0],
-          [x + 4, 0],
-          [x + 4, 5],
-          [x, 5],
-          [x, 0],
-        ] as XY[]
-      ).map((p) => plane.place(...p));
-      return {
-        type: "Feature",
-        id: "way/" + (100 + i),
-        properties: { building: "yes" },
-        geometry: { type: "Polygon", coordinates: [ring] },
-      };
-    });
-    const tileCut = vi.fn(async () => ({ type: "FeatureCollection", features }));
-    const env = { files, tileCut } as unknown as Environment;
-    await roadPhotos(env, job);
-    const calls = tileCut.mock.calls.length;
-    const task = (await readJSON<ReferenceTask>(files, referencePath(job.id)))!;
-    const path = archiveAddress({ ...task.object!, outline: task.outline, tall: 5 });
-    expect(new URL(path, "https://test.invalid").searchParams.get("near")).toBe("way/100,way/101,way/102,way/103,way/104,way/105");
-    await roadPhotos(env, job);
-    expect(tileCut).toHaveBeenCalledTimes(calls);
-  });
-
-  it("moves a photo search along the road independently of the coverage polygon and keeps its imported photos", async () => {
+  it("keeps a photo given as a file as an observation, with its camera and whom it is owed to", async () => {
     const files = await fresh(),
       model = emptyDocument(job),
-      path = referencePath(job.id);
-    await projectFiles(files, job, model);
-    const old = (await readJSON<ReferenceTask>(files, path))!;
-    expect(old.outline).toHaveLength(4);
-    expect(plane.at(...old.outline[0]!)[0]).toBeCloseTo(-8);
-    await files.write(path, JSON.stringify({ ...old, imported: { "archive:1": 1 } }));
-    await files.write("references/lists/street.json", "{}");
-    await expect(focus(files, job, model, { focus: [400, 0], source: "archive" })).rejects.toThrow(/inside/);
-    await focus(files, job, model, { focus: [20, 30], source: "archive", height: 14 });
-    const next = (await readJSON<ReferenceTask>(files, path))!;
-    expect(next.imported).toEqual({ "archive:1": 1 });
-    expect(next.object!.lat).toBeCloseTo(plane.place(20, 30)[1]);
-    expect(next.top).toBe(14);
-    expect(await files.read("references/lists/street.json")).toBeNull();
+      imaging = nodeImaging();
+    await files.write("north.png", await imaging.encode(imaging.surface(40, 30), "image/png"));
+    const env = { files, imaging, photos: new PhotoStore(files, imaging), open: (path: string) => files.read(path) } as unknown as Environment;
+    await expect(importPhotos(env, job, model, {})).rejects.toThrow(/photos/);
+    const photo = { file: "north.png", at: [at[1], at[0]], heading: 20, author: "A", license: "CC0" };
+    expect(await importPhotos(env, job, model, { photos: [photo] })).toContain("photo-1");
+    expect(model.observations).toEqual([expect.objectContaining({ id: "photo-1", credit: "A, CC0" })]);
+    expect((await env.photos.all())[0]!.pose).toMatchObject({ id: 1, lat: at[1], lon: at[0], heading: 20 });
+    // The same picture again is the same photo.
+    await importPhotos(env, job, model, { photos: [{ ...photo, heading: 40 }] });
+    expect(model.observations).toHaveLength(1);
+    expect((await env.photos.all()).map((p) => p.pose.heading)).toEqual([40]);
   });
 });
 
@@ -268,7 +212,7 @@ describe("Survey and decoded coverage", () => {
     expect(() => fromGuide(ways[2]!, {})).toThrow(/height/);
     expect(classify({ highway: "path", bicycle: "designated" }).surface).toBe("cycle-lane");
     expect(classify({ tunnel: "yes", bridge: "yes" }).role).toBe("tunnel");
-    expect(() => guidesOf({ remark: "timeout", elements: [] }, model, job)).toThrow(/Incomplete/);
+    expect(() => guidesOf({ remark: "timeout", elements: [] }, model, job)).toThrow(/incomplete/);
     expect(
       trim(
         [
@@ -367,32 +311,17 @@ describe("Survey and decoded coverage", () => {
     expect(report.gaps.map((g) => g.guide)).toEqual(["main"]);
   });
 
-  it("reads the roads out of the map's own tiles for a connected project, and asks no other service", async () => {
+  it("asks for the roads as a file", async () => {
     const files = await fresh(),
-      model = emptyDocument(job),
-      asked: string[] = [];
-    const network = vi.fn();
-    vi.stubGlobal("fetch", network);
-    const house = { ...(main as object), id: "way/9", properties: { building: "yes" } };
-    const cut = async (tile: { x: number; y: number }) => {
-      asked.push(tile.x + "/" + tile.y);
-      return { type: "FeatureCollection" as const, features: [main, house] as never[] };
-    };
-    await expect(survey(files, job, model, { source: "map" }, cut)).rejects.toThrow(/local project/);
-    expect(asked).toEqual([]);
-    await survey(files, { ...job, site: "https://test.invalid" }, model, { source: "map" }, cut);
-    expect(asked.length).toBeGreaterThan(0);
-    expect(network).not.toHaveBeenCalled();
-    const data = await surveyOf(files, job, model);
-    expect(data.guides.map((g) => g.id)).toEqual(["main"]);
-    expect(model.observations?.at(-1)?.source).toMatch(/map/);
+      model = emptyDocument(job);
+    await expect(survey(files, job, model, { source: "map" })).rejects.toThrow(/--file data=FILE/);
   });
 
   it("persists observations and overlays the decoded markings on local imagery", async () => {
     const files = await fresh(),
       model = emptyDocument(job);
     const raw = { features: [main] };
-    await survey(files, job, model, { source: "Survey", data: raw }, async () => null);
+    await survey(files, job, model, { source: "Survey", data: raw });
     const data = await surveyOf(files, job, model);
     expect(data.guides).toHaveLength(1);
     trace(job, model, data, {});
@@ -420,30 +349,6 @@ describe("Survey and decoded coverage", () => {
 });
 
 describe("Ground markings and elevated structures", () => {
-  it("says at the first check what the site would refuse of the buildings a bridge stands for", () => {
-    const model = parseModel(structuredClone(span));
-    const at = model.origin,
-      here = { ...job, at, cells: boxAround(at), id: roadId(at) };
-    const ways = (from: number, count: number) => Array.from({ length: count }, (_, i) => `way/${from + i}`);
-    const part = (id: string) => model.bridges![0]!.parts.find((p) => p.id === id)!;
-    const problems = () => {
-      const { doc, built } = compile(here, model);
-      return claimProblems(doc, built.tiles);
-    };
-    part("first").replaces = ways(1, claimLimits.partBuildings);
-    expect(problems()).toEqual([]);
-    part("first").replaces = ways(1, claimLimits.partBuildings + 1);
-    expect(problems()).toEqual([expect.stringMatching(/first stands for 5 mapped buildings/)]);
-    part("first").replaces = ways(1, 1);
-    part("girder-left").replaces = ways(9, 1);
-    expect(problems()).toEqual([expect.stringMatching(/girder-left: only a tower or a pier/), expect.stringMatching(/girder-left is \d+\.\d m across/)]);
-    delete part("girder-left").replaces;
-    const tower = part("first");
-    if (tower.kind !== "tower") throw new Error("a tower");
-    tower.blocks[0]!.size = [claimLimits.partMetres + 6, 12];
-    expect(problems()).toEqual([expect.stringMatching(/first is 6\d\.\d m across/)]);
-  });
-
   it("recreates two opposite decks with clear arches and reduces the cables on distant tiles", () => {
     const model = parseModel(structuredClone(span));
     const at = model.origin;
@@ -617,7 +522,7 @@ describe("Ground markings and elevated structures", () => {
     expect(painted(model)).toMatchObject({ rows: most.marks + 1, issues: [] });
   });
 
-  it("measures complete bars through a tile seam, and sends the project's part of the tiles above", () => {
+  it("measures complete bars through a tile seam, and has the project's part of the tiles above", () => {
     const task = { ...job, cells: [32768, 32768, 32769, 32768] as const };
     const model = emptyDocument(task);
     const seam = plane.column(16, 32769);
@@ -660,57 +565,6 @@ describe("Ground markings and elevated structures", () => {
     expect(model.structures).toEqual([]);
   });
 
-  it("puts a connected road on the map by publish alone: a second finish sends nothing", async () => {
-    const files = await fresh(),
-      model = parseModel(structuredClone(practice));
-    delete model.training;
-    model.observations = [{ id: "seen", source: "Fixture" }];
-    const online = { ...job, site: "https://test.invalid" },
-      access = { site: online.site, key: "k" },
-      version = "a".repeat(64);
-    const imaging = nodeImaging(),
-      template = new URL("../src/roads/paint.html", import.meta.url);
-    const said = vi.spyOn(console, "log").mockImplementation(() => {});
-    let archive = new Uint8Array(),
-      marks: unknown = null;
-    const network = vi.fn(async (_: unknown, init?: RequestInit) => {
-      if (init?.method !== "POST") return Response.json({ version, archive: sha(archive), bytes: archive.length, tiles: readArchive(archive).size, marks });
-      const form = init.body as FormData;
-      archive = new Uint8Array(await (form.get("roads.pmtiles") as Blob).arrayBuffer());
-      marks = JSON.parse(await (form.get("marks.json") as Blob).text());
-      return Response.json({ version, map: "https://test.invalid/map/#road" });
-    });
-    vi.stubGlobal("fetch", network);
-    await projectFiles(files, online, model);
-    await saveModel(files, model);
-    const run = async (step: "finish" | "publish") => {
-      const active = await loadJob(files);
-      return finish(files, imaging, active.job, active.model, template, access, step);
-    };
-    await expect(run("publish")).rejects.toThrow(/No unchanged review/);
-    expect(await run("finish")).toBe(true);
-    expect(await run("finish")).toBe(true);
-    expect(network).not.toHaveBeenCalled();
-    expect(await run("publish")).toBe(true);
-    const posts = () => network.mock.calls.filter(([, init]) => init?.method === "POST");
-    expect(posts()).toHaveLength(1);
-    expect((await loadJob(files)).job.version).toBe(version);
-    // Its part of every tile of zooms 15 and 14 its cell is in went with it.
-    expect([...readArchive(archive).values()].map((bytes) => decodeRoadTile(bytes).zoom).sort()).toEqual([14, 15, 16]);
-    expect(said.mock.calls.flat().join("\n")).toMatch(/z14: 1 tiles, 1 of them the project's part of a tile with a limit by its share, peak \d+\/3500 triangles, bridge 0\/3000, shadow \d+\/6500/);
-    // A project reviewed and published by a generator that sent other tiles is built anew, unchanged, and sent again.
-    const now = await loadJob(files),
-      last = (await readJSON<{ source: string; map?: string }>(files, "review.json"))!;
-    expect(last.map).toBeTruthy();
-    await files.write("review.json", JSON.stringify({ ...last, source: sha(JSON.stringify([now.job, now.model])) }));
-    await expect(run("publish")).rejects.toThrow(/No unchanged review/);
-    expect(await run("finish")).toBe(true);
-    expect(posts()).toHaveLength(1);
-    expect(await run("publish")).toBe(true);
-    expect(posts()).toHaveLength(2);
-    expect((await readJSON<{ map?: string }>(files, "review.json"))!.map).toBeTruthy();
-  }, 40000);
-
   it("reviews a bridge with its tile of zoom 13: counted, drawn from above and packed as the archive's least zoom", async () => {
     const files = await fresh(),
       model = parseModel(structuredClone(span));
@@ -719,7 +573,7 @@ describe("Ground markings and elevated structures", () => {
     const said = vi.spyOn(console, "log").mockImplementation(() => {});
     await projectFiles(files, task, model);
     await saveModel(files, model);
-    expect(await finish(files, nodeImaging(), task, model, new URL("../src/roads/paint.html", import.meta.url), local, "check")).toBe(true);
+    expect(await finish(files, nodeImaging(), task, model, new URL("../src/roads/paint.html", import.meta.url), "check")).toBe(true);
     expect(said.mock.calls.flat().join("\n")).toMatch(/z13: 1 tiles of bridges alone, peak \d+\/12000 triangles in all, shadow \d+\/12000/);
     expect(await files.read("build/above-13.png")).not.toBeNull();
     const archive = (await files.read(archiveFile))!;
@@ -729,30 +583,28 @@ describe("Ground markings and elevated structures", () => {
     expect(report!.tiles.filter((t) => t.zoom === 13)).toEqual([expect.objectContaining({ missing: null })]);
   }, 15000);
 
-  it("invalidates review after an edit or archive change and never sends local work", async () => {
+  it("invalidates review after an edit or archive change, and accepts what was reviewed unchanged", async () => {
     const files = await fresh(),
       model = parseModel(structuredClone(practice));
     const imaging = nodeImaging(),
       template = new URL("../src/roads/paint.html", import.meta.url);
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    const network = vi.fn();
-    vi.stubGlobal("fetch", network);
+    const said = vi.spyOn(console, "log").mockImplementation(() => {});
     await projectFiles(files, job, model);
     await saveModel(files, model);
-    const run = async (retry = false) => {
+    const run = async () => {
       const active = await loadJob(files);
-      return finish(files, imaging, active.job, active.model, template, local, retry ? "upload" : "finish");
+      return finish(files, imaging, active.job, active.model, template);
     };
     expect(await run()).toBe(true);
-    await expect(run(true)).rejects.toThrow(/accept/);
+    // Its part of every tile of zooms 15 and 14 its cell is in is in it.
+    expect([...readArchive((await files.read(archiveFile))!).values()].map((bytes) => decodeRoadTile(bytes).zoom).sort()).toEqual([14, 15, 16]);
+    expect(said.mock.calls.flat().join("\n")).toMatch(/z14: 1 tiles, 1 of them the project's part of a tile with a limit by its share, peak \d+\/3500 triangles, bridge 0\/3000, shadow \d+\/6500/);
     await files.write(archiveFile, "modified");
-    await expect(run(true)).rejects.toThrow(/unchanged/);
     expect(await run()).toBe(true);
     expect(await readJSON(files, "review.json")).toMatchObject({ accepted: false });
     expect(await run()).toBe(true);
     expect(await readJSON(files, "review.json")).toMatchObject({ accepted: true });
     await saveModel(files, model);
     expect(await files.read("review.json")).toBeNull();
-    expect(network).not.toHaveBeenCalled();
   }, 40000);
 });

@@ -1,12 +1,11 @@
-// The plane, reviewed extent and site revision travel with the editable
-// description. Only a whole, surveyed cell can replace the flat base. A
-// project is sent with the whole pyramid of its cells: each cell's own tile,
-// and its part of every tile of the zooms above that its cells are in.
+// The plane and the reviewed extent travel with the editable description.
+// Only a whole, surveyed cell can replace the flat base. A project is built
+// with the whole pyramid of its cells: each cell's own tile, and its part of
+// every tile of the zooms above that its cells are in.
 import { createHash } from "node:crypto";
 import type { XY } from "../../roads/Curves.ts";
 import { type RoadDescription, readRoads } from "../../roads/Description.ts";
 import { Plane } from "../../roads/Plane.ts";
-import type { ReferenceTask } from "../../tools/References.ts";
 import type { DiskFiles } from "../Disk.ts";
 import { readJSON, writeJSON } from "../../project/Files.ts";
 
@@ -20,8 +19,6 @@ export interface Job {
   id: string;
   name: string;
   at: XY; // longitude, latitude
-  site: string | null;
-  version: string | null;
   cells: Rectangle; // west, north, east, south inclusive at zoom 16
 }
 export interface Observation {
@@ -39,8 +36,8 @@ export interface CoverageReview {
   exceptions?: { guide: string; reason: string }[];
 }
 /** The file as it is kept and edited. Its numbers may still be in their notes, `{is, status, by}`:
- * take a measure from `readRoads(model).road`, and write to this one. `training` marks a practice model, which no site takes. */
-export type Document = RoadDescription & { observations?: Observation[]; coverageReview?: CoverageReview; training?: boolean };
+ * take a measure from `readRoads(model).road`, and write to this one. */
+export type Document = RoadDescription & { observations?: Observation[]; coverageReview?: CoverageReview };
 
 /** What the tools note on the parts they make, so that a later run replaces its own work alone. The builder
  * does not read them: `generated` names the tool, `stripeSource` the guide a painted slot is of, and `kerbGroup`
@@ -126,9 +123,9 @@ export function outline(cells: Rectangle, p: Plane): XY[] {
 export function extent(job: Job, doc: Document): XY[] {
   return outline(job.cells, new Plane(...doc.origin));
 }
-/** Whether the project sends a tile: every tile of any zoom its cells are in. At the finest zoom that is a cell of
+/** Whether the project has a tile: every tile of any zoom its cells are in. At the finest zoom that is a cell of
  * its own, at zooms 15 and 14 its part of the tile, which the map joins with its neighbours', and at 13 its bridges. */
-export function sends(cells: Rectangle, z: number, x: number, y: number): boolean {
+export function holds(cells: Rectangle, z: number, x: number, y: number): boolean {
   const k = 2 ** (16 - z),
     [w, n, e, s] = cells;
   return x * k <= e && (x + 1) * k - 1 >= w && y * k <= s && (y + 1) * k - 1 >= n;
@@ -178,22 +175,6 @@ export function parseModel(given: unknown): Document {
   return model;
 }
 
-// Search around a landmark on the route. Treating a whole tile as one
-// building would look outside it for the facades of a city block.
-export function photoTarget(job: Job, at: XY = job.at, size = 16, height = 5) {
-  const plane = new Plane(...at),
-    d = size / 2;
-  const outline = (
-    [
-      [-d, -d],
-      [d, -d],
-      [d, d],
-      [-d, d],
-    ] as XY[]
-  ).map((p) => plane.place(...p));
-  return { object: { name: job.name, lon: at[0], lat: at[1] }, outline, top: height };
-}
-
 export async function projectFiles(files: DiskFiles, job: Job, model: Document) {
   checkCells(job.cells, job.at);
   const plane = new Plane(...model.origin),
@@ -203,16 +184,6 @@ export async function projectFiles(files: DiskFiles, job: Job, model: Document) 
     properties: { id: job.id, name: job.name, zoom: 16, cells: job.cells },
     geometry: { type: "Polygon", coordinates: [[...ring, ring[0]]] },
   });
-  const task: ReferenceTask = {
-    building: job.id,
-    ...photoTarget(job),
-    name: job.name,
-    asked: new Date().toISOString(),
-    done: false,
-  };
-  const reference = `references/${job.id}.json`;
-  const old = await readJSON<ReferenceTask>(files, reference);
-  await writeJSON(files, reference, { ...task, ...old, name: job.name });
   await writeJSON(files, jobFile, job);
 }
 export async function saveModel(files: DiskFiles, model: Document) {
@@ -223,7 +194,9 @@ export async function saveModel(files: DiskFiles, model: Document) {
   await files.remove("review.json");
 }
 export async function loadJob(files: DiskFiles) {
-  const job = await readJSON<Job>(files, jobFile);
+  const kept = await readJSON<Job>(files, jobFile);
+  // A project of an earlier generator has more in its file, of where it was published.
+  const job = kept && { id: kept.id, name: kept.name, at: kept.at, cells: kept.cells };
   if (!job || !roadFolder.test(job.id) || job.id !== roadId(job.at))
     throw new Error("No road project here. Run immersive start --road NAME --at latitude,longitude.");
   checkCells(job.cells, job.at);

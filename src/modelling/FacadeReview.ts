@@ -25,7 +25,7 @@ export function recordLook(work: Work, photo: BuildingPhoto, comparison = false)
   if (comparison) views[photo.id]!.compared = work.clock;
 }
 
-/** Give the same, actionable checklist on resuming a task and before publishing it. */
+/** Give the same, actionable checklist on resuming a task and before accepting it. */
 export function facadeReview(work: Work, photos: readonly BuildingPhoto[], evidence: FacadeEvidence) {
   const pending = [...evidence.pending];
   if (!work.above) pending.push("call view_above to check the roof and footprint");
@@ -55,7 +55,7 @@ export function facadeReview(work: Work, photos: readonly BuildingPhoto[], evide
   // is still insufficient evidence for its appearance from the street.
   if (!evidence.sides.some((s) => s.photos.length)) {
     const street = photos.filter((p) => p.lens !== "aerial");
-    if (!street.length) pending.push("find and import a street photo of this building before publishing");
+    if (!street.length) pending.push("find and import a street photo of this building");
     else if (evidence.sides.length) pending.push("no facade has a usable view: check view_photo and place_photo or import a matching street view");
     else if (!street.some((p) => compared.has(p.id))) pending.push("compare a street photo with render_view");
   }

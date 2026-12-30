@@ -2,8 +2,25 @@
 
 Use this tool for stylized, typical New York housing. The agent writes a
 recipe or derives designs from OpenStreetMap footprints, reviews the
-result and shows it in chat. All design commands work locally. For a
+result and shows it in chat. All commands work on this computer. For a
 portrait of a particular real building use the building workflow.
+
+## The map's data
+
+`nyc_block` and `nyc_area_survey` read the footprints, heights, streets and
+shops out of a file, OpenStreetMap's JSON or GeoJSON with ids `way/123`. Save
+one for the place first. For a block take 150 m more than its radius, for a
+district its bounding box and 200 m round it. An Overpass query for a box
+SOUTH,WEST,NORTH,EAST:
+
+```
+[out:json][bbox:40.7160,-73.9940,40.7211,-73.9867];
+(way[building];relation[building];way["building:part"];relation["building:part"];
+way[highway];nwr[shop];nwr[amenity];);out geom;
+```
+
+Credit [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+when sharing the results.
 
 ## Survey a district
 
@@ -12,27 +29,29 @@ courtyards, wings and stepped towers. Give a simple boundary in latitude,
 longitude order. The centre of each footprint's bounding box determines
 which district contains it. Keep the same name for later revisions.
 Replace the example coordinates with those of the requested district.
-A new survey on a finished street can return only protected buildings.
 
 ```sh
-./immersive nyc_area_survey '{"name":"east-side","boundary":[[40.7178,-73.9915],[40.7193,-73.9915],[40.7193,-73.9892],[40.7178,-73.9892]]}'
+./immersive nyc_area_survey '{"name":"east-side","boundary":[[40.7178,-73.9915],[40.7193,-73.9915],[40.7193,-73.9892],[40.7178,-73.9892]]}' --file osm=work/nyc/east-side.json
 ./immersive nyc_area '{"name":"east-side"}'
 ./immersive nyc_area_view '{"name":"east-side","at":[40.71854,-73.99028],"zoom":15,"radius":150}'
 ./immersive nyc_area_view '{"name":"east-side","at":[40.71854,-73.99028],"radius":80,"yaw":54,"pitch":24}'
-./immersive nyc_area_publish '{"name":"east-side","check":true}'
 ```
 
-Run `start` with the supplied key first. The survey saves complete OSM
-outlines, streets, public replacement marks and model reservations. A survey
-can intersect up to 128 source tiles at zoom 15. Use `refresh:true` to
-update cached data. Omit the boundary to reuse the saved polygon.
-The survey also fetches [NYC Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue)
-and [PLUTO](https://data.cityofnewyork.us/d/64uk-42ks) for construction
-year, use, height and floors. Use `city:false` for an OSM-only survey.
-Credit [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
-and NYC Open Data when sharing a survey based on both sources.
+The survey keeps the buildings and streets of the source tiles the boundary
+crosses, up to 128 of them at zoom 15. Omit the boundary to use the saved
+polygon with a new file. `keep` is a list of OSM ids to leave as they are:
+buildings with models of their own, for example. They and the rest of their
+building are left out.
 
-`nyc_area` builds the district offline. It chooses shared styles from
+The city's records are optional: JSON rows of
+[NYC Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue)
+(`the_geom,bin,construction_year,base_bbl,mappluto_bbl,height_roof`) as
+`--file city_buildings=FILE`, and of [PLUTO](https://data.cityofnewyork.us/d/64uk-42ks)
+(`bbl,address,yearbuilt,bldgclass,landuse,numfloors,histdist`) as `--file lots=FILE`.
+They give the construction year, use, height and floors. Without them the
+survey is of OSM alone. Credit NYC Open Data when it was used.
+
+`nyc_area` builds the district. It chooses shared styles from
 local evidence such as construction period, use, materials and dimensions.
 Check representative streets against photos, including the window rhythm,
 shops, fire escapes and rooflines. The styles are approximate. Update
@@ -45,8 +64,8 @@ grids give way to more contrast at 16 and street details at 17. The
 `detail` section of `coverage.json` counts buildings, triangles and bytes
 for the entire district at each zoom. A single view uses a subset of them.
 
-Keep `work/nyc/NAME.area/` together. Read `coverage.json` for protected
-and excluded objects and investigate missing source records before
+Keep `work/nyc/NAME.area/` together. Read `coverage.json` for kept
+and excluded objects and investigate missing outlines before
 claiming complete coverage. Use `buildings.json` to find a model, its
 OSM outlines, placement and style. The preview uses the finished tiles
 in `preview.tiles/`. Inspect both PNGs from each `nyc_area_view`.
@@ -54,40 +73,20 @@ Use `at` and a radius in metres up to 500, or `osm` such as
 `"way/250267807"` to isolate a surveyed building. Adjust `zoom` (15 to 17),
 `yaw` and `pitch` in degrees, `darkness` (0 to 1) and `size` (320 to 2048).
 
-The offline check compares each model against the preview at every
-exported zoom. Older five-level exports remain readable.
-Only after approval, publish the district and check it on the public map.
-
-```sh
-./immersive nyc_area_publish '{"name":"east-side"}'
-./immersive nyc_area_verify '{"name":"east-side"}'
-```
-
-The site validates bounded IMNA packets against the original geometry and
-checks ownership. Each packet carries full zoom pyramids. An interrupted
-upload can resume by repeating the same command. The public map switches
-only when every packet is present. Keep `map.receipt.json` for updates.
-The verification reads back all published model bytes and checks every
-replacement at zooms 15, 16 and 17. It writes `verified.json` and prints
-a map link. If caches are still updating, repeat verification after about
-20 seconds. Use `nyc_area_remove` with the name only on explicit request.
-
 ## Survey a block
 
 ```sh
-./immersive nyc_block '{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85,"limit":24,"size":1650,"viewer":"ru"}'
+./immersive nyc_block '{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85,"limit":24,"size":1650,"viewer":"ru"}' --file osm=work/nyc/williamsburg.json
 ./immersive nyc '{"name":"williamsburg","yaw":145,"pitch":32,"darkness":0.55}'
 ```
 
 Give a New York City centre in latitude, longitude order. The default radius
 is 65 m (10 to 300), the limit is 24 houses (1 to 48). To follow a single
-street, add its exact map name as `street`. The map's z15 buildings give
-footprints, heights and model marks. The road and POI layers give street
-directions and evidence of ground floor shops. Credit © OpenStreetMap
-contributors when sharing the results.
+street, add its exact map name as `street`. The streets of the file give the
+frontages, and its shops the evidence of ground floor shops. `keep` is a list
+of OSM ids no house is to be made of.
 
-The planner uses nearly rectangular lots without courtyards, other volumes
-or existing models. It picks an accessible street frontage, leaves space
+The planner uses nearly rectangular lots without courtyards or other volumes. It picks an accessible street frontage, leaves space
 at the edges and treats shared walls as party walls. Measured heights
 guide the floor count. The planner suggests shared facade recipes by width,
 height and street access. The OSM id gives a stable finish. A shop needs
@@ -106,13 +105,7 @@ The houses in the studies are approximate and have no map coordinates.
 | `examples/williamsburg-rows.nyc` | Six narrow lots with stoops, garden levels and fire escapes |
 | `examples/williamsburg-avenue.nyc` | Shops, a loft and newer apartment buildings on wider lots |
 
-After `start`, `nyc_references` looks up archive photos and selected OSM
-tags by exact building id. It writes local notes to `NAME.references.json`.
-Use `refresh:true` for a fresh lookup. An empty photo list means no matches,
-and `null` means no answer. The notes stay separate from the map project.
-
 ```sh
-./immersive nyc_references '{"name":"williamsburg"}'
 ./immersive nyc '{"name":"reviewed","from":"williamsburg","viewer":"ru"}' --file recipe=work/nyc/picked.nyc
 ```
 
@@ -127,65 +120,17 @@ dimensions, front centre and orientation. The project file associates each
 box with one OSM way or relation. A new survey of the same name replaces
 these files, so use a new name for a different study.
 
-## Place the block on the map
+## The block as the map draws it
 
-Build and inspect the block locally. The PNG, HTML viewer and GLBs work
-from this repository alone. To see the level of detail used by the map,
-render both sides with `mapDetail:true`. The offline publication check
-compares the recipe, survey and every finished cell in `NAME.tiles/`.
-It needs no key, writes no files and sends nothing.
+To see the level of detail used by the map, render both sides with
+`mapDetail:true`. `NAME.tiles/` has the finished building tiles.
 
 ```sh
 ./immersive nyc '{"name":"williamsburg","mapDetail":true,"yaw":-20,"pitch":18}'
 ./immersive nyc '{"name":"williamsburg","mapDetail":true,"yaw":145,"pitch":32}'
-./immersive nyc_publish '{"name":"williamsburg","check":true}'
 ```
 
-Only when asked to publish, use the key saved by `start`. Then verify
-the result against the public building tiles and give the person the
-map link. If the map cache is still catching up, retry `nyc_verify`
-after about 20 seconds. A failed verification does not trigger a write.
-
-```sh
-./immersive nyc_publish '{"name":"williamsburg"}'
-./immersive nyc_verify '{"name":"williamsburg"}'
-```
-
-The local generator compiles the surveyed buildings for every map zoom.
-The site receives finished geometry and the minimum placement data needed
-to check it. Recipes, local comments, reference photos and generator code
-stay on this computer. A new house style using the same rendering format
-needs only an update to ImmersiveMapModels. Older clients that send JSON
-recipes must update and rebuild locally before publishing.
-
-The binary IMNY v1 upload starts with `IMNY`, a little-endian uint32
-manifest length and a UTF-8 JSON manifest. It identifies the block, the
-OSM lots, their dimensions and orientation, and the size and address
-of each MVT fragment that follows. The entire upload fits in 16 MiB.
-The site validates geometry, ownership, original lots and existing models.
-An individual model takes precedence over a typical house.
-Every fragment is stored before the map switches to a new revision.
-
-Keep `NAME.map.receipt.json` for verification, updates and removal.
-The receipt identifies the exact submission by SHA-256. The next update
-includes the previous revision to protect against concurrent changes.
-Only when asked to remove a publication, use `nyc_remove` with the same
-name. The local project stays editable.
-
-Open the published block on a Mac from the Models repository.
-
-```sh
-../../Engines/ImmersiveMap/Tools/BuildingPreview/launch.sh "$PWD/work/nyc/williamsburg.tiles" --server
-```
-
-The launcher replaces the previous viewer and opens
-`work/nyc/williamsburg.server.app`. It reads the local tiles once to frame
-the views and identify the selected houses. The resulting app stores only
-the framing, name and selection. Swift loads each building tile from
-`/buildings/2/{z}/{x}/{y}.mvt`, the same source as the rest of the map.
-
-Command-Option-1 through Command-Option-7 move to the same view at zooms
-11 through 17. On the map, zooms 11 and 12 show whole blocks. From zoom 13
+On the map, zooms 11 and 12 show whole blocks. From zoom 13
 a house needs 4.5 square pixels for its roof and one short wall together,
 0.9 pixels across its shorter side and 1.1 pixels of height in a 512-pixel
 Mercator tile. A house below these limits stays in the block, without a
@@ -193,7 +138,7 @@ separate model or replacement mark. Zooms 15 through 17 include all
 houses. Closer views keep zoom 17.
 
 From zoom 15 every surveyed house keeps its place, including when more
-blocks are published in the same tile. The following detail budgets apply
+blocks share the same tile. The following detail budgets apply
 to individual block recipes. The triangle count includes every
 repetition, even for details that share the same mesh.
 
@@ -220,14 +165,6 @@ limits for these houses are 320,000 triangles, 65,536 placements and
 needed and allows for groups split by visibility. Visible tiles come
 first, nearest first within each group. If a tile no longer fits, its
 ordinary buildings remain visible. Independent landmarks keep drawing.
-
-Command-I toggles frame statistics. Command-6 starts or stops an 18-second
-flight from the overview to the street. Command-B hides or shows the
-selected models in the same tiles. Complete the route in both states to
-compare frames submitted to Metal. This compares drawing with the same
-source and cache. Changing the lighting, labels or window size resets the
-comparison. The viewer keeps the last sample visible while idle.
-A selection spanning multiple projects opens with statistics visible.
 
 ## Build and review
 
@@ -356,7 +293,7 @@ by default. Give 1 to 12 metres to leave space before a subsequent building.
 them and set `escape` to `"none"` on this style. A fire escape needs a
 continuous street wall. Round corners occur only on free ends.
 An optional `height` in metres (6 to 46) sets the roof height of a design
-with plausible floor heights. Surveyed boxes always use their site data.
+with plausible floor heights. Surveyed boxes always use their survey's data.
 
 ## Six local design views
 
@@ -447,10 +384,8 @@ await modelTiles.setLocalTiles(buildings: street)
 ```
 
 A plain `.tiles` study adds models, so choose open ground for a fictional
-street. For a surveyed block, use the local map-detail PNGs before
-publishing and the Swift launcher's `--server` mode afterwards to see
-the actual footprint replacements. Passing an empty array clears the
-controller's local tiles. Keep these files out of landmark finish, upload and publish.
+street. For a surveyed block, use the map-detail PNGs. Passing an empty
+array clears the controller's local tiles.
 
 ## Shared forms and surfaces
 

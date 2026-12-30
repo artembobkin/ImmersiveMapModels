@@ -1,4 +1,4 @@
-// The base map hides all its roads in each published square. Check the
+// The base map hides all its roads in each modelled square. Check the
 // packed tiles for omitted streets, including a viaduct above another road.
 // These probes are a second opinion. The agent still checks the full survey.
 import { constrainedDelaunay } from "../../generator/geometry/Triangulate.ts";

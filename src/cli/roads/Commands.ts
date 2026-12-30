@@ -1,13 +1,11 @@
-// The agent chooses the tools. The person can use the same prompt, key
-// and words for a street as for a building.
+// The agent chooses the tools. The person can use the same words for a
+// street as for a building.
 import { coverage, evidence } from "./Coverage.ts";
 import type { Environment } from "../../tools/Environment.ts";
-import { referenceToolNames, ReferenceTools } from "../../tools/References.ts";
 import type { ToolResult } from "../../tools/Content.ts";
 import { readRoads } from "../../roads/Description.ts";
 import { Plane } from "../../roads/Plane.ts";
 import { DiskFiles } from "../Disk.ts";
-import type { SiteAccess } from "../Host.ts";
 import { axes, crossing, edit, groups, lay, section } from "./Author.ts";
 import { suspend } from "./Suspension.ts";
 import { paintGround } from "./GroundPaint.ts";
@@ -26,14 +24,13 @@ import {
   type Rectangle,
 } from "./Job.ts";
 import { compile, discard, render } from "./Review.ts";
-import { finish, nextStep, published, steps, unpublish } from "./Publish.ts";
-import { addOrtho, focus, plan, roadPhotos, usePhotos } from "./References.ts";
+import { finish, nextStep, steps } from "./Finish.ts";
+import { addOrtho, importPhotos, plan } from "./References.ts";
 import { fromGuide, guideFile, summary, survey, surveyOf, trace } from "./Survey.ts";
 
 export async function roadCommand(
   folder: string,
   env: Environment,
-  access: SiteAccess,
   command: string,
   args: Args,
   template: URL,
@@ -42,7 +39,6 @@ export async function roadCommand(
   const files = new DiskFiles(folder);
   let { job, model } = await loadJob(files);
   const plane = new Plane(...model.origin);
-  if (job.site && (!access.key || job.site !== access.site)) throw new Error("Use start with this project's site and key.");
   const save = async (message: unknown) => {
     parseModel(model);
     await discard(files);
@@ -55,7 +51,7 @@ export async function roadCommand(
     const counts = groups.map((section) => `${section} ${model[section]?.length ?? 0}`);
     console.log(
       [
-        `${job.name}. Use --road ${job.id} on each command. ${job.site ?? "Local only, no publication."}`,
+        `${job.name}. Use --road ${job.id} on each command.`,
         `Source: ${files.at(shapeFile)}. Previous edits in history/. Ground at 0 m. Origin [lon,lat] ${JSON.stringify(model.origin)}.`,
         `Selected point ${JSON.stringify(clean(plane.at(...job.at)))}. z16 ${job.cells.join(",")}, corners [east,north] ${JSON.stringify(extent(job, model).map(clean))}.`,
         counts.join(", ") +
@@ -71,30 +67,10 @@ export async function roadCommand(
     );
     return true;
   }
-  if (command === "pull_roads") {
-    if (!job.site) throw new Error("A local model has no site revision.");
-    const fresh = await published(job.at);
-    if (fresh.job?.id !== job.id || !fresh.model) throw new Error("No such road project on this map.");
-    model = parseModel(fresh.model);
-    job = { ...fresh.job, site: job.site };
-    await projectFiles(files, job, model);
-    await files.remove(guideFile);
-    return save("Recovered the editable model. The previous local version is in history/.");
-  }
-  if (command === "remove_roads") {
-    // The local project stays as it is: only the map loses the roads.
-    if (!job.site) throw new Error("A local model is on no map.");
-    if (args["confirm"] !== true) throw new Error('This takes the roads off the map for everyone. Call it only when the person asked, with {"confirm": true}.');
-    const gone = await unpublish(job.at);
-    await projectFiles(files, { ...job, version: null }, model);
-    console.log(`${gone.name} is off the map. The flat streets and the buildings its bridges stood for are back. The local project is kept and can be published again.`);
-    return true;
-  }
   if (command === "set_extent") {
     const cells = args["cells"] as Rectangle;
     if (!Array.isArray(cells)) throw new Error("Give cells [west,north,east,south] at z16.");
     checkCells(cells, job.at);
-    if (job.site) await published(job.at, cells);
     job = { ...job, cells };
     model.whole = [];
     delete model.coverageReview;
@@ -108,13 +84,13 @@ export async function roadCommand(
     console.log(JSON.stringify(data.map((p) => (args["lonlat"] ? clean(plane.at(...coord(p))) : plane.place(...coord(p))))));
     return true;
   }
-  if (command === "survey") return save(await survey(files, job, model, args, (tile) => env.tileCut(tile)));
+  if (command === "survey") return save(await survey(files, job, model, args));
   if (command === "add_ortho") return save(await addOrtho(files, env.imaging, model, args));
   if (command === "view_survey") {
     console.log(await plan(files, env.imaging, job, model, args));
     return true;
   }
-  if (command === "use_photos" || command === "finish_references") return save(await usePhotos(env, job, model, args));
+  if (command === "import_photos") return save(await importPhotos(env, job, model, args));
   if (command === "view_photo") {
     const n = Number(args["photo"]);
     if (!Number.isInteger(n) || n < 1) throw new Error("Give photo number.");
@@ -124,14 +100,6 @@ export async function roadCommand(
       { content: [{ type: "image", data: Buffer.from(data).toString("base64"), mimeType: "image/jpeg" }], isError: false },
       folder,
     );
-    return true;
-  }
-  if (referenceToolNames.has(command)) {
-    if (!job.site) throw new Error("For a local task add_ortho or use a local survey. The photo archive needs a key.");
-    if (command === "search_references" && args["focus"] !== undefined) await focus(files, job, model, args);
-    if (command === "search_references" && args["source"] === "archive") await roadPhotos(env, job);
-    const content = await new ReferenceTools(env).call(command, args);
-    await show({ content, isError: false }, folder);
     return true;
   }
   if (command === "trace_ground") {
@@ -201,6 +169,6 @@ export async function roadCommand(
     return true;
   }
   const step = steps.find((s) => s === command);
-  if (step) return finish(files, env.imaging, job, model, template, access, step);
+  if (step) return finish(files, env.imaging, job, model, template, step);
   throw new Error("No such road command. See immersive road_help.");
 }

@@ -3,13 +3,15 @@
 
 import { attitudeOf } from "./Attitude.ts";
 
-export type SourcePose = { lat: number; lon: number; heading: number; attitude: [number, number, number, number]; fov: number | null; up?: number } | { error: string };
+export type SourcePose = { lat: number; lon: number; heading: number; attitude: [number, number, number, number]; fov: number | null } | { error: string };
 
-/** A pose worked out by the tools: where the camera stood and which way it looked. */
+/** Where a camera stood and which way it looked, with its tilt and its lens where they are known. */
 export interface PoseHint {
   lat: number;
   lon: number;
   heading: number;
+  pitch?: number;
+  fov?: number;
 }
 
 /** A camera at a place looking along a compass bearing, tilted up `pitch` degrees, its lens `fov` degrees across its longer side. */
@@ -19,10 +21,4 @@ export function headingPose(lat: number, lon: number, heading: number, pitch: nu
   const look: [number, number, number] = [Math.sin(b) * Math.cos(p), Math.cos(b) * Math.cos(p), Math.sin(p)];
   const h = Math.round((((heading % 360) + 360) % 360) * 10) / 10;
   return { lat, lon, heading: h, attitude: attitudeOf(look, height > width), fov: fov !== null && fov > 10 && fov < 170 ? Math.round(fov * 10) / 10 : null };
-}
-
-/** A camera looking straight down from `up` metres, `heading` where its picture's up looks: a few degrees short of down, so that it has a heading. */
-export function abovePose(lat: number, lon: number, heading: number, up: number, fov: number, width: number, height: number): SourcePose {
-  const b = (heading * Math.PI) / 180, p = (-87 * Math.PI) / 180;
-  return { lat, lon, heading: Math.round(heading * 10) / 10, attitude: attitudeOf([Math.sin(b) * Math.cos(p), Math.cos(b) * Math.cos(p), Math.sin(p)], height > width), fov, up };
 }

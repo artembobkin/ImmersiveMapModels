@@ -1,19 +1,15 @@
 # Roads, junctions and bridges
 
 This is a guide for the agent. The person describes a place and the result
-they want in ordinary language. Handle location, survey, format, review,
-corrections and publication yourself. The same prompt and key work across
-buildings, objects and roads. Never ask someone to choose a tool, tile,
-layer, or model type on the site. Ask about the actual place only when
-the request is genuinely ambiguous. Preserve requests for preview only.
+they want in ordinary language. Handle location, survey, format, review and
+corrections yourself. Never ask someone to choose a tool, tile, layer or
+model type. Ask about the actual place only when the request is genuinely
+ambiguous. Everything runs on this computer, from files you bring.
 
 ## Start in the generator
 
-For a connected project run the prompt's `./immersive start --key KEY`
-once. A local road preview can start with `--local` without any key. Locate the subject and
-its approaches. Preserve any `--site` on that command. Do not send the key to
-any other service. In PowerShell or cmd substitute `.\immersive.cmd` and
-use `--args a.json` for JSON arguments.
+Locate the subject and its approaches. In PowerShell or cmd substitute
+`.\immersive.cmd` and use `--args a.json` for JSON arguments.
 
 ```sh
 ./immersive start --road "Name" --at latitude,longitude
@@ -31,45 +27,35 @@ continuations and every other street in the cells being replaced.
 Every project carries the whole pyramid of its cells, one cell or sixty-four:
 the tile of each cell at zoom 16, its own part of every tile of zooms 15 and
 14 its cells are in, and at zoom 13 its bridges alone, simplified, with the
-base roads under them. The map joins the parts of neighbouring projects in
+base roads under them. A map joins the parts of neighbouring projects in
 one tile and hides its flat roads in the modelled cells only. A part holds
-nothing outside its project's cells. NEVER remove, merge or enlarge published
-projects to get the far zooms: they are there already. A part may have its
+nothing outside its project's cells. A part may have its
 share of the tile's triangles, by the cells it has there, and `check` says
 how each zoom stands to that.
 
 When the person asks for N road tiles or for an area, that means the whole
-pyramid for them. Make it. Tell the person what is on the map. Do not report
-which zooms exist, and do not hand the question of zooms back to the person.
+pyramid for them. Make it. Do not report which zooms exist, and do not hand the question of zooms back to the person.
 
-An existing site model comes back as editable source for its author. A
-new `start` leaves local edits intact. Drafts are in `work/road-X-Y/` with
+A new `start` leaves local edits intact. Drafts are in `work/road-X-Y/` with
 `aoi.geojson`, `project.json` and `model.road.json`. Keep that directory
 through corrections. The JSON is the source of truth. Run one command at a
 time. `history/` keeps prior versions of command edits.
 
 ## Establish the evidence
 
-1. Obtain the road network for the actual extent. `survey '{"source":"map"}'`
-   reads the roads the map has there, from the site, with the key. A local project gives a file.
-   For a city roadbed survey or a saved OSM extract use
+1. Obtain the road network for the actual extent and give it as a file: a city
+   roadbed survey or an OSM extract (Overpass: `way(around:300,LAT,LON)[highway];out geom;`).
    `survey '{"source":"city roadbeds","date":"YYYY-MM-DD","credit":"..."}' --file data=roads.geojson`.
    GeoJSON uses WGS84 [longitude,latitude] and properties such as `highway`,
    `area:highway` or `roadbed`. OSM JSON needs ways with geometry or their nodes.
-   Source files stay local. Inspect `survey.json` and `view_survey '{"names":true}'`.
+   Inspect `survey.json` and `view_survey '{"names":true}'`.
    Layer tags give order only. Omit tunnels and underground streets completely.
-2. Use `search_references` with `archive`, then `air`, `street` or `files` as
-   available. The first search looks around the selected point. The private
-   archive uses up to six nearby buildings to find candidate street photos.
-   They are assessed against the road. Check the actual view and date. To check a
-   different part of the road run `search_references '{"source":"archive","focus":[40,-20],"span":18,"height":8}'`
-   with local metres. Import your selections before changing the focus.
-   The shared photo tools call the sides of the search square facades.
-   Open the previews and `import_references`. Inspect
-   `review_reference_frames` before `finish_references` and `use_photos`.
-   A road needs coverage of the route, approaches, supports and junctions.
-   `view_photo '{"photo":1}'` shows an imported frame. Use photos to verify
-   levels, connections and what is hidden from above.
+2. Find photos of the route, approaches, supports and junctions, save them to
+   files, look at them and check their view and date. Then
+   `import_photos '{"photos":[{"file":"north.jpg","at":[lat,lon],"heading":20,"page":"...","author":"...","license":"...","note":"..."}]}'`.
+   `at` is where the camera stood and `heading` its compass bearing. Each is kept
+   as the observation `photo-1` and on. `view_photo '{"photo":1}'` shows one. Use
+   photos to verify levels, connections and what is hidden from above.
 3. Register a north-up Web Mercator orthophoto with
    `add_ortho '{"file":"above.jpg","id":"above","source":"...","credit":"...","date":"...","bounds":[west,south,east,north]}'`.
    Bounds are degrees, measured at outer image edges. Inspect with
@@ -139,11 +125,10 @@ converts back. Use the reported corners to check every tile seam.
   and lines together. Check centre markings across tile boundaries. Use
   simple readable towers, substantial cables with a few suspenders, and
   suppress detail at smaller scales. Only a tower or a pier of a bridge can
-  claim a building, by its actual mapped OSM id, in `replaces`: 4 buildings a
-  support at most, 16 in a project, and such a support no more than 60 m across
-  from east to west and from north to south. `check` says so before the site does.
+  stand for a building of the map, by its actual OSM id, in `replaces`. Keep it to
+  the few buildings a support really stands on.
 
-## Review and deliver
+## Review and finish
 
 Open every printed picture. `view_above`, `view_zoom '{"zoom":15}'` (13 to 16) and
 `render_view '{"eye":[55,-80,30],"look":[0,0,5],"field":42}'` render the
@@ -178,41 +163,29 @@ alignment, appearance and omissions yourself. Correct the model and repeat.
 
 When returning to a project use `get_task` to see exactly what the next
 `finish` would do. Use `render_view` to show the model again without
-changing its review. `finish` builds and shows the proposed revision, and never sends anything. After inspecting
-it, when the person has asked for publication, call `publish`. It takes the reviewed revision alone, unchanged, and
-sends only the editable description, PMTiles and bridge replacements with
-the place and revision. The CLI reads back the published revision, archive hash,
-size, tile count and bridge replacements. Give the person the verified map link and material
-uncertainties. For a preview request give the views in chat and wait for a
-publication request. A changed model or archive requires fresh review.
-`upload` retries an accepted submission. If a newer revision exists, save
-local changes, `pull_roads`, merge and review again. Respect another author's
-project. Never upload the whole work directory, private images or key.
-`remove_roads` with `{"confirm": true}` takes the published project off the
-map, for its author. Call it only when the person asks to remove the roads.
-The local project stays and can be published again.
+changing its review. `finish` builds and shows the proposed revision. After
+inspecting it, call `finish` again with nothing changed: the revision is
+accepted. A changed model or archive requires fresh review. Give the person
+the views, the finished files and material uncertainties:
 
-A project published by an earlier generator has no parts of zooms 15 and 14
-on the map. Bring it up to date with `finish` and then `publish`, the model
-unchanged: `finish` sees that its review is of the old tiles and builds anew.
+- `build/roads.pmtiles`, the road tiles of every zoom;
+- `build/marks.json` and `build/replaces.json`, the buildings of the map its
+  bridges stand for;
+- `model.road.json`, the editable source.
 
-## Rehearse without a site
+## Rehearse
 
 ```sh
-./immersive start --local --road "Practice junction" --at -0.002746582,0.002746582 --file model=examples/junction.road.json
+./immersive start --road "Practice junction" --at -0.002746582,0.002746582 --file model=examples/junction.road.json
 ./immersive get_task --road road-32768-32768
 ./immersive finish --road road-32768-32768
 ```
 
 This synthetic exercise has a raised bend, supports, lanes, a crossing and
-two stop lines. To check the bridge workflow try a second local example.
+two stop lines. To check the bridge workflow try a second example.
 
 ```sh
-./immersive start --local --road "Practice span" --at -0.002746582,0.013732910 --file model=examples/suspension.road.json
+./immersive start --road "Practice span" --at -0.002746582,0.013732910 --file model=examples/suspension.road.json
 ./immersive render_view '{"eye":[-230,-53,39],"look":[-102,0,24],"field":36}' --road road-32770-32768
 ./immersive finish --road road-32770-32768
 ```
-
-Both examples stay local. For a real local draft, connect deliberately
-with the original point, a valid key and `--file model=work/road-X-Y/model.road.json`
-on `start --road`. Review the connected revision before publication.

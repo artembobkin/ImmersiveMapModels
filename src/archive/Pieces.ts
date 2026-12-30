@@ -1,6 +1,6 @@
 // A landmark's pieces: each level of its model baked, when the model is accepted,
 // into a model tile of the engine's format holding it alone, of the archive tile its middle lies in at
-// that level's zoom (high 16, medium 15, low 14, z13 13). The server puts the archive's tiles together
+// that level's zoom (high 16, medium 15, low 14, z13 13). The archive's tiles are put together
 // from them (`PieceTile.ts`) without building anything again.
 //
 // A level is read as the tile build read a model: each face its palette colour, the corners on a

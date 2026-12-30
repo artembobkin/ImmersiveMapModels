@@ -1,7 +1,6 @@
-// A project's files: read, written, listed and removed by path, through
-// the backend's API (`ApiFiles`, kept in S3 by the server), or in memory
-// for the tests (`MemoryFiles`). Every part of the page that touches the
-// project goes through this one interface, with paths in the macOS
+// A project's files: read, written, listed and removed by path, in a folder
+// on this computer (`DiskFiles`), or in memory for the tests (`MemoryFiles`).
+// All that touches the project goes through this one interface, with paths in the macOS
 // editor's data folder layout.
 
 export interface FileEntry {
@@ -56,7 +55,7 @@ export async function writeJSON(files: Files, path: string, value: unknown): Pro
   await files.write(path, stableJSON(value), "application/json");
 }
 
-/** Whether a path is one the server takes: relative, no empty, "." or ".." parts. */
+/** Whether a path is one of a project: relative, no empty, "." or ".." parts. */
 function isPath(path: string): boolean {
   if (path === "" || path.startsWith("/") || path.includes("\\")) return false;
   const parts = path.replace(/\/$/, "").split("/");

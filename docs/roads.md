@@ -10,9 +10,9 @@ npx tsx src/roads/main.ts FILE.road.json OUT [trial] [paint] [cells=WEST,NORTH,E
 npx tsx src/roads/join.ts OUT FOLDER...   # several built folders in one archive
 ```
 
-With `cells`, tiles of zoom 16, it builds what a project of those cells is sent with: see [Pieces](#pieces).
+With `cells`, tiles of zoom 16, it builds what a project of those cells is made of: see [Pieces](#pieces).
 
-`OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. These low-level commands work locally. The agent publishes a reviewed revision with `./immersive finish`. With `trial` it builds what it would refuse for lying over another road, to be looked at and weighed, and
+`OUT` gets `roads.pmtiles`, every tile by itself in `tiles`, `report.json`, and pictures of what was read back from the tiles. The agent reviews and accepts a revision with `./immersive finish`. With `trial` it builds what it would refuse for lying over another road, to be looked at and weighed, and
 withholds the archive on those failures.
 
 ## Review the paint before opening the map
@@ -205,7 +205,7 @@ alone: see [Bridges](#bridges).
 
 ## Pieces
 
-A project has a rectangle of cells, tiles of zoom 16, and is sent with every tile its cells are in. At zoom 16 that is a
+A project has a rectangle of cells, tiles of zoom 16, and has every tile its cells are in. At zoom 16 that is a
 whole tile for each cell. At zooms 15 and 14 it is the project's piece of the tile: an ordinary tile in that tile's
 coordinates, with what lies in the project's own cells and nothing else. The map puts the pieces of all the projects of
 one square together, and hides its own roads in the cells that have a piece. So a project of one cell has its roads at

@@ -3,12 +3,10 @@
 // map's data round it.
 
 import type { Imaging } from "../imaging/Images.ts";
-import type { TileKey } from "../map/TileGrid.ts";
 import type { FeatureCollection } from "../osm/TileOsm.ts";
 import type { PhotoStore } from "../photos/PhotoStore.ts";
 import type { Files } from "../project/Files.ts";
 import type { ModelRenderer } from "../render/GpuRenderer.ts";
-import type { FoundReferences } from "./FoundStore.ts";
 
 export interface Environment {
   files: Files;
@@ -16,8 +14,8 @@ export interface Environment {
   /** The GPU renderer, null without one. */
   renderer(): Promise<ModelRenderer>;
   photos: PhotoStore;
-  /** A tile's OSM cut as the site gives it. */
-  tileCut(tile: TileKey): Promise<FeatureCollection | null>;
-  /** What was decided of the photos found before. */
-  foundReferences: FoundReferences;
+  /** The map's data the project was begun with; null when it was given none. */
+  map(): Promise<FeatureCollection | null>;
+  /** A file the agent names, anywhere on this computer. */
+  open(path: string): Promise<Uint8Array>;
 }

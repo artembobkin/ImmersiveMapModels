@@ -233,7 +233,7 @@ export function readStreet(source: string, surveyed = false): Lot[] {
         depth() { lot.depth = number(8, 32); },
         floors() { lot.floors = number(2, 10, true); },
         height() {
-          if (surveyed) fail("a surveyed box keeps its site's height");
+          if (surveyed) fail("a surveyed box keeps its survey's height");
           lot.height = number(6, 46);
         },
         gap() { lot.gap = number(0, 12); },

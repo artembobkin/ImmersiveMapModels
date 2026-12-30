@@ -1,15 +1,13 @@
 // The whole way of a building on this computer, as an agent goes it: the
 // generator copied to a new folder as a clone has it, its command run there
-// (which fetches what it lacks), a building begun, modelled, drawn beside
-// photos and accepted. The site is a small one of this test's own.
+// (which fetches what it lacks), a building begun from a file of the map's
+// data, modelled, drawn beside photos given as files and accepted.
 //
 //   node test/smoke.mjs [folder for the pictures]
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -17,48 +15,15 @@ const root = resolve(import.meta.dirname, ".."), windows = process.platform === 
 // A space in the path, as in many a person's folders.
 const place = await mkdtemp(join(tmpdir(), "immersive ")), here = join(place, "models");
 const lon = 12.4, lat = 41.9, id = "way/7", side = 1.5e-4, tall = 15;
-// The object's: the tile of the place and the site's name of it.
-const tile = [Math.floor(((lon + 180) / 360) * 2 ** 15), Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 15)], slugOf = (name) => `${name.toLowerCase().replace(" ", "-")}-at-4190000n-1240000e`;
-
-const sent = [], lengths = [], batch = "0123456789abcdef0123456789abcdef";
-const site = createServer((request, response) => {
-  const { pathname } = new URL(request.url, "http://localhost"), chunks = [];
-  const answer = (status, body) => response.writeHead(status, { "Content-Type": "application/json", Connection: "close" }).end(JSON.stringify(body));
-  request.on("data", (c) => chunks.push(c)).on("end", () => {
-    if (request.headers.authorization !== "Bearer smoke") answer(401, { error: "no key" });
-    else if (pathname === "/api/generator/nyc") {
-      assert.equal(request.method, "POST");
-      assert.equal(request.headers["content-type"], "application/octet-stream");
-      const bytes = Buffer.concat(chunks);
-      assert.equal(bytes.subarray(0, 4).toString(), "IMNY");
-      const end = 8 + bytes.readUInt32LE(4), header = JSON.parse(bytes.subarray(8, end));
-      const { name, target, houses, cells } = header;
-      assert.equal(name, "portion");
-      assert.equal(houses.length, 1);
-      assert.equal(cells.reduce((sum, cell) => sum + cell.bytes, end), bytes.length);
-      assert(!bytes.includes("Sample Street") && !bytes.includes("rowhouse") && !bytes.includes("modern"));
-      answer(200, { name, target, revision: createHash("sha256").update(bytes).digest("hex"),
-        buildings: houses.length, tiles: cells.length, template: "https://tiles.immersivemap.dev/buildings/2/{z}/{x}/{y}.mvt" });
-    }
-    else if (pathname === "/api/generator/modelled") answer(200, {});
-    else if (pathname === "/api/generator/object") {
-      const slug = slugOf(new URL(request.url, "http://localhost").searchParams.get("name"));
-      answer(200, { tile: `15/${tile.join("/")}`, slug, id: `${tile.join("-")}-${slug}`, centre: [lon, lat], reach: 250 });
-    }
-    else if (pathname.startsWith("/api/generator/osm/tiles/")) {
-      const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => [lon + x * side, lat + y * side]);
-      answer(200, { type: "FeatureCollection", features: [{ type: "Feature", id, properties: { building: "yes", name: "Town hall", height: String(tall) }, geometry: { type: "Polygon", coordinates: [ring] } }] });
-    } else if (pathname === "/api/generator/models") {
-      sent.push(Buffer.concat(chunks));
-      lengths.push(Number(request.headers["content-length"]));
-      answer(200, { map: "https://example.com/map/#way/7" });
-    } else if (pathname === "/api/generator/batches") answer(200, request.method === "POST" ? { batch, buildings: 1, size: 50 } : { size: 50 });
-    else if (pathname === `/api/generator/batches/${batch}`) answer(200, { batch, buildings: 1, sent: sent.length > 1 ? [id] : [], refused: [], left: sent.length > 1 ? [] : [id] });
-    else answer(404, { error: "not here" });
-  });
-});
-await new Promise((done) => site.listen(0, "127.0.0.1", done));
-const address = `http://127.0.0.1:${site.address().port}`;
+// The object's folder: the tile of its place, its name and the place.
+const tile = [Math.floor(((lon + 180) / 360) * 2 ** 15), Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 15)];
+const folderOf = (name) => `object-${tile.join("-")}-${name.toLowerCase().replace(" ", "-")}-at-4190000n-1240000e`;
+const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => ({ lon: lon + x * side, lat: lat + y * side }));
+const mapData = join(place, "map.json"), osm = ["--file", `osm=${mapData}`];
+await writeFile(mapData, JSON.stringify({ elements: [
+  { type: "way", id: 7, tags: { building: "yes", name: "Town hall", height: String(tall) }, geometry: ring },
+  { type: "way", id: 8, tags: { highway: "residential", name: "Market Street" }, geometry: [-1, 1].map((x) => ({ lon: lon + x * 1e-3, lat: lat - 3e-4 })) },
+] }));
 
 let count = 0;
 /** One command run as a shell runs it, its JSON given by a file. */
@@ -99,8 +64,7 @@ try {
   // Two first runs at once share one download.
   for (const { status, words } of await Promise.all([run("help"), run("help")])) assert.ok(status === 0 && words.includes("render_view"), words);
 
-  // Local NYC designs are available before start, need no account and
-  // leave neither an active landmark nor a publishable building.
+  // NYC designs are available before start and leave no active landmark.
   const nyc = join(here, "work", "nyc"), sample = "recipe=" + join(root, "examples", "brooklyn.nyc");
   await ok("nyc_help", null, /New York house recipes/);
   await ok("nyc", { name: "block", check: true }, /No files written/, "--file", sample);
@@ -147,49 +111,42 @@ try {
     { version: 1, name: "portion", at, bearing, sites: { w7: site }, recipe: subset.recipe });
   assert.equal(await readFile(join(nyc, "surveyed.project.json"), "utf8"), JSON.stringify(survey));
 
-  await ok("nyc_publish", { name: "portion", check: true }, /Nothing sent/);
-  await ok("start", null, /is begun in/, "--site", address, "--key", "smoke", "--building", id, "--at", `${lat},${lon}`);
-  await ok("nyc_publish", { name: "portion" }, /portion on map/);
-  assert.equal(JSON.parse(await readFile(join(nyc, "portion.map.receipt.json"), "utf8")).buildings, 1);
-  await ok("nyc_references", { name: "surveyed" }, /Local references/);
-  const notes = JSON.parse(await readFile(join(nyc, "surveyed.references.json"), "utf8"));
-  assert.equal(notes.w7.tags.name, "Town hall");
-  assert.equal(notes.w8.tags, null);
-  await ok("find", { at: [lat, lon] }, /Town hall/);
+  assert.match((await run("find", { at: [lat, lon] })).words, /--file osm=map\.json/);
+  await ok("find", { at: [lat, lon] }, /way\/7 "Town hall"/, ...osm);
+  assert.match((await run("start", null, "--building", id, "--at", `${lat},${lon}`)).words, /--file osm=map\.json/);
+  await ok("start", null, /is begun in/, "--building", id, "--at", `${lat},${lon}`, ...osm);
+  await ok("start", null, /was begun before/, "--building", id, "--at", `${lat},${lon}`);
   const wrong = await run("view_photo", null, "{photo: 1}");
   assert.equal(wrong.status, 1);
   assert.match(wrong.words, /--args/);
 
-  // A photo from each side, as an import leaves them.
+  // A photo from each side, of a colour of its own at one corner: the same file twice is one photo.
   // Drawn by a process of its own: Windows deletes no library that is loaded.
-  const drawn = execFileSync(process.execPath, ["-e", `
-    const { createCanvas } = require("@napi-rs/canvas"), canvas = createCanvas(600, 800), pen = canvas.getContext("2d");
-    pen.fillStyle = "#88aacc"; pen.fillRect(0, 0, 600, 800);
-    pen.fillStyle = "#ccbb99"; pen.fillRect(100, 250, 400, 400);
-    process.stdout.write(canvas.toBuffer("image/jpeg").toString("base64"));`], { cwd: join(here, "dist", "cli"), encoding: "utf8" });
-  const photos = [0, 90, 180, 270].map((heading, i) => {
-    const a = ((270 - heading) * Math.PI) / 360, h = (heading * Math.PI) / 180, far = 45;
-    return {
-      pose: { id: i + 1, lat: lat - (Math.cos(h) * far) / 110_574, lon: lon - (Math.sin(h) * far) / (Math.cos((lat * Math.PI) / 180) * 111_320), heading, headingAccuracy: null, accuracy: null,
-        attitude: [Math.cos(a), Math.cos(a), Math.sin(a), Math.sin(a)].map((v) => v * Math.SQRT1_2), fov: 60, lens: null, width: 600, height: 800 },
-      source: "street", sourceId: `k:${i + 1}`, taken: 1.7e9, author: "A", license: "CC0", link: "https://example.com",
-    };
-  });
-  /** The photos put in the folder of what is begun, its search done. */
-  async function photographed(name) {
-    const folder = join(here, "work", name);
-    await mkdir(join(folder, "photos"), { recursive: true });
-    await writeFile(join(folder, "photos", "photos.json"), JSON.stringify({ photos }));
-    for (const { pose } of photos) for (const size of ["view", "full"]) await writeFile(join(folder, "photos", `${pose.id}.${size}`), Buffer.from(drawn, "base64"));
-    const search = join(folder, "references", `${name}.json`);
-    await writeFile(search, JSON.stringify({ ...JSON.parse(await readFile(search, "utf8")), done: true, archive: true, checked: [1, 2, 3, 4], imported: Object.fromEntries(photos.map((p) => [`street:${p.sourceId}`, p.pose.id])) }));
-    return folder;
+  execFileSync(process.execPath, ["-e", `
+    const { createCanvas } = require("@napi-rs/canvas"), { writeFileSync } = require("node:fs"), { join } = require("node:path");
+    for (const [i, side] of ["south", "west", "north", "east", "above"].entries()) {
+      const canvas = createCanvas(600, 800), pen = canvas.getContext("2d");
+      pen.fillStyle = "#88aacc"; pen.fillRect(0, 0, 600, 800);
+      pen.fillStyle = "#ccbb99"; pen.fillRect(100, 250, 400, 400);
+      pen.fillStyle = "#0000" + i + "0"; pen.fillRect(0, 0, 40, 40);
+      writeFileSync(join(process.argv[1], side + ".jpg"), canvas.toBuffer("image/jpeg"));
+    }`, place], { cwd: join(here, "dist", "cli") });
+  const far = 45 / 110_574, east = far / Math.cos((lat * Math.PI) / 180);
+  const photos = [["south", -far, 0], ["west", 0, -east], ["north", far, 0], ["east", 0, east]].map(([from, up, right]) => (
+    { file: join(place, `${from}.jpg`), facades: [`${from}-facade`], at: [lat + up, lon + right], fov: 60, author: "A", license: "CC0", page: "https://example.com" }));
+  /** The photos given to what is begun, looked at and set about it. */
+  async function photographed(...which) {
+    await ok("import_photos", { photos }, /4 imported[^]*Every side has a photo/, ...which);
+    await ok("review_reference_frames", null, /PICTURE/, ...which);
+    await ok("finish_references", { note: "all four sides" }, /Done: 4 photos/, ...which);
+    await ok("use_photos", null, /4 photos/, ...which);
   }
-  const folder = await photographed("way-7");
-
-  await ok("use_photos", null, /4 photos/);
+  const folder = join(here, "work", "way-7");
+  await photographed();
   await ok("get_task", null, /Town hall/);
-  await ok("view_above", null);
+  await ok("view_above", null, /No picture from above was given/);
+  await ok("add_ortho", { file: join(place, "above.jpg"), bounds: [lon - 4e-4, lat - 4e-4, lon + 4e-4, lat + 4e-4], credit: "A" }, /is kept/);
+  await ok("view_above", null, /from straight above[^]*PICTURE[^]*PICTURE/);
   // The photo's wall is a colour of the palette's. A bright one is not, and is made.
   await ok("photo_colour", { photo: 1, box: [0.3, 0.4, 0.7, 0.7] }, /is #C[0-9A-F]B[0-9A-F]9[0-9A-F]/);
   await ok("add_colour", { name: "orange_panel", colour: "#C8602E", photo: 1 }, /lm_own_orange_panel #C8602E is made/);
@@ -202,26 +159,18 @@ try {
   }
   await ok("view_zoom", { zoom: 14, night: true }, /PICTURE/);
   await ok("finish", null, /look at the whole model/);
-  await ok("finish", null, /On the public map: https:\/\/example\.com/);
-  assert.equal(sent.length, 1);
-  assert.ok(sent[0].length > 10_000 && sent[0].includes("glTF"), "the model sent is empty");
-  // The same finished model again, as one of many: once, however often it is asked for.
-  await ok("publish", { check: true }, /1 finished models[^]*Nothing was sent/);
-  assert.equal(sent.length, 1);
-  await ok("publish", null, /1\/1 way\/7 "Town hall": https:\/\/example\.com[^]*1 sent now, 0 before/);
-  await ok("publish", null, /0 sent now, 1 before/);
-  assert.equal(sent.length, 2);
-  assert.ok(sent[1].includes(batch), "the batch is not named");
-  assert.deepEqual(lengths, sent.map((b) => b.length), "a model comes without its length");
+  const model = /finished model is in (.*): model\.glb/.exec(await ok("finish", null, /^Accepted/))[1];
+  const glb = await readFile(join(model, "model.glb"));
+  assert.ok(glb.length > 10_000 && glb.includes("glTF"), "the model is empty");
+  assert.ok(glb.includes("lm_own_orange_panel"), "the building's own colour is not in the model");
+  assert.deepEqual((await readdir(join(model, "pieces"))).length, 4);
   const shown = join(folder, "shown"), pictures = await readdir(shown);
   assert.ok(pictures.length >= 14, `only ${pictures.length} pictures`);
-  assert.ok(sent[0].includes("lm_own_orange_panel"), "the building's own colour is not in the model sent");
 
   // An object that is no building, on the same photos: bare walls and no windows are right for it, reaching too far is not.
   await ok("start", null, /an object that is no building/, "--object", "Column", "--at", `${lat},${lon}`, "--size", "24x24x15");
-  const column = `object-${tile.join("-")}-${slugOf("Column")}`, its = ["--building", column];
-  await photographed(column);
-  await ok("use_photos", null, /4 photos/, ...its);
+  const its = ["--building", folderOf("Column")];
+  await photographed(...its);
   await ok("get_task", null, /THE OBJECT: Column/, ...its);
   await ok("view_above", null, null, ...its);
   for (const [reach, said] of [[260, /reaches 260 m/], [10, /PICTURE/]]) {
@@ -233,38 +182,29 @@ try {
     await ok("render_view", { photo }, /PICTURE/, ...its);
   }
   await ok("finish", null, /look at the whole model/, ...its);
-  await ok("finish", null, /On the public map/, ...its);
-  const fields = sent[2].toString("latin1");
-  assert.match(fields, /name="object"\r\n\r\nColumn\r\n/);
-  assert.ok(!fields.includes('name="building"'), "an object is sent as a building");
-  assert.ok(!fields.includes("z13"), "an object is sent with a model of zoom 13");
+  assert.match(await ok("finish", null, /^Accepted/, ...its), /object-/);
 
   // One that the person makes up: from their words, with no photo.
   await ok("start", null, /a thing made up/, "--object", "Red whale", "--at", `${lat},${lon}`, "--size", "24x12x9", "--described", "a red whale");
-  const whale = ["--building", `object-${tile.join("-")}-${slugOf("Red whale")}`];
+  const whale = ["--building", folderOf("Red whale")];
   await ok("get_task", null, /"a red whale"/, ...whale);
   await ok("view_above", null, null, ...whale);
   await ok("set_part", { name: "whale", zoom: 13 }, /PICTURE/, "--file", `code=${code}`, ...whale);
   await ok("finish", null, /look at the whole model/, ...whale);
-  await ok("finish", null, /On the public map/, ...whale);
+  await ok("finish", null, /^Accepted/, ...whale);
 
-  // In the same checkout the agent can review a road without changing
-  // a building, sending a practice model or losing the building key.
-  const road = ["--road", "road-32768-32768"], before = sent.length;
+  // In the same checkout the agent can review a road without changing a building.
+  const road = ["--road", "road-32768-32768"];
   await ok("road_help", null, /trace_ground/);
-  await ok("start", null, /road-32768-32768/, "--local", "--road", "Practice junction", "--at", "-0.002746582,0.002746582", "--file", "model=" + join(root, "examples", "junction.road.json"));
-  await ok("get_task", null, /Local only/, ...road);
+  await ok("start", null, /road-32768-32768/, "--road", "Practice junction", "--at", "-0.002746582,0.002746582", "--file", "model=" + join(root, "examples", "junction.road.json"));
+  await ok("get_task", null, /Practice junction/, ...road);
   await ok("check", null, /0 paint issues/, ...road);
   await ok("finish", null, /second finish/, ...road);
-  await ok("finish", null, /Accepted locally/, ...road);
-  assert.equal((await run("upload", null, ...road)).status, 1);
-  assert.equal(sent.length, before);
+  await ok("finish", null, /^Accepted/, ...road);
   await ok("get_task", null, /"a red whale"/, ...whale);
 
   if (process.argv[2]) await cp(shown, resolve(process.argv[2]), { recursive: true });
-  console.log(`All of it works on ${process.platform} ${process.arch}: ${pictures.length} pictures, a model of ${Math.round(sent[0].length / 1024)} KB sent.`);
+  console.log(`All of it works on ${process.platform} ${process.arch}: ${pictures.length} pictures, a model of ${Math.round(glb.length / 1024)} KB.`);
 } finally {
-  site.closeAllConnections();
-  site.close();
   await rm(place, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
 }

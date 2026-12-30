@@ -5,11 +5,9 @@ import { Plane } from "../../roads/Plane.ts";
 import { paintTile } from "../../roads/Paint.ts";
 import { readJSON, writeJSON } from "../../project/Files.ts";
 import type { Environment } from "../../tools/Environment.ts";
-import { importedIds, referencePath, type ReferenceTask, uncheckedOf } from "../../tools/References.ts";
-import { buildingsNear } from "../Find.ts";
 import type { DiskFiles } from "../Disk.ts";
 import { checked, edit, named } from "./Author.ts";
-import { coord, digest, extent, photoTarget, position, type Args, type Document, type Job, type Rectangle } from "./Job.ts";
+import { coord, digest, extent, position, type Args, type Document, type Job, type Rectangle } from "./Job.ts";
 import { compile } from "./Review.ts";
 import { guideFile, surveyOf } from "./Survey.ts";
 
@@ -19,73 +17,25 @@ interface Ortho {
   bounds: Rectangle;
 }
 
-export async function focus(files: DiskFiles, job: Job, model: Document, args: Args) {
-  const at = coord(args["focus"]),
-    frame = extent(job, model);
-  if (at.some((v, i) => v < frame[0]![i]! || v > frame[2]![i]!)) throw new Error("Choose a reference point inside the work area.");
-  const plane = new Plane(...model.origin);
-  const target = photoTarget(
-    job,
-    plane.place(...at),
-    checked(args["span"] ?? 16, 3, 250, "span"),
-    checked(args["height"] ?? 5, 1, 500, "height"),
-  );
-  const path = referencePath(job.id),
-    task = await readJSON<ReferenceTask>(files, path);
-  if (!task) throw new Error("No search here. Call start again.");
-  if (JSON.stringify(target.outline) === JSON.stringify(task.outline) && task.top === target.top) return;
-  if (args["source"] !== "archive") throw new Error("At a new point on the road start with source archive.");
-  // The general photo tools keep the most recent search in this project.
-  // Preserve imported frames, discard only results for the previous point.
-  for (const part of ["shown/" + job.id, "lists/street", "lists/files"]) await files.remove("references/" + part + ".json");
-  await writeJSON(files, path, {
-    ...task,
-    ...target,
-    asked: new Date().toISOString(),
-    archive: false,
-    done: false,
-    searched: [],
-    shows: {},
-  });
-}
-
-// The archive is indexed by buildings. Fetch candidates near this focus,
-// then let the normal photo tools rank them against *the road*. Store the
-// same candidate set for subsequent import, even if the OSM data changes.
-export async function roadPhotos(env: Environment, job: Job) {
-  const path = referencePath(job.id),
-    task = await readJSON<ReferenceTask>(env.files, path);
-  if (!task?.object) throw new Error("Missing the road photo target.");
-  if (task.object.streetBuildings) return;
-  const { lat, lon } = task.object;
-  const around = await buildingsNear((tile) => env.tileCut(tile), lat, lon, 110);
-  task.object.streetBuildings = around.slice(0, 6).map((b) => b.osm);
-  await writeJSON(env.files, path, task);
-}
-
-export async function usePhotos(env: Environment, job: Job, model: Document, args: Args) {
-  const path = referencePath(job.id),
-    task = await readJSON<ReferenceTask>(env.files, path);
-  if (!task) throw new Error("No references task here. Run start again.");
-  const unseen = uncheckedOf(task);
-  if (unseen.length) throw new Error(`Look at the photo frames with review_reference_frames. Outstanding: ${unseen.join(", ")}.`);
-  const kept = await env.photos.all(),
-    ids = importedIds(task);
-  for (const { id } of ids) {
-    const p = kept.find((photo) => photo.pose.id === id);
-    if (!p) throw new Error(`Photo ${id} is missing. Check the imported photos.`);
-    edit(model, {
-      section: "observations",
-      value: {
-        id: `photo-${id}`,
-        source: `${p.source}:${p.sourceId}`,
-        credit: [p.author, p.license].filter(Boolean).join(", "),
-        note: args["note"] ?? task.note,
-      },
-    });
+/** Photos of the road kept with the project as observations, "photo-1" and on, to be cited in `by`. */
+export async function importPhotos(env: Environment, job: Job, model: Document, args: Args) {
+  const given = args["photos"];
+  if (!Array.isArray(given) || !given.length) throw new Error('Give photos, each with its file: {"photos":[{"file":"north.jpg","at":[lat,lon],"heading":20}]}.');
+  const done: string[] = [];
+  for (const p of given as Args[]) {
+    const file = named(p["file"]),
+      [lon, lat] = p["at"] === undefined ? job.at : position(...((Array.isArray(p["at"]) ? p["at"] : []) as [unknown, unknown])),
+      said = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    const heading = checked(p["heading"] ?? 0, -360, 360, "heading"),
+      page = said(p["page"]),
+      author = said(p["author"]),
+      license = said(p["license"]);
+    const { pose } = await env.photos.add({ bytes: await env.open(file), pose: { lat, lon, heading }, page, author, license });
+    const value = { id: `photo-${pose.id}`, source: page ?? "A photo given as a file", credit: [author, license].filter(Boolean).join(", "), note: said(p["note"]) ?? undefined };
+    edit(model, { section: "observations", value });
+    done.push(`photo-${pose.id} (${file})`);
   }
-  await writeJSON(env.files, path, { ...task, done: true, note: args["note"] ?? task.note });
-  return `${ids.length} imported photos ready. Cite them in by as photo-1, photo-2, etc. Check coverage from above with view_survey. No photographs are sent to the map.`;
+  return `Imported ${done.join(", ")}. Look at each with view_photo and cite it in by. Take a wrong one out with set_part: section observations, its id and remove:true.`;
 }
 
 export async function addOrtho(files: DiskFiles, imaging: Imaging, model: Document, args: Args) {
