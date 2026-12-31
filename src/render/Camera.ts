@@ -81,20 +81,6 @@ export const shots: readonly [name: string, from: number, pitch: number][] = [
   ["from-south-west", 225, -35], ["from-north-east", 45, -35], ["from-above", 0, -89.9],
 ];
 
-/** A shot's camera over a model of `centre` and `size` (view axes), as `LandmarkView.views` frames it. */
-export function shotCamera(centre: V3, size: V3, from: number, pitch: number): Orbit {
-  const span = Math.max(size[0], size[1], size[2]) * 1.6 + 20;
-  const above = pitch < -80;
-  return {
-    target: [centre[0], centre[1] * 0.5, centre[2]],
-    distance: span * 1.1 * (above ? 1.1 : 0.9),
-    // Looking down, a yaw of 0 puts north at the top.
-    yaw: above ? 0 : (from + 180) % 360,
-    pitch,
-    fov: lens,
-  };
-}
-
 /** A photo's camera: at `eye` (metres east, north, up of the centre), along `heading`, tipped by
  * `pitch` (up positive), `hfov` degrees wide, for a picture of `width` by `height`. */
 export function lookCamera(eye: V3, heading: number, pitch: number, hfov: number, width: number, height: number): Orbit {
@@ -129,4 +115,3 @@ export function sunMatrix(centre: V3, radius: number, room = 2.2): Mat4 {
   const ortho = fromRows([[1 / extent, 0, 0, 0], [0, 1 / extent, 0, 0], [0, 0, -1 / (far - near), -near / (far - near)], [0, 0, 0, 1]]);
   return multiply(ortho, view);
 }
-

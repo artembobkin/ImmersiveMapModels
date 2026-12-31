@@ -1,5 +1,5 @@
 // The lights of a model's windows baked into its piece. What the task's viewer works out in its shader
-// (`render/GpuRenderer.ts`) is said here once and for all: the code of a
+// (`render/Renderer.ts`) is said here once and for all: the code of a
 // light for each window, read by the engines from each corner of the glass and looked up in their
 // style's table of when it is on and in what colour.
 //

@@ -7,8 +7,7 @@
 //
 // Plain TypeScript, no WebAssembly. The
 // layout is the format's reference, the comment on the engine's
-// `model_tile::compact`. A tile of the version before is made into one of
-// this by `OldTiles.ts`.
+// `model_tile::compact`.
 
 /** The zoom of the archive's tiles each piece is for, by the name it is stored under (`ModelZooms.ts`). */
 export const pieceZooms = { high: 16, medium: 15, low: 14, z13: 13 } as const;
@@ -212,30 +211,6 @@ export function raised(p: PieceContents): PieceContents {
 export function modelIDs(p: PieceContents): string[] {
   const decoder = new TextDecoder();
   return p.models.map((model) => decoder.decode(model.subarray(modelBytes, modelBytes + view(model).getUint16(at.id, true))));
-}
-
-/** The tile without these models; the tile itself when it has none of them. */
-export function without(p: PieceContents, ids: ReadonlySet<string>): PieceContents {
-  const names = modelIDs(p), models = p.models.filter((_, m) => !ids.has(names[m]!));
-  return models.length === p.models.length ? p : { ...p, models };
-}
-
-/** The first bytes of a piece, its header and what says its one model's box: what `pieceHead` reads, in a piece of the version before too. */
-export const pieceHeadBytes = 220;
-
-/** The least bytes a piece can have. */
-export const pieceBytesAtLeast = headerBytes + modelBytes;
-
-/** A piece's place and its model's size, of its first bytes alone, of either version. */
-export function pieceHead(bytes: Uint8Array): { zoom: number; x: number; y: number; size: number } {
-  const v = view(bytes), zoom = v.getUint32(8, true);
-  // The version before has its models' records in a table: the latitude first, the box from byte 56.
-  const old = versionOf(bytes) === 6, model = old ? v.getUint32(56, true) : headerBytes;
-  const [latitude, minimum, maximum] = old ? [model, model + 56, model + 68] : [model + at.latitude, model + at.minimum, model + at.maximum];
-  const least = three(v, minimum), most = three(v, maximum);
-  const metres = (40_075_016.686 * Math.cos((v.getFloat64(latitude, true) * Math.PI) / 180)) / 2 ** zoom / extent;
-  // The longest of its sides and its height.
-  return { zoom, x: v.getUint32(12, true), y: v.getUint32(16, true), size: Math.max(...most.map((n, k) => n - least[k]!)) * metres };
 }
 
 /** What a tile of the pieces will weigh, uncompressed, before it is put together. */

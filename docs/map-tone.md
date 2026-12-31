@@ -22,8 +22,8 @@ Choose a new directory for `output`.
 Only tiles containing a matching model are written, each as
 `Z-X-Y.tile`. Other models in the same tile keep their original bytes.
 The export preserves geometry, lighting controls, model IDs, window
-patterns and shadows. The original GLBs and the materials Arnis reads
-are independent of this export.
+patterns and shadows. The original GLBs are
+independent of this export.
 
 The default blend keeps a hint of the original hue on the map and increases
 contrast at close range. Wall and pane colours approach `#F7F6F3` and the
@@ -75,6 +75,5 @@ the inputs. A failed export can leave partial files. Use a fresh output
 directory and wait for a completed report before using it.
 
 Inspect the result at district and street scale, including the night view.
-The command sends nothing. For a separately approved publication, bind
-the prepared tiles to the matching source revisions in the map archive.
-Refresh affected copies whenever the original tiles change.
+The command sends nothing. Prepare the affected copies
+again whenever the original tiles change.

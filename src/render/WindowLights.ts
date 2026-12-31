@@ -1,5 +1,5 @@
 // The lights of the windows: which rooms can light up, as which light, and when each light is on. The
-// task's viewer draws by this table (`GpuRenderer.ts`) and the pieces for the map are baked by its
+// task's viewer draws by this table (`Renderer.ts`) and the pieces for the map are baked by its
 // codes (`archive/LitWindows.ts`). The engines have the same table in their style files
 // (`scene.modelLighting.lights`), a row a code: a change here is a change there.
 
@@ -45,14 +45,10 @@ export const lamps: readonly WindowLamp[] = [
 
 /** The first code of each kind. */
 export const lightCodes = { home: 0, stairs: 3, office: 12, shop: 16, sign: 17 } as const;
-/** How many of them are glass, the codes before the sign's. */
-export const windowCodes = 17;
 /** How far from a room's edge its light ends, of the room: along the wall and up it, on a sheet of glass. */
 export const roomGap = [0.24, 0.27] as const;
 
-export const isLit = (lamp: WindowLamp, darkness: number): boolean => darkness >= lamp.on && (lamp.off === null || darkness < lamp.off);
-
-/** A room's number, by its address and its wall. The viewer's shader has the same (`roomHash` in `GpuRenderer.ts`). */
+/** A room's number, by its address and its wall. The viewer's shader has the same (`roomHash` in `Renderer.ts`). */
 export function roomHash(x: number, y: number, wall: number): number {
   let h = (wall ^ Math.imul(Math.floor(x), 0x9e3779b9) ^ Math.imul(Math.floor(y), 0x85ebca6b)) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;

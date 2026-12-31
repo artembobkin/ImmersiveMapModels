@@ -1,15 +1,11 @@
 // A tile's landmarks as folders of the project, `tiles/15/x/y/landmarks/<id>/`:
-// listed by walking their folders (the tests: the page lists them from the
-// project's state, `Context.listLandmarks`), made of OSM
-// buildings (landmark.json and footprint.geojson in the editor's format,
-// its `LandmarkCandidates.make`) and removed.
+// listed by walking their folders.
 
 import { tileName, type TileKey } from "../map/TileGrid.ts";
 import type { OsmBuilding } from "../osm/OsmBuilding.ts";
 import { plotRadius } from "../osm/OsmBuilding.ts";
 import type { Point, TileProjection } from "../osm/TileProjection.ts";
-import { readJSON, writeJSON, type Files } from "../project/Files.ts";
-import { slug } from "./Slug.ts";
+import { readJSON, type Files } from "../project/Files.ts";
 
 export interface LandmarkEntry {
   readonly id: string;
@@ -178,16 +174,3 @@ export function landmarkOf(id: string, name: string, buildings: readonly OsmBuil
   };
   return { landmark, footprint };
 }
-
-/** Writes a landmark of `buildings` named `name`. Returns its folder. */
-export async function makeLandmark(
-  files: Files, name: string, buildings: OsmBuilding[], projection: TileProjection, existing: LandmarkEntry[], now = new Date(),
-): Promise<string> {
-  const id = slug(name, new Set(existing.map((l) => l.id)));
-  const folder = `${landmarksFolder(projection.tile)}${id}/`;
-  const { landmark, footprint } = landmarkOf(id, name, buildings, projection, now);
-  await writeJSON(files, `${folder}landmark.json`, landmark);
-  await writeJSON(files, `${folder}footprint.geojson`, footprint);
-  return folder;
-}
-

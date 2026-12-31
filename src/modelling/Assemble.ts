@@ -18,7 +18,7 @@ import type { Room } from "../render/Rooms.ts";
 import type { Palette } from "../palette/Palette.ts";
 import type { ModelZoom } from "../archive/ModelZooms.ts";
 import { raisedPanes } from "./FacadeGeometry.ts";
-import { makeKit, type Material, type WallInfo } from "./Kit.ts";
+import { makeKit, type WallInfo } from "./Kit.ts";
 
 export interface PartCode {
   name: string;
@@ -49,7 +49,6 @@ export interface Built {
   bounds: Record<string, Bounds>;
   /** What the parts printed with console.log. */
   printed: string[];
-  materials: Record<string, Material>;
   walls: WallInfo[];
   height: number;
 }
@@ -113,13 +112,12 @@ export async function assemble(deps: AssembleDeps, parts: readonly PartCode[], z
   }
   const height = kit.b["height"] as number;
   // Only helpers so far (the shared part alone): nothing to unite or write yet.
-  if (m.triangles === 0) return { glb: new Uint8Array(0), tris: new Map(), smooth: new Map(), rooms: [], raisedPanes: [], triangles: 0, summary: "no solids yet", bounds, printed, materials: kit.materials, walls: kit.walls, height };
+  if (m.triangles === 0) return { glb: new Uint8Array(0), tris: new Map(), smooth: new Map(), rooms: [], raisedPanes: [], triangles: 0, summary: "no solids yet", bounds, printed, walls: kit.walls, height };
   const raised = zoom === 16 ? raisedPanes(m.faces, kit.outline, kit.balconySolids) : [];
   if (!unite(m, deps.wasm)) separate(m);
   let top = 0;
   for (const list of m.tris.values()) for (const p of list) top = Math.max(top, p.z);
   const gradient = kit.foot() < 1 && top > 0 ? { foot: kit.foot(), height: top } : undefined;
   return { glb: writeModelGlb(m.tris, deps.source.name, deps.palette, [], m.smoothTris, kit.rooms, gradient, kit.drawn, kit.accents, kit.uplights), rooms: kit.rooms, raisedPanes: raised, tris: m.tris, smooth: m.smoothTris, triangles: m.triangles, summary: m.summary, bounds, printed,
-    // From afar no joints are seen: the far model carries no materials.
-    materials: (kit.b["level"] as number) >= 2 ? kit.materials : {}, walls: kit.walls, height };
+    walls: kit.walls, height };
 }

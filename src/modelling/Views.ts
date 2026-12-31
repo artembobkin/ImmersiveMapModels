@@ -1,13 +1,12 @@
 // What the agent is shown of its model: the whole model from two sides, the model from a photo's own
 // place beside that photo, and a part from close by beside the same place cut out of the photo that
-// shows it best. Drawn by the page's renderer, composed with the page's imaging.
+// shows it best. Drawn by `SoftwareRenderer`, composed with `Imaging`.
 
 import type { Imaging, Picture } from "../imaging/Images.ts";
-import type { ModelRenderer } from "../render/GpuRenderer.ts";
+import type { ModelRenderer } from "../render/Renderer.ts";
 import type { Mesh } from "../render/ModelMesh.ts";
 import type { WindowProfile } from "../render/WindowProfile.ts";
 import { renderLook } from "../render/Renders.ts";
-import { signAddress } from "../render/Rooms.ts";
 import type { Bounds } from "./Assemble.ts";
 import type { WallInfo } from "./Kit.ts";
 import { convexHull } from "../generator/geometry/Hull.ts";
@@ -185,74 +184,6 @@ export async function closeUp(d: Drawing, bounds: Bounds, wall: WallInfo, closer
   const to = [centre[0]! - eye[0], centre[1]! - eye[1], centre[2]! - eye[2]];
   const hfov = 2 * Math.atan((size * 0.62) / distance) * deg + 8;
   return drawn(d, eye, bearingOf(to[0]!, to[1]!), Math.atan2(to[2]!, Math.hypot(to[0]!, to[1]!)) * deg, hfov, 860, 680);
-}
-
-/** A sign's picture as the views draw it: its board's face, and the picture's pixels, a few to a board. */
-export interface DrawnSign {
-  centre: readonly number[];
-  /** The board's own right, level, as one faces it. */
-  along: readonly number[];
-  width: number;
-  height: number;
-  /** RGBA, row by row from the top, `columns` by `rows`. */
-  pixels: Uint8ClampedArray;
-  columns: number;
-  rows: number;
-}
-
-/** How many pixels across a sign is drawn with in the views: enough to see it is there and what it looks like. */
-export const signColumns = 128;
-
-/**
- * The mesh with the signs' pictures on their boards: each a grid of small
- * coloured squares just before the board, since the renderer draws
- * colours a corner, not textures. For the agent's views and the task's
- * own view: the model's file carries the picture as a texture on a quad
- * before the board (`writeModelGlb`), which the map draws as it is.
- */
-export function withSigns(mesh: Mesh, signs: readonly DrawnSign[]): Mesh {
-  const cells = signs.reduce((n, s) => n + s.columns * s.rows, 0);
-  if (cells === 0) return mesh;
-  const from = mesh.positions.length;
-  const positions = new Float32Array(from + cells * 18), normals = new Float32Array(from + cells * 18), colours = new Float32Array(from + cells * 18);
-  positions.set(mesh.positions);
-  normals.set(mesh.normals);
-  colours.set(mesh.colours);
-  let o = from;
-  for (const s of signs) {
-    const [ax, ay] = [s.along[0]!, s.along[1]!];
-    // Out of the wall: the board's right turned a quarter towards the viewer. In the view's axes (east, up, south).
-    const normal = [ay, 0, ax];
-    const at = (u: number, v: number): [number, number, number] => {
-      const along = (u / s.columns - 0.5) * s.width, up = (0.5 - v / s.rows) * s.height;
-      return [s.centre[0]! + ax * along, s.centre[2]! + up, -(s.centre[1]! + ay * along)];
-    };
-    for (let v = 0; v < s.rows; v++) {
-      for (let u = 0; u < s.columns; u++) {
-        const i = (v * s.columns + u) * 4;
-        const colour = [s.pixels[i]! / 255, s.pixels[i + 1]! / 255, s.pixels[i + 2]! / 255];
-        const p00 = at(u, v + 1), p10 = at(u + 1, v + 1), p11 = at(u + 1, v), p01 = at(u, v);
-        for (const q of [p00, p10, p11, p00, p11, p01]) {
-          positions.set(q, o);
-          normals.set(normal, o);
-          colours.set(colour, o);
-          o += 3;
-        }
-      }
-    }
-  }
-  const result: Mesh = { positions, normals, colours, lo: mesh.lo, hi: mesh.hi };
-  if (mesh.windows) {
-    result.windows = new Uint32Array(positions.length / 3);
-    result.windows.set(mesh.windows);
-  }
-  if (mesh.lights) {
-    result.lights = new Float32Array(positions.length);
-    result.lights.set(mesh.lights);
-    // All cells of a sign light together in the colours of its picture.
-    for (let i = from + 2; i < positions.length; i += 3) result.lights[i] = signAddress;
-  }
-  return result;
 }
 
 /**

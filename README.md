@@ -15,7 +15,7 @@ finished model is files too.
 3. Ask for corrections in the conversation. The finished model stays in `work/`.
 
 A finished building or object is a GLB for each of the map's zooms 13 to 16, with
-its materials, credits and the pieces map tiles are put together from. A road
+its credits and the pieces map tiles are put together from. A road
 project is a PMTiles archive with the editable source beside it.
 [Road instructions and an example](docs/road-workflow.md) are included in
 `./immersive road_help`.
@@ -32,7 +32,7 @@ with a set of named materials and saves the colours in its own `palette.json`.
 Reopening the project keeps this file, including earlier custom materials.
 For example, to match the stone in a facade, the agent uses `photo_colour`
 and adds a colour with `add_colour` if needed. The GLB and map pieces
-contain the resulting RGB values. The material index for Arnis is independent.
+contain the resulting RGB values.
 
 For an existing archive, [`map_tone`](docs/map-tone.md) prepares lighter
 display copies of selected models locally. It keeps the source materials,

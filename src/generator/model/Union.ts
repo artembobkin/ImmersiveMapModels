@@ -17,11 +17,6 @@ let loading: Promise<ManifoldToplevel> | undefined;
 /** How the module finds its .wasm, as the runtime needs: the page's from the URL Vite gives it (`ManifoldWeb.ts`), the server's compiled into its bundle. */
 let options: Record<string, unknown> = {};
 
-/** The module's options, set by the runtime before the first load. */
-export function manifoldOptions(given: Record<string, unknown>): void {
-  options = given;
-}
-
 /** Manifold's WebAssembly module, loaded once. */
 export function loadManifold(): Promise<ManifoldToplevel> {
   loading ??= (async () => {

@@ -61,9 +61,3 @@ export function openingDepth(door: { sill?: number; depth?: number }): number {
 }
 /** From this area a glazed opening is a shop front and shows the map's glass. */
 export const glazedArea = 10.0;
-
-/** What makes the building recognisable, this much larger: LANDMARK_EMPHASIS, 3 unless set, within 1 to 5. */
-export function emphasisScale(value: number | undefined): number {
-  const v = value !== undefined && Number.isFinite(value) ? value : 3;
-  return Math.min(5, Math.max(1, v));
-}

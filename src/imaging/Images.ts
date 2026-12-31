@@ -1,5 +1,5 @@
 // The pictures the tools read and draw: a photo decoded, a surface drawn
-// on with a 2D context (OffscreenCanvas in the page), and the surface
+// on with a 2D context, and the surface
 // encoded as a JPEG or a PNG. Behind one interface (`Imaging`), so the tools run in the
 // tests with a fake that draws nothing.
 
@@ -58,65 +58,4 @@ export async function fitted(imaging: Imaging, p: Picture, maxSide: number, type
   const s = imaging.surface(w, h);
   s.context.drawPicture(p, 0, 0, w, h);
   return imaging.encode(s, type, quality);
-}
-
-/** The page's imaging: createImageBitmap, OffscreenCanvas and its convertToBlob. */
-export function browserImaging(): Imaging {
-  class BitmapPicture implements Picture {
-    constructor(readonly bitmap: ImageBitmap) {}
-    get width() {
-      return this.bitmap.width;
-    }
-    get height() {
-      return this.bitmap.height;
-    }
-  }
-  class CanvasSurface implements Surface {
-    readonly canvas: OffscreenCanvas;
-    readonly context: Context2D;
-    constructor(readonly width: number, readonly height: number) {
-      this.canvas = new OffscreenCanvas(width, height);
-      const c = this.canvas.getContext("2d")!;
-      const extra = {
-        drawPicture(p: Picture, dx: number, dy: number, dw: number, dh: number, src?: { x: number; y: number; w: number; h: number }) {
-          const b = (p as BitmapPicture).bitmap;
-          if (src) c.drawImage(b, src.x, src.y, src.w, src.h, dx, dy, dw, dh);
-          else c.drawImage(b, dx, dy, dw, dh);
-        },
-        pixels(x: number, y: number, w: number, h: number) {
-          return c.getImageData(x, y, w, h).data;
-        },
-      };
-      // The context's own properties and methods, with the two above.
-      this.context = new Proxy(c as unknown as Context2D, {
-        get(target, key) {
-          if (key in extra) return (extra as Record<string | symbol, unknown>)[key];
-          const v = (target as unknown as Record<string | symbol, unknown>)[key];
-          return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
-        },
-        set(target, key, value) {
-          (target as unknown as Record<string | symbol, unknown>)[key] = value;
-          return true;
-        },
-      });
-    }
-  }
-  return {
-    async decode(bytes) {
-      try {
-        return new BitmapPicture(await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>])));
-      } catch {
-        return null;
-      }
-    },
-    async fromPixels(rgba, width, height) {
-      const data = new ImageData(new Uint8ClampedArray(rgba), width, height);
-      return new BitmapPicture(await createImageBitmap(data));
-    },
-    surface: (w, h) => new CanvasSurface(w, h),
-    async encode(surface, type, quality) {
-      const blob = await (surface as CanvasSurface).canvas.convertToBlob({ type, quality: quality ?? 0.85 });
-      return new Uint8Array(await blob.arrayBuffer());
-    },
-  };
 }

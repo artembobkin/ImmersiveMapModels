@@ -1,16 +1,10 @@
 // What a render draws: a landmark's triangles in the view's axes (X east,
 // Y up, -Z north), each corner with its face's normal and colour, and the
-// bounds the cameras frame. Read from a model.glb (each part in its
-// palette colour, as the editor's `LandmarkTones`) or made of the
-// landmark's OSM buildings as boxes, the editor's `TileLandmark.boxes`
-// (its parts when it has any, else its outlines, from min_height to
-// height, walls light and roofs grey).
+// bounds the cameras frame. Read from a model.glb, each part in its
+// palette colour.
 
 import { shadeAt, type Gradient } from "./Gradient.ts";
-import earcut from "earcut";
-import { readModelTriangles } from "../archive/ModelTriangles.ts";
 import { readModelGlb } from "../generator/ModelGlb.ts";
-import type { LandmarkSource } from "../generator/LandmarkSource.ts";
 import type { V3 as P3 } from "../generator/Vec.ts";
 import { rgb, type Palette } from "../palette/Palette.ts";
 import type { V3 } from "./Camera.ts";
@@ -162,82 +156,6 @@ export function meshFromGlb(glb: Uint8Array, palette: Palette, modelId?: string,
   }
   if (gradient && !showRooms) darkenFoot(mesh.positions, mesh.colours, gradient);
   return mesh;
-}
-
-/**
- * A model file's triangles in the colours the file itself gives its materials: a model of the library seen by
- * anyone, with no project and so no palette of its tile (the catalogue's page, models/main.ts).
- */
-export function meshFromModel(glb: Uint8Array): Mesh {
-  const { corners, normals: given, material, materials, gradient } = readModelTriangles(glb);
-  const count = corners.length / 3;
-  const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), colours = new Float32Array(count * 3);
-  const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
-  for (let t = 0; t < count / 3; t++) {
-    const o = t * 9;
-    // The build's east, north, up to the view's east, up, south.
-    for (let c = 0; c < 3; c++) {
-      const q: V3 = [corners[o + c * 3]!, corners[o + c * 3 + 2]!, -corners[o + c * 3 + 1]!];
-      positions.set(q, o + c * 3);
-      for (let a = 0; a < 3; a++) {
-        lo[a] = Math.min(lo[a]!, q[a]!);
-        hi[a] = Math.max(hi[a]!, q[a]!);
-      }
-    }
-    const base = materials[material[t]!]?.base ?? [212, 208, 202];
-    for (let c = 0; c < 3; c++) {
-      normals.set([given[o + c * 3]!, given[o + c * 3 + 2]!, -given[o + c * 3 + 1]!], o + c * 3);
-      colours.set([base[0] / 255, base[1] / 255, base[2] / 255], o + c * 3);
-    }
-  }
-  if (gradient) darkenFoot(positions, colours, gradient);
-  return { positions, normals, colours, lo, hi };
-}
-
-/** The landmark's OSM buildings as boxes: walls light, roofs grey. */
-export function meshFromBoxes(source: LandmarkSource): Mesh {
-  const { parts } = source;
-  const walls: P3[] = [], roofs: P3[] = [];
-  for (const b of parts.length ? parts : source.buildings) {
-    const base = b.base, top = Math.max(b.height ?? (b.part ? 10 : 12), base + 0.5);
-    for (const rings of b.polygons) {
-      const kept = rings.filter((r) => r.length >= 3);
-      if (kept.length === 0) continue;
-      // Each ring's walls, facing out whichever way it is wound.
-      for (const ring of kept) {
-        let s = 0;
-        for (let i = 0; i < ring.length; i++) {
-          const a = ring[i]!, c = ring[(i + 1) % ring.length]!;
-          s += a.x * c.y - a.y * c.x;
-        }
-        const outer = ring === kept[0];
-        const ccw = s > 0 === outer;
-        for (let i = 0; i < ring.length; i++) {
-          const a = ring[i]!, c = ring[(i + 1) % ring.length]!;
-          if (a.x === c.x && a.y === c.y) continue;
-          const [p, q] = ccw ? [a, c] : [c, a];
-          walls.push({ x: p.x, y: p.y, z: base }, { x: q.x, y: q.y, z: base }, { x: q.x, y: q.y, z: top });
-          walls.push({ x: p.x, y: p.y, z: base }, { x: q.x, y: q.y, z: top }, { x: p.x, y: p.y, z: top });
-        }
-      }
-      // The top and the foot, triangulated with the holes.
-      const flat: number[] = [], holes: number[] = [];
-      const all = kept.flat();
-      kept.forEach((r, k) => {
-        if (k > 0) holes.push(flat.length / 2);
-        for (const p of r) flat.push(p.x, p.y);
-      });
-      const idx = earcut(flat, holes);
-      for (let i = 0; i + 2 < idx.length; i += 3) {
-        const [a, c, d] = [all[idx[i]!]!, all[idx[i + 1]!]!, all[idx[i + 2]!]!];
-        const up = (c.x - a.x) * (d.y - a.y) - (c.y - a.y) * (d.x - a.x) > 0;
-        const [p, q, r] = up ? [a, c, d] : [a, d, c];
-        roofs.push({ x: p.x, y: p.y, z: top }, { x: q.x, y: q.y, z: top }, { x: r.x, y: r.y, z: top });
-        roofs.push({ x: p.x, y: p.y, z: base }, { x: r.x, y: r.y, z: base }, { x: q.x, y: q.y, z: base });
-      }
-    }
-  }
-  return make([{ corners: walls, colour: [0.86, 0.84, 0.8] }, { corners: roofs, colour: [0.66, 0.66, 0.7] }]);
 }
 
 /** The ground under a model: a square a little below its foot, its corners as two triangles. */

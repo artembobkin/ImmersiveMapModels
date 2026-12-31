@@ -1,7 +1,6 @@
 // A project's files: read, written, listed and removed by path, in a folder
-// on this computer (`DiskFiles`), or in memory for the tests (`MemoryFiles`).
-// All that touches the project goes through this one interface, with paths in the macOS
-// editor's data folder layout.
+// on this computer (`DiskFiles`). All that touches the project goes through
+// this one interface.
 
 export interface FileEntry {
   readonly path: string;
@@ -53,44 +52,4 @@ function sortKeys(value: unknown): unknown {
 
 export async function writeJSON(files: Files, path: string, value: unknown): Promise<void> {
   await files.write(path, stableJSON(value), "application/json");
-}
-
-/** Whether a path is one of a project: relative, no empty, "." or ".." parts. */
-function isPath(path: string): boolean {
-  if (path === "" || path.startsWith("/") || path.includes("\\")) return false;
-  const parts = path.replace(/\/$/, "").split("/");
-  return parts.every((p) => p !== "" && p !== "." && p !== "..");
-}
-
-/** Files held in memory: the tests' project. */
-export class MemoryFiles implements Files {
-  readonly files = new Map<string, { data: Uint8Array; modified: string }>();
-
-  url(path: string): string {
-    return `memory:${path}`;
-  }
-
-  async read(path: string): Promise<Uint8Array | null> {
-    return this.files.get(path)?.data ?? null;
-  }
-
-  async write(path: string, data: Uint8Array | string): Promise<void> {
-    if (!isPath(path)) throw new Error(`Not a path: ${path}`);
-    this.files.set(path, { data: typeof data === "string" ? new TextEncoder().encode(data) : data, modified: new Date().toISOString() });
-  }
-
-  async remove(path: string): Promise<void> {
-    if (path.endsWith("/")) {
-      for (const key of [...this.files.keys()]) if (key.startsWith(path)) this.files.delete(key);
-    } else {
-      this.files.delete(path);
-    }
-  }
-
-  async list(prefix: string): Promise<FileEntry[]> {
-    return [...this.files.entries()]
-      .filter(([path]) => path.startsWith(prefix))
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([path, f]) => ({ path, size: f.data.length, modified: f.modified }));
-  }
 }

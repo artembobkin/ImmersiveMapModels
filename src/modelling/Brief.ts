@@ -246,12 +246,6 @@ The part named "shared" runs first: put the constants and helper functions the o
       and smaller than both spacings. The map draws this same grid at all zooms. Leave frame out for automatic glazing.
   b.box({at: [x, y], base, size: [along, across, up], heading, colour})
   b.cylinder({at: [x, y], base, radius, height, radius_top, colour}), b.ball({at: [x, y, z], radius, colour})
-  b.material(colour, {pattern: "brick" | "courses" | "blocks" | "plain", length, course, joint})
-      What that colour's walls are made of. The joints are DRAWN on every wall of the colour, at no cost: brick (courses with
-      the bricks' joints), courses (level joints only: siding, boards, a plinth's courses), blocks (large stone, panels).
-      \`length\` and \`course\`: one brick's or block's size in metres as it should read on the map (a real brick is too small to
-      read: 0.6 by 0.2 is the default). Call it once, in the shared part: b.material("lm_cream", {pattern: "brick"}).
-      The joints are drawn by the map; these tools' own views show the wall in its plain colour.
   b.point(wall, s, z, out) -> [x, y, z]                    a place \`out\` metres before a wall, for the solids here (a porch's column, a rail's end)
  Solids in any direction, for everything that is not upright:
   b.beam({from: [x, y, z], to: [x, y, z], radius | width, height, colour})   a straight bar between two points in space: a SLOPED
@@ -299,7 +293,7 @@ The part named "shared" runs first: put the constants and helper functions the o
   Round things round: 24 segments or more for a column or an arch, never a visible polygon.
   b.feature({kind: "steps", from: [x, y], to: [x, y], depth, height, count, colour}), b.shape({...})   the recipe's other words still work
 NEVER BUILD A SURFACE'S PATTERN OUT OF SOLIDS. Brickwork, masonry joints, siding, tiles, panel seams, a roller shutter's slats,
-a grille's or a lattice's bars: these are what a surface is made of, not things standing on it. A wall's joints are b.material; anything else
+a grille's or a lattice's bars: these are what a surface is made of, not things standing on it. Anything else
 of the kind is left out.
 The smallest solid worth making is some 0.5 m across: a column, a canopy, a chimney, a flight of steps. A railing's bar, a lamp, a pipe
 and an air conditioner are left out.

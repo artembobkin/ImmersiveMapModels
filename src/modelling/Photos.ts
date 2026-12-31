@@ -73,46 +73,6 @@ interface Point {
   y: number;
 }
 
-/** A building's outline for the choosing: its id and its outer rings, in any metres the photos' places are in too. */
-export interface Outline {
-  id: string;
-  rings: readonly (readonly Point[])[];
-}
-
-/** How far a photo is taken to look: a building farther off along its compass is not its subject. */
-const reach = 150;
-
-/** The building most of the photos look at: the first outline along each photo's compass, the nearer and the squarer the more. Null when none looks at any. */
-export function facedBuilding(outlines: readonly Outline[], shots: readonly { at: Point; heading: number }[]): { id: string; photos: number } | null {
-  const votes = new Map<string, { weight: number; photos: number }>();
-  for (const shot of shots) {
-    const b = (shot.heading * Math.PI) / 180;
-    const d = { x: Math.sin(b), y: Math.cos(b) };
-    let first: { t: number; id: string } | null = null;
-    for (const o of outlines) {
-      for (const ring of o.rings) {
-        for (let i = 0; i < ring.length; i++) {
-          const a = ring[i]!, c = ring[(i + 1) % ring.length]!;
-          const s = { x: c.x - a.x, y: c.y - a.y };
-          const den = d.x * s.y - d.y * s.x;
-          if (Math.abs(den) < 1e-9) continue;
-          const w = { x: a.x - shot.at.x, y: a.y - shot.at.y };
-          const t = (w.x * s.y - w.y * s.x) / den, u = (w.x * d.y - w.y * d.x) / den;
-          if (t > 0 && t < reach && u >= 0 && u <= 1 && (!first || t < first.t)) first = { t, id: o.id };
-        }
-      }
-    }
-    if (!first) continue;
-    const v = votes.get(first.id) ?? { weight: 0, photos: 0 };
-    v.weight += 1 / (1 + first.t / 30);
-    v.photos += 1;
-    votes.set(first.id, v);
-  }
-  let best: { id: string; weight: number; photos: number } | null = null;
-  for (const [id, v] of votes) if (!best || v.weight > best.weight) best = { id, ...v };
-  return best ? { id: best.id, photos: best.photos } : null;
-}
-
 /** The angle a lens sees across the picture's longer side when the phone did not say: the iPhone's main and ultra-wide cameras. */
 function lensAngle(lens: string | null): number {
   return lens && /ultra/i.test(lens) ? 104 : 69;

@@ -18,14 +18,6 @@ export interface ToolDefinition {
   inputSchema: Record<string, unknown>;
 }
 
-/** A refusal: its message is what the agent is told. */
-export class ToolFailure extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ToolFailure";
-  }
-}
-
 export function text(s: string): Content {
   return { type: "text", text: s };
 }

@@ -11,7 +11,6 @@
 // spacing, width and height) is still required there, and is here.
 
 import { DecodeError, decodeRecipe } from "./RecipeDecoding.ts";
-import { foundationPretty, type NumberStyle } from "./Format.ts";
 
 export interface Repeat {
   count: number;
@@ -170,11 +169,3 @@ export function readRecipe(value: unknown): LandmarkRecipe {
 }
 
 export { DecodeError };
-
-/** recipe.json as the editor writes it: JSONEncoder pretty, keys sorted,
- * its numbers in the shortest digits (the editor's files before its Swift
- * Foundation changed have "%.17g", `style: "g17"`). */
-export function encodeRecipe(recipe: LandmarkRecipe, style: NumberStyle = "shortest"): string {
-  return foundationPretty(recipe, "", style);
-}
-

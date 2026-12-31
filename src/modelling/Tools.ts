@@ -23,7 +23,7 @@ import { bakePieces, chosenLighting, pieceId, pieceInputs, storePieces } from ".
 import { measuredStoreys } from "../archive/LandmarkModels.ts";
 import { modelFile, modelZooms, type ModelZoom } from "../archive/ModelZooms.ts";
 import { fitted, type Imaging, type Picture } from "../imaging/Images.ts";
-import type { ModelRenderer } from "../render/GpuRenderer.ts";
+import type { ModelRenderer } from "../render/Renderer.ts";
 import { meshFromGlb } from "../render/ModelMesh.ts";
 import { assemble, PartError, type Built } from "./Assemble.ts";
 import { brief, type Detail } from "./Brief.ts";
@@ -279,8 +279,7 @@ export class ModellingTools {
 
   /**
    * The accepted model written as the landmark's: zoom 16's its model, the
-   * other zooms' in a folder of their own, with what each colour's walls
-   * are made of beside them.
+   * other zooms' in a folder of their own.
    */
   private async writeModel(models: ReadonlyMap<ModelZoom, Built>): Promise<void> {
     const f = this.env.folder;
@@ -289,14 +288,8 @@ export class ModellingTools {
     const inputs = await pieceInputs(this.env.files, f, await chosenLighting(this.env.files, f), meshes);
     const pieces = await bakePieces(inputs, this.palette);
     for (const zoom of farther) {
-      const built = models.get(zoom)!;
       await this.env.files.write(`${f}${modelFile(zoom)}`, meshes.get(zoom)!, "model/gltf-binary");
-      await writeJSON(this.env.files, `${f}${modelFile(zoom).replace(/glb$/, "materials.json")}`, built.materials);
     }
-    const finest = models.get(16)!;
-    await writeJSON(this.env.files, `${f}materials.json`, finest.materials);
-    // No sign has a picture.
-    await writeJSON(this.env.files, `${f}signs.json`, []);
     // The mark a generated model is known by: its faces are named by their palette colours.
     await writeJSON(this.env.files, `${f}generated.json`, { by: "free modelling" });
     // Its pieces, what the shared map is put together from.

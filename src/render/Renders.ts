@@ -4,7 +4,7 @@
 // pixels; and the renderer they are drawn by, the processor's.
 
 import { lookCamera, viewProjection, type V3 } from "./Camera.ts";
-import type { ModelRenderer } from "./GpuRenderer.ts";
+import type { ModelRenderer } from "./Renderer.ts";
 import type { Mesh } from "./ModelMesh.ts";
 import { SoftwareRenderer } from "./SoftwareRenderer.ts";
 import type { WindowProfile } from "./WindowProfile.ts";

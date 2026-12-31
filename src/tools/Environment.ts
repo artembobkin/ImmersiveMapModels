@@ -6,7 +6,7 @@ import type { Imaging } from "../imaging/Images.ts";
 import type { FeatureCollection } from "../osm/TileOsm.ts";
 import type { PhotoStore } from "../photos/PhotoStore.ts";
 import type { Files } from "../project/Files.ts";
-import type { ModelRenderer } from "../render/GpuRenderer.ts";
+import type { ModelRenderer } from "../render/Renderer.ts";
 
 export interface Environment {
   files: Files;

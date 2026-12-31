@@ -39,15 +39,6 @@ export const skyGlassFrom = 15;
 
 export type Level = 1 | 2 | 3;
 
-/** What a colour's walls are made of, drawn on them at no cost in triangles. */
-export interface Material {
-  kind: "brick" | "courses" | "blocks";
-  /** One brick's or block's size in metres as it should read on the map, and the joint's width. */
-  length: number;
-  course: number;
-  joint: number;
-}
-
 export interface WallInfo {
   index: number;
   side: string;
@@ -64,7 +55,6 @@ export interface KitOptions {
 type Loose = Record<string, unknown>;
 
 const sides = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"] as const;
-const defaults: Record<Material["kind"], [number, number, number]> = { brick: [0.6, 0.2, 0.035], courses: [1, 0.2, 0.035], blocks: [1.2, 0.6, 0.05] };
 
 function num(v: unknown, what: string): number {
   if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`${what} must be a number, got ${JSON.stringify(v)}`);
@@ -340,7 +330,6 @@ export interface Kit {
   model: Model;
   outline: readonly P2[];
   balconySolids: Set<number>;
-  materials: Record<string, Material>;
   walls: WallInfo[];
   /** What is behind the glass, as it was said. */
   rooms: Room[];
@@ -379,7 +368,6 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
   const storeys = storeysOf(source.buildings);
   const names = new Set([...palette.landmark.map((c) => c[0]), ...Palette.glassColours]);
   const centre = outline.reduce((s, p) => ({ x: s.x + p.x / outline.length, y: s.y + p.y / outline.length }), { x: 0, y: 0 });
-  const materials: Record<string, Material> = {};
   const glass = new GlassRooms();
   const drawn: DrawnWall[] = [];
   const accents: Accent[] = [];
@@ -612,19 +600,8 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       uplights[i < 0 ? uplights.length : i] = { colour: hex, height, strength, material };
     },
 
-    /** What a colour's walls are made of, drawn on them (no geometry). */
-    material(c: unknown, given: unknown = {}): void {
-      const name = colour(c, "material");
-      const g = loose(given, "material");
-      const kind = g["pattern"] ?? "brick";
-      if (kind === "plain") {
-        delete materials[name];
-        return;
-      }
-      if (kind !== "brick" && kind !== "courses" && kind !== "blocks") throw new Error('material: pattern is "brick", "courses", "blocks" or "plain"');
-      const size = defaults[kind];
-      materials[name] = { kind, length: optional(g["length"], "material: length", size[0]), course: optional(g["course"], "material: course", size[1]), joint: optional(g["joint"], "material: joint", size[2]) };
-    },
+    /** Does nothing: the parts of the projects in work/ call it. A wall is its plain colour. */
+    material(): void {},
 
     /** A measured repeated group, ready to spread into a block's openings. */
     windowRow(given: unknown) {
@@ -996,5 +973,5 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       roof(m, a["ring"] !== undefined ? ringOf(a["ring"], "roof") : outline, num(a["top"], "roof: top"), a["shape"] === undefined ? undefined : roofOf(a, "roof"), colour(a["wall_colour"] ?? "lm_cream", "roof"));
     },
   };
-  return { b, model: m, outline, balconySolids, materials, walls: wallList, rooms: glass.rooms, drawn, accents, uplights, foot: () => foot };
+  return { b, model: m, outline, balconySolids, walls: wallList, rooms: glass.rooms, drawn, accents, uplights, foot: () => foot };
 }

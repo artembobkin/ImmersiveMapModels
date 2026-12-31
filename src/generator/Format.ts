@@ -40,28 +40,6 @@ export function swiftDouble(x: number): string {
   return s.includes(".") || s.includes("e") ? s : s + ".0";
 }
 
-/** C's "%.17g", as Foundation's JSON writers print a double. */
-export function g17(x: number): string {
-  if (!Number.isFinite(x)) return String(x);
-  if (x === 0) return Object.is(x, -0) ? "-0" : "0";
-  // The exponent after rounding to 17 digits.
-  const e = Number(x.toExponential(16).split("e")[1]);
-  if (e < -4 || e >= 17) {
-    let [m, ex] = x.toExponential(16).split("e") as [string, string];
-    if (m.includes(".")) m = m.replace(/0+$/, "").replace(/\.$/, "");
-    const sign = ex.startsWith("-") ? "-" : "+";
-    const digits = ex.replace(/^[+-]/, "");
-    return `${m}e${sign}${digits.length < 2 ? "0" + digits : digits}`;
-  }
-  let s = x.toPrecision(17);
-  if (s.includes("e")) {
-    // toPrecision switches to exponents earlier than %g for small numbers.
-    s = x.toFixed(Math.max(0, 16 - e));
-  }
-  if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
-  return s;
-}
-
 /** A string as JSONSerialization writes it: quoted, "/" escaped. */
 export function foundationString(s: string): string {
   let out = '"';
@@ -80,35 +58,3 @@ export function foundationString(s: string): string {
   }
   return out + '"';
 }
-
-/** A number as JSONEncoder writes it: "%.17g" up to macOS 15's Foundation,
- * the shortest digits that read back (and an integer without ".0") since
- * swift-foundation's. The editor's files have both. */
-export type NumberStyle = "shortest" | "g17";
-
-function jsonNumber(x: number, style: NumberStyle): string {
-  if (style === "g17") return g17(x);
-  if (Number.isInteger(x) && Math.abs(x) < 2 ** 53) return Object.is(x, -0) ? "-0" : String(x);
-  return swiftDouble(x);
-}
-
-/** A JSON value as JSONSerialization or JSONEncoder writes it pretty and
- * with its keys sorted: two spaces a level, "key" : value, an empty
- * container with an empty line in it. */
-export function foundationPretty(value: unknown, indent = "", style: NumberStyle = "shortest"): string {
-  const inner = indent + "  ";
-  if (value === null || value === undefined) return "null";
-  if (typeof value === "string") return foundationString(value);
-  if (typeof value === "number") return jsonNumber(value, style);
-  if (typeof value === "boolean") return value ? "true" : "false";
-  if (Array.isArray(value)) {
-    if (value.length === 0) return `[\n\n${indent}]`;
-    return "[\n" + value.map((v) => inner + foundationPretty(v, inner, style)).join(",\n") + "\n" + indent + "]";
-  }
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  if (entries.length === 0) return `{\n\n${indent}}`;
-  return "{\n" + entries.map(([k, v]) => `${inner}${foundationString(k)} : ${foundationPretty(v, inner, style)}`).join(",\n") + "\n" + indent + "}";
-}
-

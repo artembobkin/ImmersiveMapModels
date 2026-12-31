@@ -1,15 +1,14 @@
-// The renders without a graphics card: `GpuRenderer`'s two passes done on the
-// processor, the same light, shadow, windows and four samples a pixel. It
-// needs no driver and nothing to install, so it draws on any computer and
-// draws the same picture on each. The shader's functions stand here under
-// their own names: a change in one is a change in the other.
+// The agent's renders of a model, done on the processor, under the engine's
+// preview light: the sun's depth into a shadow map, then the ground and the
+// model in its colours, four samples a pixel. It needs no driver and nothing
+// to install, so it draws on any computer and the same picture on each.
 //
 // The triangles are first told apart, each sample keeping the nearest one,
 // and only what is seen is then shaded, once a pixel for each triangle in it.
 
 import { shadowSize, shadowStrength, sun, sunMatrix, type Mat4 } from "./Camera.ts";
 import { wallSteps } from "./DrawnWalls.ts";
-import { nightTint, sky, type ModelRenderer } from "./GpuRenderer.ts";
+import { nightTint, sky, type ModelRenderer } from "./Renderer.ts";
 import { centreOf, ground, sizeOf, type Mesh } from "./ModelMesh.ts";
 import { signAddress } from "./Rooms.ts";
 import { uplightByte, uplightSteps } from "./Uplight.ts";
