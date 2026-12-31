@@ -8,7 +8,7 @@ import { groups } from "../archive/Panels.ts";
 import { roomAddress, roomFinder, type Room } from "./Rooms.ts";
 import { Palette } from "../palette/Palette.ts";
 
-/** The material names used by the generator, including the older sided tones. */
+/** Whether a material name of the generator is a window's. */
 export function isWindow(name: string): boolean {
   const plain = Palette.plain(name);
   return Palette.isGlass(plain) || plain.endsWith(".glass");

@@ -92,7 +92,7 @@ export class Palette {
     this.hexByName = byName;
   }
 
-  /** Read a complete palette, retaining the material names of older projects. */
+  /** Read a complete palette. */
   static from(given: unknown): Palette {
     const o = (given ?? {}) as Record<string, unknown>;
     const group = (key: string): Colour[] => {

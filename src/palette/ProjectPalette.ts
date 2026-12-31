@@ -30,8 +30,7 @@ const initial: PaletteFile = {
   pane: "#ADBFC8",
 };
 
-/** Keep material names and values stable when resuming any project, including
- * older work. Fail on a damaged file instead of silently changing its colours. */
+/** Keep material names and values stable when resuming a project. Fail on a damaged file instead of silently changing its colours. */
 export async function projectPalette(files: Files): Promise<Palette> {
   const path = "palette.json", existing = await readText(files, path);
   if (existing !== null) return Palette.from(JSON.parse(existing));

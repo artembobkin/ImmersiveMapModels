@@ -72,7 +72,6 @@ export interface LandmarkModel {
 /** Where a model stands: its id, whether the generator made it (its faces named by their palette colours), its origin in the projection's metres, its latitude and height. */
 export interface ModelPlace {
   id: string;
-  generated: boolean;
   origin: Point;
   latitude: number;
   altitude: number;
@@ -102,7 +101,7 @@ export function readModel(place: ModelPlace, glb: string, bytes: Uint8Array, pro
     const name = materialOf(read, t).name;
     return name !== undefined && (palette.names.has(name) || palette.names.has(name + ".lit")) ? name : undefined;
   };
-  const fam: (string | undefined)[] = Array.from({ length: count }, (_, t) => (place.generated ? named(t) : undefined));
+  const fam: (string | undefined)[] = Array.from({ length: count }, (_, t) => named(t));
   if (fam.some((f) => f === undefined)) {
     // Votes per panel by area, in the order the colours came, so a tie goes to the first.
     const group = groups(corners, normals, panelAngle);

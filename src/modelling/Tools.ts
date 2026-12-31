@@ -290,8 +290,6 @@ export class ModellingTools {
     for (const zoom of farther) {
       await this.env.files.write(`${f}${modelFile(zoom)}`, meshes.get(zoom)!, "model/gltf-binary");
     }
-    // The mark a generated model is known by: its faces are named by their palette colours.
-    await writeJSON(this.env.files, `${f}generated.json`, { by: "free modelling" });
     // Its pieces, what the shared map is put together from.
     await storePieces(this.env.files, f, pieces);
     // The model last: it is what says the landmark has one, whole.

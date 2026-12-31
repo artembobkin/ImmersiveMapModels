@@ -13,8 +13,7 @@ import { asTile, digest, groupByTile } from "../architecture/area/Package.ts";
 export interface SavedArea {
   name: string;
   version: 1;
-  /** Older district exports have all five levels starting at 13. */
-  firstZoom?: 15;
+  firstZoom: 15;
   complete: true;
   ids: string[];
   at: Place;

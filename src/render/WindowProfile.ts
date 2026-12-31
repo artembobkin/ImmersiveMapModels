@@ -8,8 +8,7 @@ export type WindowProfile = (typeof windowProfiles)[number];
 
 type Building = Pick<LandmarkBuilding, "part" | "tags">;
 
-/** Prefer the use of a whole building to a shop or office in one of its parts.
- * Older landmarks sometimes have only a name and generic building tags. */
+/** Prefer the use of a whole building to a shop or office in one of its parts. */
 export function windowProfileOf(name: string, buildings: readonly Building[]): WindowProfile {
   const whole = buildings.filter((b) => !b.part);
   const tags = (whole.length ? whole : buildings).map((b) => b.tags ?? {});

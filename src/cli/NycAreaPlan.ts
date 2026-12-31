@@ -23,7 +23,7 @@ export async function areaPlan(files: Files, name: string) {
   if (!spec || spec.name !== name || !spec.tiles.length) throw new Error("First run nyc_area_survey for " + name);
   const frame = new TileProjection(spec.tiles[Math.floor(spec.tiles.length / 2)]!);
   const data = surveyData(folder), map = await readJSON<FeatureCollection>(files, data + mapFile);
-  if (!map) throw new Error("This district was surveyed by an earlier generator. Run nyc_area_survey again with --file osm=map.json.");
+  if (!map) throw new Error("The survey has no map data. Run nyc_area_survey again with --file osm=map.json.");
   const keep = new Set(await readJSON<string[]>(files, data + "keep.json") ?? []), roads = new Grid<Road>(35);
   for (const r of streets(map, frame, true)) roads.put(bounds([r.a, r.b]), r, 45);
   const city = await cityRecords(files, data, frame);

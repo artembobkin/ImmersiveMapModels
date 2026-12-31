@@ -194,9 +194,7 @@ export async function saveModel(files: DiskFiles, model: Document) {
   await files.remove("review.json");
 }
 export async function loadJob(files: DiskFiles) {
-  const kept = await readJSON<Job>(files, jobFile);
-  // A project of an earlier generator has more in its file, of where it was published.
-  const job = kept && { id: kept.id, name: kept.name, at: kept.at, cells: kept.cells };
+  const job = await readJSON<Job>(files, jobFile);
   if (!job || !roadFolder.test(job.id) || job.id !== roadId(job.at))
     throw new Error("No road project here. Run immersive start --road NAME --at latitude,longitude.");
   checkCells(job.cells, job.at);

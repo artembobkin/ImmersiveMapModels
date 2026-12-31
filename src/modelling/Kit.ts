@@ -600,9 +600,6 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       uplights[i < 0 ? uplights.length : i] = { colour: hex, height, strength, material };
     },
 
-    /** Does nothing: the parts of the projects in work/ call it. A wall is its plain colour. */
-    material(): void {},
-
     /** A measured repeated group, ready to spread into a block's openings. */
     windowRow(given: unknown) {
       const a = loose(given, "windowRow");
@@ -734,16 +731,6 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       const z = num(a["z"], "sign: z"), h = num(a["height"], "sign: height"), depth = optional(a["depth"], "sign: depth", 0.2);
       b.onWall({ wall: a["wall"], s: a["s"], z, width: a["width"], height: h, depth, colour: a["colour"] ?? "lm_dark" });
       b.text({ wall: a["wall"], s: a["s"], z: z + h * 0.22, text: a["text"], height: h * 0.56, depth: 0.12, colour: a["text_colour"] ?? "lm_white", out: depth });
-    },
-
-    /**
-     * A signboard with a picture, as the kit had it until 2026-12-24. An older recipe that asks for one
-     * gets its bare board.
-     */
-    imageSign(given: unknown): void {
-      if (level < 2) return;
-      const a = loose(given, "imageSign");
-      b.onWall({ wall: a["wall"], s: a["s"], z: a["z"], width: a["width"], height: a["height"], depth: optional(a["depth"], "imageSign: depth", 0.15), colour: a["colour"] ?? "lm_dark" });
     },
 
     // Solids in any direction: nothing here is bound to the vertical.

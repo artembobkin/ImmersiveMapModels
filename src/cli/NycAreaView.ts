@@ -81,7 +81,7 @@ export async function areaView(files: DiskFiles, args: Record<string, unknown>, 
   const manifest = await readJSON<SavedArea>(files, folder + "manifest.json");
   const sites = await readJSON<{ id: string; at: Place; osm: string[] }[]>(files, dir + "buildings.json");
   if (!manifest || !sites) throw new Error("First build the area with nyc_area.");
-  if (zoom < (manifest.firstZoom ?? 13)) throw new Error("The map draws ordinary blocks at this zoom. View district models at 15, 16 or 17.");
+  if (zoom < manifest.firstZoom) throw new Error("The map draws ordinary blocks at this zoom. View district models at 15, 16 or 17.");
   const focus = typeof osm === "string" ? sites.find(s => s.osm.includes(osm)) : undefined;
   if (osm !== undefined && !focus) throw new Error("That building is outside this area.");
   const at = args.at ?? focus?.at ?? manifest.at;

@@ -34,8 +34,6 @@ export interface PieceSource {
   latitude: number;
   longitude: number;
   altitude: number;
-  /** Made by the generator: its faces are named by their palette colours. */
-  generated: boolean;
   /** Its own OSM buildings and parts, "way/123". */
   replaces: readonly string[];
   /** An object that is no building: it is shown from zoom 14 on, and its coarsest mesh is for its shadow alone, never a piece. */
@@ -170,11 +168,11 @@ function bakerFaces(parts: readonly (Faces & { codes?: readonly number[] } & Par
   return { ...out, table: Uint8Array.from(table) };
 }
 
-/** A level of the landmark's model as the faces the baker takes, in its own metres about its middle; null when it has no face to draw. The pictures of an older model's signs are left out. */
+/** A level of the landmark's model as the faces the baker takes, in its own metres about its middle; null when it has no face to draw. */
 export function pieceFaces(source: PieceSource, glb: Uint8Array, palette: Palette, name = "model.glb", options: PieceOptions & { zoom?: ModelZoom } = {}): BakerFaces | null {
   // Read as at a tile whose middle is the model's own: its metres unscaled, about its origin, standing at its height.
   const own = { centre: { latitude: source.latitude, longitude: source.longitude } };
-  const place = { id: source.id, generated: source.generated, origin: { x: 0, y: 0 }, latitude: source.latitude, altitude: source.altitude };
+  const place = { id: source.id, origin: { x: 0, y: 0 }, latitude: source.latitude, altitude: source.altitude };
   const model = readModel(place, name, glb, own, palette);
   const mesh = faces(model.corners, model.cornerNormals, model.family, model.glass, palette);
   if (mesh.names.length === 0) return null;
@@ -216,9 +214,6 @@ export async function chosenLighting(files: Files, folder: string): Promise<Wind
   return windowProfiles.find((p) => p === chosen) ?? null;
 }
 
-/** A level's mesh in a landmark's folder: the finest its model, the middle its own else the finest, the farther ones their own alone. */
-const levelMeshes: Readonly<Record<PieceLevel, readonly string[]>> = { high: ["model.glb"], medium: ["levels/medium.glb", "model.glb"], low: ["levels/low.glb"], z13: ["levels/z13.glb"] };
-
 interface LandmarkFile {
   name?: unknown;
   centre?: unknown;
@@ -245,18 +240,16 @@ export function pieceId(folder: string): string {
 }
 
 /** For a new model use all four in-memory meshes, so a failed check cannot overwrite
- * any accepted level. When relighting, read the stored meshes with the legacy fallback. */
-export async function pieceInputs(files: Files, folder: string, choice: WindowProfile | null, pending?: ReadonlyMap<ModelZoom, Uint8Array>): Promise<PieceInputs> {
+ * any accepted level. */
+export async function pieceInputs(files: Files, folder: string, choice: WindowProfile | null, models: ReadonlyMap<ModelZoom, Uint8Array>): Promise<PieceInputs> {
   const id = pieceId(folder);
   const json = await readJSON<LandmarkFile>(files, `${folder}landmark.json`);
   const centre = json?.centre;
   if (!Array.isArray(centre) || centre.length !== 2 || !centre.every((c) => typeof c === "number")) throw new Error(`${folder}landmark.json has no centre`);
-  const inside = pending ? [] : (await files.list(folder)).map((e) => e.path.slice(folder.length));
   const source: PieceSource = {
     id,
     longitude: centre[0] as number, latitude: centre[1] as number,
     altitude: typeof json?.altitude_m === "number" ? json.altitude_m : 0,
-    generated: !!pending || inside.includes("recipe.json") || inside.includes("generated.json"),
     object: !!json?.object,
     // An object stands beside the map's buildings and for none of them.
     replaces: json?.object ? [] : (json?.buildings ?? []).map((b) => b.osm).filter((o): o is string => typeof o === "string"),
@@ -266,9 +259,7 @@ export async function pieceInputs(files: Files, folder: string, choice: WindowPr
   const windows = choice ?? windowProfileOf(typeof json?.name === "string" ? json.name : "", buildings);
   const meshes: PieceInputs["meshes"] = [];
   for (const level of pieceLevels) {
-    const name = pending ? modelFile(pieceZooms[level]) : levelMeshes[level].find((m) => inside.includes(m));
-    if (!name) continue;
-    const glb = pending ? pending.get(pieceZooms[level]) : meshes.find((m) => m.name === name)?.glb ?? await files.read(folder + name);
+    const name = modelFile(pieceZooms[level]), glb = models.get(pieceZooms[level]);
     if (glb) meshes.push({ level, name, glb });
   }
   // pieceLevels runs from the finest available model to the coarsest.

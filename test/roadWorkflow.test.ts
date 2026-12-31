@@ -158,15 +158,6 @@ describe("Agent projects", () => {
     expect(await roadProject(f.root, new Map([["road", job.id]]), /^way/)).toBe(folder);
   });
 
-  it("opens a project of an earlier generator without what it kept of the site", async () => {
-    const files = await fresh(),
-      model = emptyDocument(job);
-    await projectFiles(files, job, model);
-    await saveModel(files, model);
-    await files.write("project.json", JSON.stringify({ ...job, site: "https://example.invalid", version: "a".repeat(64) }));
-    expect((await loadJob(files)).job).toEqual(job);
-  });
-
   it("keeps a photo given as a file as an observation, with its camera and whom it is owed to", async () => {
     const files = await fresh(),
       model = emptyDocument(job),

@@ -26,9 +26,9 @@ const closest = (p: XY, [a, b]: Segment): XY => {
 };
 
 // A driveway across a pavement has the same asphalt and elevation but
-// does not move the street kerb. Older roadbed surveys used street-* ids.
+// does not move the street kerb.
 function family(area?: Area) {
-  return (area && made(area).kerbGroup) ?? (area?.id.startsWith("street-") ? "street" : "");
+  return (area && made(area).kerbGroup) ?? "";
 }
 function index(decks: PaintDeck[], box: XY[], areas: Map<string, Area>) {
   const triangles = new Grid<Triangle>(),
