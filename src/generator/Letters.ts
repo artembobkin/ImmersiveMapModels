@@ -1,9 +1,6 @@
-// Lettering, TileKit's `LandmarkGenerator+Letters`, in a bundled bold face
-// in place of the Mac's Helvetica Bold: Liberation Sans Bold (SIL Open Font
-// Licence, `fonts/LiberationSans-LICENSE.txt`), metrically compatible with
-// Arial, so its advances and cap height are within a few per cent of
-// Helvetica's. Each letter's outlines read with opentype.js, its curves
-// flattened to three (quadratic) or four (cubic) segments as the Swift does,
+// Lettering: Liberation Sans Bold (SIL Open Font
+// Licence, `fonts/LiberationSans-LICENSE.txt`). Each letter's outlines read with opentype.js, its curves
+// flattened to three (quadratic) or four (cubic) segments,
 // the rings simplified and told into outers and holes.
 
 import { readFile } from "node:fs/promises";

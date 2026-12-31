@@ -1,8 +1,8 @@
 // The order of a result's ring as GEOS gives it, so the generator's walks
 // over a ring (a corner removal from index 0, a plinth's corner reach from
-// its first vertex) come out as the editor's: a buffer's shell clockwise
+// its first vertex) come out the same each time: a buffer's shell clockwise
 // from its first vertex's join, an overlay's clockwise from where the
-// subject's own vertices resume (both seen on SwiftTopology's answers).
+// subject's own vertices resume.
 
 import { type P2, signedArea } from "../Vec.ts";
 import { scale } from "./Planar.ts";
@@ -26,8 +26,7 @@ export function startNear(ring: P2[], p: P2): P2[] {
   return [...ring.slice(best), ...ring.slice(0, best)];
 }
 
-/** An overlay's ring in GEOS's order (as OverlayNG gives it, seen on
- * SwiftTopology): clockwise, starting where the subject's own vertices
+/** An overlay's ring in GEOS's order (as OverlayNG gives it): clockwise, starting where the subject's own vertices
  * resume, the last (counter-clockwise) of the run holding the subject's
  * lowest-numbered vertex that is left. */
 export function overlayOrder(ring: readonly P2[], subject: readonly P2[] | undefined): P2[] {

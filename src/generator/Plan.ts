@@ -1,4 +1,4 @@
-// The plan's small helpers, TileKit's `LandmarkGenerator+Plan`: a ring
+// The plan's small helpers: a ring
 // counter-clockwise, chamfered, grown, and which way an edge looks.
 
 import { type P2, type V3, signedArea } from "./Vec.ts";

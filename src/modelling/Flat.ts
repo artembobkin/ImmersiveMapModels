@@ -8,8 +8,8 @@
 // photo's own lines (`Compass.ts`). The camera's place only says how large
 // the wall is and where along it the picture lies, and the place is the
 // phone's, metres off: the proportions are true, the metres about right.
-// Tried on a photo looking 15 degrees along a wall (2026-12-06): windows,
-// sills, a downpipe and the plinth came out square and level.
+// On a photo looking 15 degrees along a wall the windows,
+// sills, a downpipe and the plinth come out square and level.
 
 import type { BuildingPhoto } from "./Views.ts";
 

@@ -349,11 +349,6 @@ export function buildingSize(source: LandmarkSource): number {
   return Math.max(building?.height ?? 0, across("x"), across("y"));
 }
 
-/** In place of a word the kit has no more: what to do about a part that uses it. */
-const gone = (word: string) => (): never => {
-  throw new Error(`b.${word} is no more. Make the thing of the kit's solids or Manifold (b.geo), or leave it out. When several parts use it, remove_part each of them first, then give them again`);
-};
-
 /** The kit for one build of one building for one zoom. */
 export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette: Palette, font: Font, options: KitOptions = {}): Kit {
   const m = new Model(palette, 1);
@@ -912,10 +907,6 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
 
     /** The whole Manifold module, for any solid at all: `const { Manifold, CrossSection } = b.geo`. */
     geo: wasm,
-
-    /** Words the kit had until 2026-12-23, said to be gone to a recipe made with them. */
-    sculpt: gone("sculpt"),
-    cad: gone("cad"),
 
     /** A solid put into the model in a palette colour: Manifold's, lit as one surface with `{shade: "smooth"}`. */
     add(solid: unknown, c: unknown, options: unknown = {}): void {

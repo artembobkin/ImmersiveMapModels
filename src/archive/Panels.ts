@@ -1,9 +1,9 @@
 // A model's faces grouped into panels and the palette's landmark colour of
-// each, the editor's `Imported.groups` and `family`: neighbours sharing an
+// each: neighbours sharing an
 // edge (by position, to the millimetre) whose normals are closer than a
 // cosine are one panel, so a low-poly dome is one surface and not a mosaic.
 // A face takes its panel's colour when its own material names no colour of
-// the palette (a model not generated from a recipe).
+// the palette.
 
 import { Palette, rgb } from "../palette/Palette.ts";
 

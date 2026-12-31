@@ -1,5 +1,5 @@
-// The lights of a model's windows baked into its piece. What the task's viewer works out in its shader
-// (`render/Renderer.ts`) is said here once and for all: the code of a
+// The lights of a model's windows baked into its piece. What the agent's previews work out as
+// they draw (`render/SoftwareRenderer.ts`) is said here once and for all: the code of a
 // light for each window, read by the engines from each corner of the glass and looked up in their
 // style's table of when it is on and in what colour.
 //
@@ -59,7 +59,7 @@ export function litWindows(faces: Faces, id: string, profile: WindowProfile, zoo
   const glass = faces.names.flatMap((name, t) => (isWindow(name) ? [t] : []));
   const lit: LitFaces = { pos: [], nor: [], names: [], codes: [] };
   if ((!glass.length && !accents.length) || profile === "off") return { unlit: faces, lit };
-  // The addresses are worked out in the GLB's own axes, Y up, as the viewer has them.
+  // The addresses are worked out in the GLB's own axes, Y up, as the previews have them.
   const turned = new Float32Array(faces.pos.length);
   for (let i = 0; i < faces.pos.length; i += 3) turned.set([faces.pos[i]!, faces.pos[i + 2]! - up, -faces.pos[i + 1]!], i);
   const address = windowLight(id, turned, glass, rooms);

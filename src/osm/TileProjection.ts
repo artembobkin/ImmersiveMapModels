@@ -1,8 +1,6 @@
 // A z15 tile's own metres: X east and Y north from its Mercator centre, at
-// the Mercator scale of the centre's latitude, the way the engine's baker
-// places a model. The same numbers as TileKit's `Fetch.describe` and
-// `Tile.metres`/`lonLat`, so a landmark's outline written here is where
-// the editor would write it.
+// the Mercator scale of the centre's latitude, the way the engine places
+// a model.
 
 import type { TileKey } from "../map/TileGrid.ts";
 

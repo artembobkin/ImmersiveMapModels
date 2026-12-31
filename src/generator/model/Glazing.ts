@@ -1,5 +1,4 @@
-// The frame of a glass solid and a wall's pilasters, TileKit's `glazing`
-// and `pilasters` of `Model+Walls`: a glass mass, box or cylinder framed at
+// The frame of a glass solid and a wall's pilasters: a glass mass, box or cylinder framed at
 // the caricature's scale (rails at its foot and top, a band a storey, a post
 // at every corner, mullions between), and vertical strips standing proud of
 // a wall, never on an opening.

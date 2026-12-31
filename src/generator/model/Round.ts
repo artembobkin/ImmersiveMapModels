@@ -1,4 +1,4 @@
-// Round solids and boxes, TileKit's `Model+Sculptures` helpers: a ring of
+// Round solids and boxes: a ring of
 // points, a closed solid swept through rings, a tube, a ball, a torus and a
 // box standing on a point, what the sculptures, vaults and finials are made of.
 

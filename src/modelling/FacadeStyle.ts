@@ -1,4 +1,4 @@
-// The public map's broad, soft corners and simplified windows in free modelling.
+// The map's broad, soft corners and simplified windows in free modelling.
 // Work in each wall's original metres. Rounding a corner must not renumber a
 // wall for the agent, move a window, or make a lintel wrap round the corner.
 

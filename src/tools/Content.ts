@@ -32,7 +32,7 @@ function isPng(bytes: Uint8Array): boolean {
   return bytes[0] === 0x89 && bytes[1] === 0x50;
 }
 
-/** A picture for the agent; a large PNG (a screenshot) shrunk to a JPEG of 1400 px, as the editor's `image`. */
+/** A picture for the agent; a large PNG (a screenshot) shrunk to a JPEG of 1400 px. */
 export async function image(bytes: Uint8Array, imaging?: Imaging): Promise<Content> {
   if (isPng(bytes) && bytes.length > 900_000 && imaging) {
     const p = await imaging.decode(bytes);

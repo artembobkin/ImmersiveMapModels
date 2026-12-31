@@ -1,4 +1,4 @@
-// A recipe's features, TileKit's `Model+Features`: colonnades, pediments,
+// A recipe's features: colonnades, pediments,
 // statues (a size up under emphasis, and finer), boxes and steps.
 
 import type { Feature } from "../LandmarkRecipe.ts";

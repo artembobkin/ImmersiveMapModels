@@ -3,7 +3,6 @@
 
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { FileEntry, Files } from "../project/Files.ts";
 
 const missing = (e: unknown) => ["ENOENT", "ENOTDIR"].includes((e as { code?: string }).code ?? "");
@@ -20,10 +19,6 @@ export class DiskFiles implements Files {
     return full;
   }
 
-  url(path: string): string {
-    return pathToFileURL(this.at(path)).href;
-  }
-
   async read(path: string): Promise<Uint8Array | null> {
     try {
       return new Uint8Array(await readFile(this.at(path)));
@@ -33,7 +28,7 @@ export class DiskFiles implements Files {
     }
   }
 
-  /** Written beside its place and moved there, so a run cut short leaves the file of before. */
+  /** Written beside its place and moved there, so a run cut short leaves the earlier file whole. */
   async write(path: string, data: Uint8Array | string): Promise<void> {
     const to = this.at(path), part = `${to}.${process.pid}-${++this.writes}.part`;
     await mkdir(dirname(to), { recursive: true });

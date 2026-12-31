@@ -1,4 +1,4 @@
-// A mass of a recipe built, TileKit's `Model+Mass`: its body a closed solid
+// A mass of a recipe built: its body a closed solid
 // from base to top (the walls with their openings, plain strips behind the
 // plinth and the cornice, a floor and a ceiling), then the plinth, the
 // cornice's three steps, the glazing, pilasters and string courses as closed

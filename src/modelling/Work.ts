@@ -13,8 +13,6 @@ export interface PlanPart {
   what: string;
   /** The first zoom the part is in. */
   zoom?: ModelZoom;
-  /** The same in a plan made when there were three levels: 1, 2 or 3 for 14, 15 or 16. */
-  level?: 1 | 2 | 3;
   /** The wall the part is on, when it is on one. */
   wall: number | null;
   from_s: number | null;
@@ -29,8 +27,6 @@ export interface PartState {
   changed: number;
   /** The first zoom the part is in, when it was given with the part and not by a plan. */
   zoom?: ModelZoom;
-  /** The same in a work of before, as a level. */
-  level?: 1 | 2 | 3;
   bounds?: Bounds;
   wall?: number;
 }
@@ -40,7 +36,7 @@ export interface Work {
   parts: Record<string, PartState>;
   /** A count of the work's steps, to order them: a change, a check, a look. */
   clock: number;
-  /** How heavy each zoom's model was when it was last finished, by the zoom ("1" to "3" by the levels of before). */
+  /** How heavy each zoom's model was when it was last finished, by the zoom. */
   levels: Record<string, number>;
   accepted: boolean;
   /** The person said the building is a widely known one: its closest model may have more triangles (`Budget.ts`). */
@@ -67,8 +63,7 @@ export function tick(work: Work): number {
 
 /** The parts as the build takes them, each with the zoom its plan names (the closest alone unless given). */
 export function partCodes(work: Work, trial?: { name: string; code: string }): PartCode[] {
-  const own = (p: { zoom?: ModelZoom; level?: 1 | 2 | 3 } | undefined) => p?.zoom ?? (p?.level ? ((p.level + 13) as ModelZoom) : undefined);
-  const zoomOf = (name: string): ModelZoom => (name === "shared" ? 13 : own(work.plan.find((p) => p.name === name)) ?? own(work.parts[name]) ?? 16);
+  const zoomOf = (name: string): ModelZoom => (name === "shared" ? 13 : work.plan.find((p) => p.name === name)?.zoom ?? work.parts[name]?.zoom ?? 16);
   const codes = Object.entries(work.parts).map(([name, p]) => ({ name, code: p.code, zoom: zoomOf(name) }));
   if (!trial) return codes;
   const at = codes.findIndex((c) => c.name === trial.name);

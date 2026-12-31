@@ -1,7 +1,7 @@
-// The caricature, TileKit's `LandmarkGenerator.Caricature`: the map is seen
+// The caricature: the map is seen
 // from afar, and a detail under a metre is lost or turns to noise there, so
 // the recipe gives the real sizes and the generator builds every detail at
-// least this big, the same on every building. Every constant is the Swift's.
+// least this big, the same on every building.
 
 export const Caricature = {
   proud: 0.45,

@@ -1,16 +1,8 @@
-// A landmark's model.glb as the editor writes it (`Model.write`, GLTF's
-// `writeModel`), byte for byte for the same triangles: one primitive a
-// colour in the colours' sorted order, its material named by the colour with
-// the palette's colour as its base colour factor (no texture), positions
-// +Y up and -Z north with flat normals, no indices, the JSON written as
-// Swift's GLTF writer writes it. And a reader of such a GLB, its triangles
-// by material name, so a model made in the editor opens here.
-//
-// A model's signs with pictures follow its colours: a primitive a sign, a quad with TEXCOORD_0 whose
-// material, named "sign:" and the picture's name, samples the picture embedded as an opaque PNG. A
-// model without them is written as before, byte for byte. The colours' reader leaves them out
-// (`isSignMaterial`). No model made since 2026-12-24 has any: the writing stays for the tests of
-// reading the ones made before.
+// A model's GLB: one primitive a colour in the colours' sorted order, its
+// material named by the colour with the palette's colour as its base colour
+// factor (no texture), positions +Y up and -Z north, no indices. The same
+// triangles give the same bytes. And a reader of such a GLB, its triangles
+// by material name.
 
 import { gradientOf, type Gradient } from "../render/Gradient.ts";
 import { accentsOf, type Accent } from "../render/Accents.ts";
@@ -20,7 +12,7 @@ import { drawnOf, type DrawnWall } from "../render/DrawnWalls.ts";
 import { cornerNormals } from "./Smooth.ts";
 import type { Palette } from "../palette/Palette.ts";
 import { rgb } from "../palette/Palette.ts";
-import { fixed, foundationString, swiftDouble } from "./Format.ts";
+import { fixed, foundationString, doubleText } from "./Format.ts";
 import type { V3 } from "./Vec.ts";
 
 type Json = { obj: [string, Json][] } | { arr: Json[] } | { int: number } | { num: number } | { str: string };
@@ -31,7 +23,7 @@ function text(j: Json): string {
   if ("int" in j) return String(j.int);
   if ("num" in j) {
     const d = j.num;
-    return d === Math.round(d) && Math.abs(d) < 1e15 ? fixed(d, 1) : swiftDouble(d);
+    return d === Math.round(d) && Math.abs(d) < 1e15 ? fixed(d, 1) : doubleText(d);
   }
   return foundationString(j.str);
 }
@@ -109,23 +101,8 @@ function u32(v: number): Uint8Array {
   return b;
 }
 
-/** The prefix of a sign's material name: the picture's name follows it. */
-export const signMaterialPrefix = "sign:";
-
-/** Whether a material is a sign's picture, not a colour. */
-export function isSignMaterial(name: string | undefined): boolean {
-  return name !== undefined && name.startsWith(signMaterialPrefix);
-}
-
-/** A sign's picture on its board: the quad's corners (bottom left, bottom right, top right, top left as one faces it; X east, Y north, Z up) and the picture, an opaque PNG. */
-export interface GlbSign {
-  name: string;
-  corners: readonly [V3, V3, V3, V3];
-  png: Uint8Array;
-}
-
-/** The GLB of a model's triangles by colour (X east, Y north, Z up), and its signs' pictures. `smooth` says which triangles of a colour are smooth: their corners' normals are their surface's (`Smooth.ts`). `rooms` say what is behind its glass (`Rooms.ts`), in the scene's extras, where its `gradient` is too. */
-export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: string, palette: Palette, signs: readonly GlbSign[] = [], smooth?: ReadonlyMap<string, readonly boolean[]>, rooms: readonly Room[] = [], gradient?: Gradient, drawn: readonly DrawnWall[] = [], accents: readonly Accent[] = [], uplights: readonly Uplight[] = []): Uint8Array {
+/** The GLB of a model's triangles by colour (X east, Y north, Z up). `smooth` says which triangles of a colour are smooth: their corners' normals are their surface's (`Smooth.ts`). `rooms` say what is behind its glass (`Rooms.ts`), in the scene's extras, where its `gradient` is too. */
+export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: string, palette: Palette, smooth?: ReadonlyMap<string, readonly boolean[]>, rooms: readonly Room[] = [], gradient?: Gradient, drawn: readonly DrawnWall[] = [], accents: readonly Accent[] = [], uplights: readonly Uplight[] = []): Uint8Array {
   const rounded = smooth && [...smooth.values()].some((flags) => flags.includes(true)) ? cornerNormals(tris, smooth) : undefined;
   const blob = new Blob();
   const materials: Json[] = [];
@@ -163,35 +140,7 @@ export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: st
     materials.push(obj(["name", str(c)], ["pbrMetallicRoughness", obj(...pbr)]));
     prims.push(obj(["attributes", obj(...attrs)], ["material", int(materials.length - 1)]));
   }
-  const textures: Json[] = [], images: Json[] = [];
-  for (const sign of signs) {
-    const [a, b, c] = sign.corners;
-    // Its face's normal, out of the board towards whoever reads it.
-    const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const l = Math.max(Math.hypot(nx, ny, nz), 1e-12);
-    [nx, ny, nz] = [nx / l, ny / l, nz / l];
-    const pos = new Float32Array(12), nor = new Float32Array(12);
-    sign.corners.forEach((p, i) => {
-      pos.set([p.x, p.z, -p.y], i * 3);
-      nor.set([nx, nz, -ny], i * 3);
-    });
-    // V down, as glTF has it: the picture's top row on the board's top edge.
-    const uv = Float32Array.of(0, 1, 1, 1, 1, 0, 0, 0);
-    const attrs: [string, Json][] = [["POSITION", int(blob.attribute(pos, 3, true))], ["NORMAL", int(blob.attribute(nor, 3))], ["TEXCOORD_0", int(blob.attribute(uv, 2))]];
-    const indices = blob.indices(Uint32Array.of(0, 1, 2, 0, 2, 3));
-    images.push(obj(["bufferView", int(blob.add(sign.png))], ["mimeType", str("image/png")], ["name", str(sign.name)]));
-    textures.push(obj(["sampler", int(0)], ["source", int(images.length - 1)]));
-    const pbr: [string, Json][] = [["baseColorTexture", obj(["index", int(textures.length - 1)])], ["metallicFactor", num(0)], ["roughnessFactor", num(1)]];
-    materials.push(obj(["name", str(signMaterialPrefix + sign.name)], ["pbrMetallicRoughness", obj(...pbr)]));
-    prims.push(obj(["attributes", obj(...attrs)], ["indices", int(indices)], ["material", int(materials.length - 1)]));
-  }
-  // Only a model with signs has textures: one without is the editor's file, byte for byte.
-  const textured: [string, Json][] = images.length === 0 ? [] : [
-    ["textures", arr(textures)], ["images", arr(images)],
-    ["samplers", arr([obj(["magFilter", int(9729)], ["minFilter", int(9987)], ["wrapS", int(33071)], ["wrapT", int(33071)])])],
-  ];
-  // Only a model whose rooms, gradient or drawn windows are said has them: one without is the editor's file, byte for byte.
+  // Only a model whose rooms, gradient or drawn windows are said has them.
   const extras: [string, Json][] = [];
   if (rooms.length) extras.push(["rooms", arr(rooms.map((r) => obj(["name", str(r.name)], ["light", str(r.light)], ["boxes", arr(r.boxes.map((b) => arr(b.map(num))))])))]);
   if (gradient) extras.push(["gradient", obj(["foot", num(gradient.foot)], ["height", num(gradient.height)])]);
@@ -213,14 +162,13 @@ export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: st
     ["scene", int(0)], ["scenes", arr([obj(["nodes", arr([int(0)])], ...said)])],
     ["nodes", arr([obj(["mesh", int(0)], ["name", str(name)])])],
     ["meshes", arr([obj(["name", str(name)], ["primitives", arr(prims)])])],
-    ["materials", arr(materials)], ...textured, ["accessors", arr(blob.accessors)], ["bufferViews", arr(blob.views)],
+    ["materials", arr(materials)], ["accessors", arr(blob.accessors)], ["bufferViews", arr(blob.views)],
     ["buffers", arr([obj(["byteLength", int(data.length)])])],
   );
   return packGlb(text(doc), data);
 }
 
-/** Both the landmark and the street writer supply an aligned binary chunk. */
-export function packGlb(document: string, data: Uint8Array): Uint8Array {
+function packGlb(document: string, data: Uint8Array): Uint8Array {
   const json = new TextEncoder().encode(document);
   const pad = (4 - (json.length % 4)) % 4;
   const body = new Uint8Array(json.length + pad).fill(0x20);
@@ -248,7 +196,7 @@ export interface GlbPart {
   normals?: V3[];
 }
 
-/** A landmark GLB's triangles by material, the editor's or ours, its signs' pictures left out. */
+/** A model GLB's triangles by material. */
 export function readModelGlb(bytes: Uint8Array): { name: string; parts: GlbPart[]; rooms: Room[]; accents: Accent[]; uplights: Uplight[]; drawn: DrawnWall[]; gradient?: Gradient } {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== 0x46546c67) throw new Error("not a GLB");
@@ -281,7 +229,6 @@ export function readModelGlb(bytes: Uint8Array): { name: string; parts: GlbPart[
   const parts: GlbPart[] = [];
   for (const mesh of json.meshes) {
     for (const prim of mesh.primitives) {
-      if (isSignMaterial(json.materials?.[prim.material ?? -1]?.name)) continue;
       const pos = read(prim.attributes.POSITION);
       const idx = prim.indices !== undefined ? read(prim.indices) : [...Array(pos.length / 3).keys()];
       const tris: V3[] = idx.map((i) => ({ x: pos[i * 3]!, y: -pos[i * 3 + 2]!, z: pos[i * 3 + 1]! }));

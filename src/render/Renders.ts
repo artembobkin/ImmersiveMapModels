@@ -1,7 +1,6 @@
-// The renders the agent's tools ask for, the editor's `--landmark-views`
-// and `--landmark-look`: a model (or its OSM boxes) from around and above,
-// framed as the editor frames it, or from a camera's own place, as RGBA
-// pixels; and the renderer they are drawn by, the processor's.
+// The renders the agent's tools ask for: a model (or its OSM boxes) from around
+// and above, or from a camera's own place, as RGBA pixels, and the renderer
+// they are drawn by.
 
 import { lookCamera, viewProjection, type V3 } from "./Camera.ts";
 import type { ModelRenderer } from "./Renderer.ts";

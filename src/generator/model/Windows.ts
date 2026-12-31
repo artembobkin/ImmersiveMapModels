@@ -1,4 +1,4 @@
-// The windows of a wall, TileKit's window layout in `Model+Walls`: one
+// The windows of a wall: one
 // opening, arched or square, the rows of a wall (a row a storey, the bays
 // merged until the windows stand about `windowStep` apart), and the rows laid
 // along facades, a run of walls keeping one direction (its jogs skipped),
@@ -8,7 +8,7 @@ import type { Windows } from "../LandmarkRecipe.ts";
 import { Caricature } from "../Caricature.ts";
 import { type P2, dot2, len2, sub2, div2 } from "../Vec.ts";
 
-/** Swift's `rounded()`: to the nearest, half away from zero. */
+/** Rounded to the nearest, half away from zero. */
 export function roundHalfAway(x: number): number {
   return x < 0 ? -Math.round(-x) : Math.round(x);
 }

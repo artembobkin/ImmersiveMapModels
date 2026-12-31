@@ -1,6 +1,6 @@
 // A polygon's holes joined into its shell by cuts to shell vertices, one
 // ring the ear clipper can triangulate: JTS's PolygonHoleJoiner (with its
-// PolygonNoder) as SwiftTopology ports it from GEOS 3.13. The rings are
+// PolygonNoder, as in GEOS 3.13). The rings are
 // replaced by their noded coordinates (a hole touching the shell or another
 // hole gets a node there), the holes sorted by their envelopes, each joined
 // at its lowest left vertex to the nearest joined vertex left of it that a

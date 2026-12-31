@@ -1,11 +1,10 @@
-// A polygon's triangles with its edges kept, the Swift's
-// `constrainedDelaunay`: JTS's ConstrainedDelaunayTriangulator as
-// SwiftTopology ports it from GEOS 3.13, the holes joined into the shell
+// A polygon's triangles with its edges kept: JTS's ConstrainedDelaunayTriangulator as
+// in GEOS 3.13, the holes joined into the shell
 // (HoleJoiner.ts), the one ring clipped into ears (PolygonEarClipper), the
 // triangles linked by their edges and flipped towards Delaunay
 // (TriDelaunayImprover, its last triangle left out of each scan as in JTS).
 // Every ring edge stays an edge of one triangle, so the caps and walls close
-// with their neighbours, as the editor's do. (earcut, tried first, drops
+// with their neighbours. (earcut, tried first, drops
 // collinear points and mends crossing holes, which left open edges.)
 
 import type { P2 } from "../Vec.ts";

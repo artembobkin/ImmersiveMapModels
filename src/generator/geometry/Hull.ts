@@ -1,7 +1,6 @@
 // The convex hull and the rectangle of least area around points, JTS 1.20's
 // ConvexHull (a Graham scan) and MinimumAreaRectangle (rotating calipers),
-// as SwiftTopology ports them, so the rectangle's corners come in the same
-// order: a gabled or skillion roof and a vault take their axes and the
+// so the rectangle's corners come in their order: a gabled or skillion roof and a vault take their axes and the
 // side they rise from off them. JTS's robust orientation test is the plain
 // cross product here, and its fused multiply-adds plain arithmetic.
 

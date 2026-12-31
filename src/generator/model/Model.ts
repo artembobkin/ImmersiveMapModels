@@ -1,11 +1,11 @@
-// A landmark's model as it is built, TileKit's `LandmarkGenerator.Model`:
+// A landmark's model as it is built:
 // its triangles by colour name (three corners each, X east, Y north, Z up),
 // every triangle also in the order it was made with the closed solid it
 // belongs to (what the union and `separate` work on), and the faces it is
 // built of: a triangle turned to look along a hint, a convex polygon
 // fanned, a flat cap of a polygon with holes. The builders of walls,
 // masses, roofs, features, shapes and sculptures are functions on it in the
-// files beside this one, as the Swift's extensions are.
+// files beside this one.
 
 import { type P2, type V3, cross3, dot3, len3, min3, max3, sub3 } from "../Vec.ts";
 import { constrainedDelaunay } from "../geometry/Triangulate.ts";

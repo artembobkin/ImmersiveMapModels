@@ -1,6 +1,5 @@
 // One building, building part or monument of OpenStreetMap as a tile has
-// it: its element, all its tags, its outline in the tile's metres. The
-// editor's `OsmBuilding`, with TileKit's reading of lengths and heights.
+// it: its element, all its tags, its outline in the tile's metres.
 
 import type { Point } from "./TileProjection.ts";
 
@@ -83,7 +82,7 @@ export class OsmBuilding {
     return street !== undefined && number !== undefined ? `${street}, ${number}` : undefined;
   }
 
-  /** What the page calls it: its name, else its address, else "The building". */
+  /** What it is called: its name, else its address, else "The building". */
   get label(): string {
     return this.name ?? this.address ?? "The building";
   }

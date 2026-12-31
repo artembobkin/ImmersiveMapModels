@@ -2,7 +2,6 @@
 //
 //   immersive find '{"at": [lat, lon], "name": "..."}' --file osm=map.json
 //   immersive start --building way/123 --at lat,lon --file osm=map.json
-//   immersive start --road "Name" --at lat,lon [--size 600x300] [--bearing 40]
 //   immersive start --object "Name" --at lat,lon --size 12x12x20 [--bearing 40] [--described "a thing made up"]
 //   immersive <command> ['{"json": "arguments"}'] [--args arguments.json] [--file code=part.js]
 //
@@ -23,21 +22,10 @@ import type { Environment } from "../tools/Environment.ts";
 import { referenceKey } from "../tools/References.ts";
 import { AgentTools, definitions } from "../tools/Tools.ts";
 import { DiskFiles } from "./Disk.ts";
-import { mapTone } from "./MapTone.ts";
-import { nyc } from "./Nyc.ts";
-import { block } from "./NycSurvey.ts";
-import { areaView } from "./NycAreaView.ts";
-import { nycArea } from "./NycArea.ts";
-import { nycAreaSurvey } from "./NycAreaSurvey.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
 import { begin, beginObject, building, objectAt, usePhotos, wholeOf, type Plot } from "./Task.ts";
-import { roadProject, startRoad } from "./roads/Begin.ts";
-import { roadCommand } from "./roads/Commands.ts";
 
-const source = import.meta.url.endsWith(".ts");
-const paintPage = new URL(source ? "../roads/paint.html" : "./paint.html", import.meta.url);
-const roadHelp = new URL(source ? "../../docs/road-workflow.md" : "./road-workflow.md", import.meta.url);
 const work = resolve(import.meta.dirname, "../../work");
 
 interface Asking {
@@ -75,7 +63,7 @@ export async function readLine(line: readonly string[]): Promise<Asking> {
       const m = /^(\w+)=(.+)$/.exec(value);
       if (!m) throw new Error("--file is an argument's name and the file it is read from: --file code=part.js");
       args[m[1]!] = await readFile(m[2]!, "utf8");
-    } else if (["--building", "--object", "--at", "--size", "--bearing", "--described", "--road", "--cells"].includes(word)) options.set(word.slice(2), value);
+    } else if (["--building", "--object", "--at", "--size", "--bearing", "--described"].includes(word)) options.set(word.slice(2), value);
     else throw new Error(`No option ${word}.`);
   }
   return { command, args, options };
@@ -97,31 +85,13 @@ start --building way/123 --at lat,lon --file osm=map.json
   Begin a building in a folder of its own under work/. Its surroundings are kept there. Given again, it goes on with one begun before: without the file, or with a newer one for its surroundings.
 
 start --object "Name" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES] [--described "WORDS"] [--file osm=map.json]
-  Begin an object that is no building: a monument, a fountain, a sculpture. No bridges: they are of the roads. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.
-
-start --road "Name" --at lat,lon [--size LENGTHxWIDTH] [--bearing DEGREES] [--cells W,N,E,S] [--file model=place.road.json]
-  Begin or resume roads, a bridge or a junction. See immersive road_help.
+  Begin an object that is no building: a monument, a fountain, a sculpture. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.
 
 use_photos
   After finish_references: set the imported photos about the building, to model it from. Again after any later import.
   Arguments: none
 
 ${lines.join("\n\n")}
-
-nyc --file recipe=examples/orchard.nyc
-  Build stylized New York houses from .nyc recipes. See immersive nyc_help for the rules and examples of all nyc commands.
-
-nyc_block '{"name":"williamsburg","at":[40.7174,-73.9578],"radius":85}' --file osm=map.json
-  Make a recipe and six levels (z12 through z17) for simple NYC footprints of the map's data.
-
-nyc_area_survey with name and boundary, --file osm=map.json, then nyc_area with name
-  Survey an NYC polygon of [latitude, longitude] points and build the whole district.
-
-nyc_area_view with name and at or osm
-  Inspect both directions of a district at zooms 15 to 17.
-
-map_tone --args tone.json
-  Make pale copies of local model tiles under work/. Supply tiles (paths), models (exact archive IDs) and output (new folder). Use flatGlass for models that keep original materials and use one glass colour. See docs/map-tone.md.
 
 Arguments are one JSON object: immersive view_photo '{"photo": 3}'. A long text comes from a file: immersive set_part '{"name": "body", "zoom": 13}' --file code=body.js
 Where the shell spoils the quotes (cmd, PowerShell), the arguments come from a file too: immersive view_photo --args arguments.json
@@ -177,17 +147,10 @@ const next = "1. Find its photos yourself, from every side, save them to files, 
   + "2. use_photos, then get_task, and follow it to the end.\n"
   + "immersive help tells every command.";
 
-/** Whether a name is a bridge's: its first or its last word says so ("Pont Neuf", "Tower Bridge"), and not one in the middle, as of a monument to a bridge's builders. */
-export function isBridge(name: string): boolean {
-  const words = name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
-  return [words[0], words.at(-1)].some((w) => !!w && /^(\p{L}*bridge|\p{L}*viaduct|\p{L}*overpass|\p{L}*brücke|\p{L}*brug|pont|ponte|puente|most|мост|путепровод|виадук|эстакада|міст)$/u.test(w));
-}
-
 /** An object begun, what the map's data has no building for. */
 async function startObject(options: ReadonlyMap<string, string>, at: { lat: number; lon: number }, osm: unknown): Promise<void> {
   const name = options.get("object")!.trim(), size = options.get("size");
   if (!size && options.has("bearing")) throw new Error("--bearing goes with --size: --size 30x18x10 --bearing 40");
-  if (isBridge(name)) throw new Error("A bridge belongs to the roads. Continue with immersive start --road NAME --at latitude,longitude and immersive road_help.");
   const words = options.get("described")?.trim();
   if (words === "") throw new Error("--described is what the person wants to stand there, in their words.");
   const plot = size ? plotOf(size, options.get("bearing")) : null, there = objectAt(name, at.lat, at.lon), map = osm === undefined ? null : readMapData(osm);
@@ -217,7 +180,7 @@ async function start(options: ReadonlyMap<string, string>, args: Record<string, 
     await startObject(options, at, args["osm"]);
     return true;
   }
-  if (!osm) throw new Error("Say what is to be modelled: start --building way/123, --object \"Name\" or --road \"Name\", each with --at latitude,longitude. See immersive help.");
+  if (!osm) throw new Error("Say what is to be modelled: start --building way/123 or --object \"Name\", with --at latitude,longitude. See immersive help.");
   if (!at) throw new Error("Say where the building is too: --at latitude,longitude, as find gives them.");
   const went = environment(join(work, referenceKey(osm))), before = await building(went);
   if (before) {
@@ -256,55 +219,9 @@ async function run(line: readonly string[]): Promise<boolean> {
     console.log(help());
     return true;
   }
-  if (command === "map_tone") {
-    if (options.size) throw new Error("Give the map tone arguments in one JSON object.");
-    console.log(JSON.stringify(await mapTone(new DiskFiles(work), args)));
-    return true;
-  }
-  if (command === "nyc_help") {
-    console.log(await readFile(new URL(source ? "../../docs/nyc.md" : "./nyc.md", import.meta.url), "utf8"));
-    return true;
-  }
-  if (command === "nyc_area_survey") {
-    if (options.size) throw new Error("Give the NYC survey arguments in JSON and --file only.");
-    await nycAreaSurvey(new DiskFiles(join(work, "nyc")), args);
-    return true;
-  }
-  if (command === "nyc_area_view") {
-    if (options.size) throw new Error("Give only JSON arguments for nyc_area_view.");
-    await areaView(new DiskFiles(join(work, "nyc")), args, nodeImaging());
-    return true;
-  }
-  if (command === "nyc_area") {
-    if (options.size) throw new Error("Give only JSON arguments for nyc_area.");
-    await nycArea(new DiskFiles(join(work, "nyc")), args);
-    return true;
-  }
-  if (command === "nyc_block") {
-    if (options.size) throw new Error("nyc_block accepts JSON arguments and --file osm=map.json only.");
-    const files = new DiskFiles(join(work, "nyc")), survey = block(args);
-    await nyc(files, survey.args, nodeImaging(), survey.sites);
-    return true;
-  }
-  if (command === "nyc") {
-    if (options.size) throw new Error("Give JSON arguments and --file recipe=street.nyc only.");
-    await nyc(new DiskFiles(join(work, "nyc")), args, nodeImaging());
-    return true;
-  }
-  if (command === "road_help") {
-    console.log(await readFile(roadHelp, "utf8"));
-    return true;
-  }
-  if (["building", "object", "road"].filter((key) => options.has(key)).length > 1) throw new Error("Name only one project.");
-  if (options.has("cells") && !(command === "start" && options.has("road"))) throw new Error("Use --cells with start --road.");
+  if (options.has("building") && options.has("object")) throw new Error("Name only one project.");
   if (command === "find") return find(args);
-  if (command === "start") {
-    if (!options.has("road")) return start(options, args);
-    await startRoad(work, options, args);
-    return true;
-  }
-  const roads = await roadProject(work, options, begunFolder);
-  if (roads) return roadCommand(roads, environment(roads), command, args, paintPage, show);
+  if (command === "start") return start(options, args);
   if (command !== "use_photos" && !definitions.some((t) => t.name === command)) throw new Error(`No command ${command}. See immersive help.`);
   const folder = await folderOf(options);
   const env = environment(folder), entry = await building(env);

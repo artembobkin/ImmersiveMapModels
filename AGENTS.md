@@ -7,7 +7,7 @@ sends a model anywhere. What a model is made from is given to it as files.
 All interaction is through the agent. People describe what they want in
 ordinary language. Choose tools yourself and handle the survey, modelling,
 inspection and revisions. Do not send someone to an interface to select a
-type, draw an area or check a mesh. Ask only for information you still need
+type or check a mesh. Ask only for information you still need
 about what or where. Respond in the language the person uses. Show results
 in chat, and say where the finished files are.
 
@@ -15,17 +15,6 @@ Work only in the conversation the person is in. Never set up anything that
 runs later or again by itself: no scheduled task, automation, reminder or
 cron job, however large the task. Do so only when the person asks for it in
 so many words. When you stop, say what is left.
-
-For streets, bridges, roads, crossings, paths or interchanges, use
-`start --road "Name" --at latitude,longitude` and follow
-[the road workflow](docs/road-workflow.md) or `./immersive road_help`.
-Preserve all visible streets in affected cells, omit tunnels and use the
-flat ground datum. Review the decoded geometry and markings yourself. When
-resuming, read `get_task`. Use `render_view` or `check` for previews. A first
-`finish` checks the project, a second accepts it. Every road project carries
-its own part of zooms 15, 14 and 13. When the person asks for N road tiles or
-an area, that means the whole pyramid for them: make it.
-For buildings and other objects use the instructions below.
 
 Every step is a command of `./immersive`. Open and inspect the pictures
 it prints. They are part of your own checks.
@@ -71,36 +60,6 @@ to files under `work/`, and give the files to the commands.
 - Photos of the building from every side, `import_photos`.
 - A north-up picture from above where one is to be had, `add_ortho`.
 
-## Typical New York housing
-
-For a design of typical New York houses or a row of them, use
-`./immersive nyc_help` and [the recipe guide](docs/nyc.md). Write a
-`.nyc` recipe under `work/nyc/`, build it with `./immersive nyc`, inspect the
-street and return views and show the result in chat. Choose the style and
-dimensions from the request. For a real building at a particular place follow
-the building workflow below.
-
-For typical housing on a block of existing NYC footprints, use
-`./immersive nyc_block` with a file of the map's data, as in
-[the recipe guide](docs/nyc.md). Keep the surveyed placement file with its
-recipe. Compare representative fronts with street views. Reuse suitable facade
-recipes along a street and add a shared variant when the style is missing.
-Inspect the map detail from both sides.
-
-For complete coverage of a New York district, infer its boundary from
-the requested streets or landmarks. Run `nyc_area_survey`, then `nyc_area`.
-Read `coverage.json` and check missing footprints, kept buildings and
-exclusions. Compare representative streets with reference photos.
-Use `nyc_area_view` to inspect both directions at different zooms, then
-show the previews in chat. Keep the entire `work/nyc/NAME.area/` folder.
-See [districts](docs/nyc.md#survey-a-district).
-
-Keep new modelling tools and facade styles in ImmersiveMapModels.
-Update the source, examples, help and tests together. Rebuild the tracked
-`dist/cli` with `npm run build` so a fresh clone has the same tools.
-Keep surveys and local projects under `work/` out of the public repository.
-Do not add requests to a site or a service: a test refuses them.
-
 ## Buildings
 
 1. Find out the latitude and longitude of the building the person named, or ask
@@ -120,7 +79,8 @@ Do not add requests to a site or a service: a test refuses them.
 6. `finish`. It says what is wrong until nothing is, then shows the whole model.
    Look at it, and call `finish` again to accept it. The finished files are written
    and their folder is printed.
-7. Give the person the folder, and say which sides no photo showed.
+7. Give the person the folder, and say which sides no photo showed. Leave it in
+   `work/`: a new map is built from the finished models there, all of a batch at once.
 
 ## Objects that are no buildings
 
@@ -147,7 +107,6 @@ For both:
   runs along `--bearing`, degrees clockwise from north (0 when left out). Give
   `start` again with a better size when the photos show another, then `use_photos`.
 - It may reach 250 m from its middle: it is one model, whole.
-- For a bridge use the road workflow above, including approaches and markings.
 - The map shows it from zoom 14 on. Its shadow is cast by a separate coarse model of
   under 50 triangles that is never seen: the tools call it zoom 13, and it is needed.
 - The brief says which rules of buildings do not hold for an object:

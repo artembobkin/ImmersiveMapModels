@@ -1,6 +1,6 @@
-// Plain vectors in the names the Swift generator uses (simd's P2 and V3):
+// Plain vectors:
 // points in plan in metres east and north, and points in space with Z up.
-// Lengths are sqrt of the dot product, as simd_length computes them.
+// Lengths are sqrt of the dot product.
 
 export interface P2 {
   readonly x: number;

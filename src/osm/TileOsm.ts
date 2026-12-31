@@ -1,6 +1,6 @@
-// A tile's OSM as the backend cuts it (a GeoJSON FeatureCollection, ids
+// The map's data (a GeoJSON FeatureCollection, ids
 // "way/123"), read into its buildings, parts and monuments and its named
-// streets, in the tile's metres: the editor's `TileBuildings`.
+// streets, in a tile's metres.
 
 import { BuildingNote } from "../landmarks/BuildingNote.ts";
 import { isBuilding, isVolume, OsmBuilding, plotRadius, type Tags } from "./OsmBuilding.ts";
@@ -71,7 +71,7 @@ export class TileOsm {
       if (!b.isPart || !isBuilding(b.tags) || wholes.some((o) => o.id !== b.id && o.area > b.area && o.contains(b.middle))) continue;
       buildings[i] = new OsmBuilding(b.id, b.tags, b.polygons, false);
     }
-    // The nodes in the order of their ids, as the editor adds them.
+    // The nodes in the order of their ids.
     nodes.sort((a, b) => idNumber(a.id) - idNumber(b.id));
     return new TileOsm(projection, [...buildings, ...nodes], streets);
   }

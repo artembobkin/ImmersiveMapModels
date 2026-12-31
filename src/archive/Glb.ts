@@ -1,9 +1,7 @@
-// A glTF binary opened for reading, the editor's `GLTF.load`: its JSON and
-// its binary chunk, an accessor's values (normalised integers scaled to
-// 0...1), a node's local transform, and the walk of the default scene's
-// mesh primitives with their world transforms. What is read from it is in
-// `ModelTriangles` (a landmark's faces) and `IndexedPrimitives` (a built
-// tile, for the archive).
+// A glTF binary opened for reading: its JSON and its binary chunk, an
+// accessor's values (normalised integers scaled to 0...1), a node's local
+// transform, and the walk of the default scene's mesh primitives with their
+// world transforms.
 
 /** A column-major 4x4 matrix, as glTF writes one. */
 export type Matrix = Float64Array;
@@ -86,17 +84,6 @@ export class Glb {
       }
     }
     return { values: out, width };
-  }
-
-  /** The bytes of a buffer view. */
-  viewBytes(index: number): Uint8Array {
-    const view = this.array("bufferViews")[index];
-    if (!view) throw new GlbError(`${this.name}: buffer view ${index} does not exist`);
-    const buffer = this.buffers[(view["buffer"] as number) ?? 0] ?? new Uint8Array(0);
-    const start = (view["byteOffset"] as number) ?? 0;
-    const length = (view["byteLength"] as number) ?? 0;
-    if (start < 0 || length < 0 || start + length > buffer.length) throw new GlbError(`${this.name}: buffer view ${index} lies outside its buffer`);
-    return buffer.subarray(start, start + length);
   }
 
   /** Every mesh primitive of the default scene, with its node's world transform. */

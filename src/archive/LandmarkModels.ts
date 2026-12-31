@@ -1,22 +1,13 @@
-// A landmark model read and painted, the editor's `readModel`: placed the
-// way the engine's baker places one (its origin moved to its coordinate,
-// its metres scaled by the Mercator scale there against the projection's
-// centre's, standing on the ground), each face its palette colour (a
-// generated model names it in the face's material; any other face takes
-// its panel's colour nearest to the palette's landmark colours), with its
-// signs' pictures. What a landmark's pieces are baked from (`Pieces.ts`).
-//
-// Not ported: the editor's repainting of a downloaded model by its texture
-// atlas and the windows it makes of the atlas (`wallWindows`, the grid
-// and bay windows), and the per-model settings of the data folder's
-// landmarks/models.json. This project's models are generated from recipes,
-// or modelled freely, with their own windows, so the editor takes none of
-// those paths for them either.
+// A model read and painted: its origin moved to its coordinate, its metres
+// scaled by the Mercator scale there against the projection's centre's,
+// standing on the ground, each face its palette colour, named in the face's
+// material (any other face takes its panel's colour nearest to the
+// palette's). What a model's pieces are baked from (`Pieces.ts`).
 
 import type { Gradient } from "../render/Gradient.ts";
 import type { Palette } from "../palette/Palette.ts";
 import type { Point, TileProjection } from "../osm/TileProjection.ts";
-import { materialOf, readModelTriangles, type ModelSign } from "./ModelTriangles.ts";
+import { materialOf, readModelTriangles } from "./ModelTriangles.ts";
 import type { Room } from "../render/Rooms.ts";
 import type { DrawnWall, Storeys } from "../render/DrawnWalls.ts";
 import { isWindow } from "../render/WindowLight.ts";
@@ -58,8 +49,6 @@ export interface LandmarkModel {
   family: string[];
   /** The glass of a skyscraper, else undefined: lm_glass stays. */
   glass: string | undefined;
-  /** Its signs' pictures, their corners in the tile's metres. */
-  signs: ModelSign[];
   /** What is behind its glass, in its own metres about its origin. */
   rooms: Room[];
   gradient: Gradient | undefined;
@@ -69,7 +58,7 @@ export interface LandmarkModel {
   uplights: Uplight[];
 }
 
-/** Where a model stands: its id, whether the generator made it (its faces named by their palette colours), its origin in the projection's metres, its latitude and height. */
+/** Where a model stands: its id, its origin in the projection's metres, its latitude and height. */
 export interface ModelPlace {
   id: string;
   origin: Point;
@@ -129,16 +118,11 @@ export function readModel(place: ModelPlace, glb: string, bytes: Uint8Array, pro
   }
   let height = 0;
   for (let i = 0; i < count * 3; i++) height = Math.max(height, corners[i * 3 + 2]!);
-  // The signs placed as the faces are.
-  const signs = read.signs.map((s) => ({
-    ...s,
-    corners: s.corners.map((v, i) => (i % 3 === 0 ? v * scale + place.origin.x : i % 3 === 1 ? v * scale + place.origin.y : v * scale + place.altitude)),
-  }));
   const glass = count > 0 && height - place.altitude > skyscraper && !fam.includes("lm_sky_glass") ? "lm_sky_glass" : undefined;
   return {
     id: place.id, origin: place.origin, corners, normals, cornerNormals: read.normals, family: fam as string[],
     // A modeller using both glasses chose contrasting facets. Only upgrade a single plain glass.
-    glass, signs, rooms: read.rooms, gradient: read.gradient, accents: read.accents, uplights: read.uplights,
+    glass, rooms: read.rooms, gradient: read.gradient, accents: read.accents, uplights: read.uplights,
     drawn: glass ? read.drawn.map((w) => w.glass === "lm_glass" ? { ...w, glass } : w) : read.drawn,
   };
 }

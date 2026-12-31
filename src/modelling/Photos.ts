@@ -1,4 +1,4 @@
-// A person's own photos of a building as the modelling takes them: which building a set of photos
+// The photos of a building as the modelling takes them: which building a set of photos
 // shows, found by where each was taken and where its compass pointed, and each photo's camera about
 // that building, from the phone's place, attitude and lens.
 //

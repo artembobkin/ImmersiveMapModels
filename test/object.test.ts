@@ -9,7 +9,7 @@ import { modelZooms } from "../src/archive/ModelZooms.ts";
 import { bakePieces, pieceInputs } from "../src/archive/Pieces.ts";
 import { modelCounts, modelShadow, readPiece } from "../src/archive/PieceTile.ts";
 import { DiskFiles } from "../src/cli/Disk.ts";
-import { isBridge, plotOf } from "../src/cli/main.ts";
+import { plotOf } from "../src/cli/main.ts";
 import { beginObject, objectAt, usePhotos } from "../src/cli/Task.ts";
 import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { loadFont } from "../src/generator/Letters.ts";
@@ -42,7 +42,7 @@ it("is begun on a plot of its size, turned to its bearing, and replaces no build
   const across = (k: "x" | "y") => Math.max(...ring.map((p) => p[k])) - Math.min(...ring.map((p) => p[k]));
   expect([Math.round(across("x")), Math.round(across("y"))]).toEqual([40, 10]);
   expect(signedArea(ring)).toBeGreaterThan(0);
-  const { source: piece } = await pieceInputs(env.files, entry.folder, null, new Map());
+  const { source: piece } = await pieceInputs(env.files, entry.folder, new Map());
   expect(piece).toMatchObject({ id: place.id, replaces: [], longitude: lon, latitude: lat });
 });
 
@@ -51,7 +51,7 @@ it("carries its coarsest model as the shadow of its three pieces, and a building
   const deps = { wasm: await loadManifold(), font: await loadFont(), source: new LandmarkSource(await readJSON(env.files, `${folder}landmark.json`)), palette };
   const code = "b.box({ at: [0, 0], base: 0, size: [6, 6, 30], colour: 'lm_cream' }); b.from(14, () => b.cylinder({ at: [0, 0], base: 29, radius: 2, height: 9, colour: 'lm_cream' }));";
   const meshes = new Map(await Promise.all(modelZooms.map(async (zoom) => [zoom, (await assemble(deps, [{ name: "column", zoom: 13, code }], zoom)).glb] as const)));
-  const inputs = await pieceInputs(env.files, folder, null, meshes), pieces = await bakePieces(inputs, palette);
+  const inputs = await pieceInputs(env.files, folder, meshes), pieces = await bakePieces(inputs, palette);
   expect(Object.keys(pieces).sort()).toEqual(["high", "low", "medium"]);
   const shadows = Object.values(pieces).map((piece) => readPiece(piece).models[0]!).map((m) => ({ shadow: modelShadow(m)!.triangles, shown: modelCounts(m).triangles }));
   for (const { shadow, shown } of shadows) {
@@ -90,11 +90,6 @@ it("may be a thing made up, modelled from the person's words with no photo", asy
   // Begun again without the words, it is the same thing.
   await beginObject(env, "Red whale", place, null);
   expect(await said("get_task")).toContain("a red whale, jumping");
-});
-
-it("is no bridge, which is of the roads", () => {
-  for (const name of ["Ha'penny Bridge", "Pont Neuf", "Крымский мост", "Köhlbrandbrücke"]) expect(isBridge(name)).toBe(true);
-  for (const name of ["Buckingham Fountain", "Памятник строителям моста у реки", "Monument to the bridge builders"]) expect(isBridge(name)).toBe(false);
 });
 
 it("has its size given in metres", () => {

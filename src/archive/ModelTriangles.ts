@@ -1,14 +1,9 @@
-// A landmark model's triangles as the build reads them, the editor's
-// `GLTF.read`: every triangle-list primitive of the default scene with its
-// node's transform applied, turned from glTF's +Y up into the build's +Z up
-// ((x, y, z) to (x, -z, y)), wound back under a mirroring transform, each
-// with its material's name and base colour (the linear factor as 0...255
-// sRGB). A model of the project paints with its materials, one a palette
-// colour, so the textures and UVs of a downloaded model are not read.
-// Its signs' pictures are no colours: each comes apart, its quad's corners
-// and its PNG (`writeModelGlb`), for the tile to carry as a texture.
+// A model's triangles as the bake reads them: every triangle-list primitive
+// of the default scene with its node's transform applied, turned from glTF's
+// +Y up into the bake's +Z up ((x, y, z) to (x, -z, y)), wound back under a
+// mirroring transform, each with its material's name and base colour (the
+// linear factor as 0...255 sRGB).
 
-import { isSignMaterial } from "../generator/ModelGlb.ts";
 import { gradientOf, type Gradient } from "../render/Gradient.ts";
 import { accentsOf, type Accent } from "../render/Accents.ts";
 import { uplightsOf, type Uplight } from "../render/Uplight.ts";
@@ -25,8 +20,6 @@ export interface ModelTriangles {
   material: Int32Array;
   /** The materials' names (undefined for one without) and base colours. */
   materials: { name: string | undefined; base: [number, number, number] }[];
-  /** The signs' pictures. */
-  signs: ModelSign[];
   /** What is behind its glass, as its file says (`Rooms.ts`). */
   rooms: Room[];
   /** Its darker foot, when its file says one (`Gradient.ts`). */
@@ -37,18 +30,11 @@ export interface ModelTriangles {
   uplights: Uplight[];
 }
 
-/** A sign's picture: its quad's four corners (bottom left, bottom right, top right, top left; +Z up, metres), and its opaque PNG. */
-export interface ModelSign {
-  name: string;
-  corners: Float64Array;
-  png: Uint8Array;
-}
-
 const noMaterial = { name: undefined, base: [200, 200, 200] as [number, number, number] };
 
 function srgb(c: number): number {
   const v = 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
-  // Swift's rounding to the nearest, ties to even.
+  // Rounded to the nearest, ties to even.
   const r = Math.round(v);
   return Math.abs(v % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
 }
@@ -64,7 +50,6 @@ export function readModelTriangles(bytes: Uint8Array, name = "model.glb"): Model
     };
   });
   const parts: { corners: Float64Array; normals: Float64Array; material: number }[] = [];
-  const signs: ModelSign[] = [];
   let total = 0;
   for (const { matrix, primitive } of glb.primitives()) {
     if (((primitive["mode"] as number | undefined) ?? 4) !== 4) continue;
@@ -79,13 +64,6 @@ export function readModelTriangles(bytes: Uint8Array, name = "model.glb"): Model
       pos[3 * i] = x;
       pos[3 * i + 1] = -z;
       pos[3 * i + 2] = y;
-    }
-    const m0 = primitive["material"] as number | undefined;
-    const signName = m0 !== undefined ? materials[m0]?.name : undefined;
-    if (isSignMaterial(signName)) {
-      const sign = signOf(glb, m0!, signName!, pos);
-      if (sign) signs.push(sign);
-      continue;
     }
     const indexAccessor = primitive["indices"] as number | undefined;
     const idx: ArrayLike<number> = indexAccessor !== undefined ? glb.accessor(indexAccessor).values : Array.from({ length: count }, (_, i) => i);
@@ -131,18 +109,7 @@ export function readModelTriangles(bytes: Uint8Array, name = "model.glb"): Model
     material.fill(part.material, at, at + part.corners.length / 9);
     at += part.corners.length / 9;
   }
-  return { corners, normals, material, materials, signs, rooms: roomsOf(glb.json), gradient: gradientOf(glb.json), drawn: drawnOf(glb.json), accents: accentsOf(glb.json), uplights: uplightsOf(glb.json) };
-}
-
-/** A sign's primitive as its quad and its picture, undefined when it is not one as `writeModelGlb` writes it. */
-function signOf(glb: Glb, material: number, name: string, corners: Float64Array): ModelSign | undefined {
-  if (corners.length !== 12) return undefined;
-  const pbr = (glb.array("materials")[material]?.["pbrMetallicRoughness"] as Record<string, unknown> | undefined) ?? {};
-  const texture = (pbr["baseColorTexture"] as { index?: number } | undefined)?.index;
-  const image = texture === undefined ? undefined : (glb.array("textures")[texture]?.["source"] as number | undefined);
-  const view = image === undefined ? undefined : (glb.array("images")[image]?.["bufferView"] as number | undefined);
-  if (view === undefined) return undefined;
-  return { name: name.slice("sign:".length), corners, png: glb.viewBytes(view).slice() };
+  return { corners, normals, material, materials, rooms: roomsOf(glb.json), gradient: gradientOf(glb.json), drawn: drawnOf(glb.json), accents: accentsOf(glb.json), uplights: uplightsOf(glb.json) };
 }
 
 /** A triangle's material, the default one for a triangle without. */

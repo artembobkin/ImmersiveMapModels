@@ -1,8 +1,7 @@
-// Numbers and strings written as the Swift original writes them, so the
-// messages, summaries and files read the same byte for byte: printf's
-// "%.Nf" (ties of an exact half to even), Swift's Double description
-// ("8.0", "1e-05"), Foundation's "%.17g" of JSONEncoder, and
-// JSONSerialization's string escaping ("/" written "\/").
+// Numbers and strings of the messages, summaries and files, written one way
+// everywhere: printf's "%.Nf" (ties of an exact half to even), the shortest
+// text of a double ("8.0", "1e-05"), "%.17g", and JSON's string escaping
+// ("/" written "\/").
 
 /** printf's "%.Nf". */
 export function fixed(x: number, digits: number): string {
@@ -24,8 +23,8 @@ function cExponent(s: string): string {
   return s.replace(/e([+-])(\d)$/, "e$10$2");
 }
 
-/** Swift's description of a Double: "3.0", "0.1", "1e-05", "1e+16". */
-export function swiftDouble(x: number): string {
+/** A double's shortest text: "3.0", "0.1", "1e-05", "1e+16". */
+export function doubleText(x: number): string {
   if (Number.isNaN(x)) return "nan";
   if (!Number.isFinite(x)) return x > 0 ? "inf" : "-inf";
   if (x === 0) return Object.is(x, -0) ? "-0.0" : "0.0";

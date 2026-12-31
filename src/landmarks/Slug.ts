@@ -1,10 +1,7 @@
 // A landmark's folder name from its name, in Latin letters: lowercase a to
 // z and digits joined by dashes ("Большой театр": "bolsoj-teatr"),
-// numbered when taken. The editor turns a name to Latin with ICU's Any-Latin
-// and strips the diacritics. ICU writes Cyrillic by ISO 9 ("Часовня":
-// "Časovnâ", "casovna"), and the table below is ISO 9's, so a folder made
-// here is named as the editor would name it. Other scripts keep what
-// Unicode's decomposition leaves of them in Latin.
+// numbered when taken. Cyrillic is written by ISO 9 ("Часовня": "casovna"),
+// other scripts keep what Unicode's decomposition leaves of them in Latin.
 
 const iso9: Record<string, string> = {
   а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "z", з: "z", и: "i", й: "j", к: "k", л: "l", м: "m",

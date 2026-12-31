@@ -1,4 +1,4 @@
-// A building's sides as a camera meets them. A port of the editor's `StreetScene`: the building's
+// A building's sides as a camera meets them. The building's
 // convex hull cut into its facades (the sides a camera can face, named by the side they face) and its height.
 
 type P2 = { x: number; y: number };
@@ -99,7 +99,7 @@ export class StreetScene {
     return [this.lon + p.x / this.kx, this.lat + p.y / this.ky];
   }
 
-  /** A facade's name as an argument, the editor's facade folder's: "north-facade", "north-facade-east-end". */
+  /** A facade's name as an argument: "north-facade", "north-facade-east-end". */
   static key(f: Facade): string {
     return f.name.replace(/^the /, "").replace(/,/g, "").trim().replace(/\s+/g, "-");
   }

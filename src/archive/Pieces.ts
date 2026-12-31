@@ -1,11 +1,11 @@
-// A landmark's pieces: each level of its model baked, when the model is accepted,
-// into a model tile of the engine's format holding it alone, of the archive tile its middle lies in at
-// that level's zoom (high 16, medium 15, low 14, z13 13). The archive's tiles are put together
-// from them (`PieceTile.ts`) without building anything again.
+// A model's pieces: its model of each zoom baked, when it is accepted, into a
+// model tile of the engine's format holding it alone, of the map tile its
+// middle lies in at that zoom (high 16, medium 15, low 14, z13 13). A new map
+// is built out of them without making anything again.
 //
-// A level is read as the tile build read a model: each face its palette colour, the corners on a
-// millimetre grid, the triangles too small to draw left out. A piece replaces the landmark's own
-// buildings and nothing else.
+// Each face has its palette colour, the corners are on a millimetre grid, the
+// triangles too small to draw left out. A piece replaces the building's own
+// outlines on the map and nothing else.
 
 import { tileOf } from "../map/TileGrid.ts";
 import { Palette, rgb } from "../palette/Palette.ts";
@@ -17,7 +17,7 @@ import { isWindow } from "../render/WindowLight.ts";
 import { lightCodes } from "../render/WindowLights.ts";
 import { uplightByte, uplightFor, type Uplight } from "../render/Uplight.ts";
 import { shadeAt, type Gradient } from "../render/Gradient.ts";
-import { windowProfileOf, windowProfiles, type WindowProfile } from "../render/WindowProfile.ts";
+import { windowProfileOf, type WindowProfile } from "../render/WindowProfile.ts";
 import { measuredStoreys, readModel } from "./LandmarkModels.ts";
 import { readJSON, type Files } from "../project/Files.ts";
 import { modelFile, type ModelZoom } from "./ModelZooms.ts";
@@ -28,7 +28,7 @@ export { tileOf };
 /** The zoom of the map tiles whose buildings a model replaces: the basemap's deepest, where a building is one feature. */
 const replacedZoom = 15;
 
-/** The landmark a piece is of: its id in the archive, its middle and height, how its model was made, the buildings it stands for. */
+/** The landmark a piece is of: its id on the map, its middle and height, how its model was made, the buildings it stands for. */
 export interface PieceSource {
   id: string;
   latitude: number;
@@ -184,7 +184,7 @@ export function pieceFaces(source: PieceSource, glb: Uint8Array, palette: Palett
 }
 
 /**
- * A level of the landmark's model baked into its piece: a model tile of the archive tile its middle lies in at that
+ * A level of the landmark's model baked into its piece: a model tile of the map tile its middle lies in at that
  * level, holding it alone. Null when the level has no face to draw.
  */
 export async function bakePiece(source: PieceSource, level: PieceLevel, glb: Uint8Array, palette: Palette, name = "model.glb", options: PieceOptions = {}): Promise<Uint8Array | null> {
@@ -205,15 +205,6 @@ export async function bakePiece(source: PieceSource, level: PieceLevel, glb: Uin
 /** The files of a landmark's pieces in its folder, by level. */
 export const pieceFiles: Readonly<Record<PieceLevel, string>> = { high: "pieces/high.tile", medium: "pieces/medium.tile", low: "pieces/low.tile", z13: "pieces/z13.tile" };
 
-/** How the person said a landmark's windows light up, `{"windows": "office"}`; without it, as its building's use says. */
-export const lightingFile = "lighting.json";
-
-/** The person's choice for a landmark's windows, null when there is none. */
-export async function chosenLighting(files: Files, folder: string): Promise<WindowProfile | null> {
-  const chosen = (await readJSON<{ windows?: unknown }>(files, `${folder}${lightingFile}`))?.windows;
-  return windowProfiles.find((p) => p === chosen) ?? null;
-}
-
 interface LandmarkFile {
   name?: unknown;
   centre?: unknown;
@@ -229,9 +220,8 @@ export interface PieceInputs extends Storeys {
 }
 
 export type Pieces = Partial<Record<PieceLevel, Uint8Array>>;
-export interface PieceProgress { zoom: ModelZoom; index: number; total: number; fraction: number }
 
-/** The same room seed in the agent's previews and in the archive. A folder
+/** The same room seed in the agent's previews and on the map. A folder
  * name is unique within its tile of zoom 15. */
 export function pieceId(folder: string): string {
   const place = /tiles\/15\/(\d+)\/(\d+)\/landmarks\/([^/]+)\/$/.exec(folder);
@@ -241,7 +231,7 @@ export function pieceId(folder: string): string {
 
 /** For a new model use all four in-memory meshes, so a failed check cannot overwrite
  * any accepted level. */
-export async function pieceInputs(files: Files, folder: string, choice: WindowProfile | null, models: ReadonlyMap<ModelZoom, Uint8Array>): Promise<PieceInputs> {
+export async function pieceInputs(files: Files, folder: string, models: ReadonlyMap<ModelZoom, Uint8Array>): Promise<PieceInputs> {
   const id = pieceId(folder);
   const json = await readJSON<LandmarkFile>(files, `${folder}landmark.json`);
   const centre = json?.centre;
@@ -254,9 +244,9 @@ export async function pieceInputs(files: Files, folder: string, choice: WindowPr
     // An object stands beside the map's buildings and for none of them.
     replaces: json?.object ? [] : (json?.buildings ?? []).map((b) => b.osm).filter((o): o is string => typeof o === "string"),
   };
-  // How its windows light up: as the person chose in the task's viewer, else as its building's use says.
+  // How its windows light up, as its building's use says.
   const buildings = (json?.buildings ?? []).map((b) => ({ part: b.part === true, tags: b.tags ?? {} }));
-  const windows = choice ?? windowProfileOf(typeof json?.name === "string" ? json.name : "", buildings);
+  const windows = windowProfileOf(typeof json?.name === "string" ? json.name : "", buildings);
   const meshes: PieceInputs["meshes"] = [];
   for (const level of pieceLevels) {
     const name = modelFile(pieceZooms[level]), glb = models.get(pieceZooms[level]);
@@ -267,18 +257,15 @@ export async function pieceInputs(files: Files, folder: string, choice: WindowPr
   return { source, windows, ...storeys, meshes };
 }
 
-/** Bake without touching project files. The viewer can discard a superseded choice before writing any level. */
-export async function bakePieces({ source, meshes, ...options }: PieceInputs, palette: Palette, report?: (step: PieceProgress) => void): Promise<Pieces> {
+/** The pieces baked, no file of the project touched. */
+export async function bakePieces({ source, meshes, ...options }: PieceInputs, palette: Palette): Promise<Pieces> {
   const pieces: Pieces = {}, shadow = source.object ? meshes.find((m) => m.level === "z13")?.glb : undefined;
   if (source.object && !shadow) throw new Error("The object has no zoom 13 model to cast its shadow.");
-  for (const [index, { level, name, glb }] of meshes.entries()) {
+  for (const { level, name, glb } of meshes) {
     // It is in the others, as their shadow.
     if (source.object && level === "z13") continue;
-    const step = (fraction: number) => report?.({ zoom: pieceZooms[level], index, total: meshes.length, fraction });
-    step(0);
     const piece = await bakePiece(source, level, glb, palette, name, shadow ? { ...options, shadow } : options);
     if (piece) pieces[level] = piece;
-    step(1);
   }
   return pieces;
 }

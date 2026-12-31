@@ -13,8 +13,7 @@ const crossOf = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0]
  * The phone's attitude that would have taken this photo: a quaternion w, x,
  * y, z in CoreMotion's frame (X north, Y west, Z up), the back camera along
  * the phone's -z, held upright for a portrait picture (its y up) and on its
- * side for a landscape one (its x up), as the app's own photos are read
- * (`viewOf`, and `buildingPhotos` in the editor).
+ * side for a landscape one (its x up) (`viewOf`).
  */
 export function attitudeOf(look: Vec, portrait: boolean): [number, number, number, number] {
   // East, north, up made north, west, up.

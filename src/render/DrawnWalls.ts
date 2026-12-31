@@ -142,7 +142,7 @@ export interface Storeys {
   roof?: number;
 }
 
-/** Read the same dimensions from landmark.json in the viewer and the tile baker. */
+/** Read the same dimensions from landmark.json for the previews and the pieces. */
 export function landmarkStoreys(buildings: readonly { part?: boolean; tags?: Record<string, string>; height_m?: number; min_height_m?: number }[]): Storeys {
   return storeysOf(buildings.map((b) => ({
     part: b.part === true, tags: b.tags ?? {}, height: b.height_m, base: b.min_height_m ?? (Number(b.tags?.["min_height"]) || 0),

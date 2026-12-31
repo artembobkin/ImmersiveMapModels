@@ -11,7 +11,7 @@ import type { ModelRenderer } from "../render/Renderer.ts";
 export interface Environment {
   files: Files;
   imaging: Imaging;
-  /** The GPU renderer, null without one. */
+  /** What draws the pictures. */
   renderer(): Promise<ModelRenderer>;
   photos: PhotoStore;
   /** The map's data the project was begun with; null when it was given none. */

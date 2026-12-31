@@ -15,19 +15,6 @@ export interface LandmarkEntry {
   /** The OSM elements it is made of. */
   readonly buildings: string[];
   readonly centre: [number, number] | null;
-  readonly hasModel: boolean;
-  /** The model's path and the moment it was written, so a view of it loads again once it is rebuilt. */
-  readonly model: { path: string; modified: string } | null;
-  /** Whether the person's photos of it are kept with it (photos.json): it can be modelled from them. */
-  readonly hasPhotos?: boolean;
-  /** ISO time its task was made, its landmark's own for a task that does not say. */
-  readonly created?: string;
-  /** Whether its model was finished and accepted (the free modelling's work.json). */
-  readonly accepted?: boolean;
-  /** Whether the shared library has a model of one of its buildings, made by another landmark: modelling it makes the library's anew. */
-  readonly inLibrary?: boolean;
-  /** Whether a model of it is being made and not accepted yet (the free modelling's work.json and draft): its accepted one, when it has one, is of before. */
-  readonly begun?: boolean;
 }
 
 export interface LandmarkBuilding {
@@ -62,55 +49,14 @@ function landmarksFolder(tile: TileKey): string {
   return `${tileFolder(tile)}landmarks/`;
 }
 
-/** How many landmark.json files a listing reads at once. */
-const readsAtOnce = 12;
-
 /** The tile's landmarks, sorted by folder. */
 export async function listLandmarks(files: Files, tile: TileKey): Promise<LandmarkEntry[]> {
-  const root = landmarksFolder(tile);
-  const entries = await files.list(root);
-  const byId = new Map<string, Set<string>>();
-  const modified = new Map<string, string>();
-  for (const e of entries) {
-    const rest = e.path.slice(root.length);
-    const slash = rest.indexOf("/");
-    if (slash <= 0) continue;
-    const id = rest.slice(0, slash);
-    if (!byId.has(id)) byId.set(id, new Set());
-    byId.get(id)!.add(rest.slice(slash + 1));
-    modified.set(e.path, e.modified);
-  }
-  const out: LandmarkEntry[] = [];
-  const ids = [...byId.keys()].sort().filter((id) => byId.get(id)!.has("landmark.json"));
-  // Every landmark.json is read, a few at once: one after another, a tile of some hundreds took a minute to list.
-  const jsons = new Map<string, LandmarkJSON | null>();
-  for (let i = 0; i < ids.length; i += readsAtOnce) {
-    const batch = ids.slice(i, i + readsAtOnce);
-    const read = await Promise.all(batch.map((id) => readJSON<LandmarkJSON>(files, `${root}${id}/landmark.json`)));
-    batch.forEach((id, n) => jsons.set(id, read[n] ?? null));
-  }
+  const root = landmarksFolder(tile), out: LandmarkEntry[] = [];
+  const ids = (await files.list(root)).flatMap((e) => /^([^/]+)\/landmark\.json$/.exec(e.path.slice(root.length))?.[1] ?? []).sort();
   for (const id of ids) {
-    const names = byId.get(id)!;
-    const folder = `${root}${id}/`;
-    const json = jsons.get(id);
+    const folder = `${root}${id}/`, json = await readJSON<LandmarkJSON>(files, `${folder}landmark.json`);
     if (!json) continue;
-    const glb = [...names].filter((n) => !n.includes("/") && n.toLowerCase().endsWith(".glb")).sort()[0];
-    const hasModel = glb !== undefined;
-    const model = glb !== undefined ? { path: `${folder}${glb}`, modified: modified.get(`${folder}${glb}`) ?? "" } : null;
-    const working = names.has("work.json") ? (await readJSON<{ accepted?: unknown }>(files, `${folder}work.json`))?.accepted : undefined;
-    // A model with no work beside it is an accepted one: `finish` alone writes it.
-    const accepted = hasModel && (working === true || !names.has("work.json"));
-    const begun = working !== undefined && working !== true && names.has("draft/model.glb");
-    const task = names.has("photos.json") ? await readJSON<{ created?: string }>(files, `${folder}photos.json`) : null;
-    let name = json.name ?? id;
-    if (name === "Landmark") name = `Landmark ${number(id)}`;
-    out.push({
-      id, name, tile, folder,
-      buildings: (json.buildings ?? []).map((b) => b.osm),
-      centre: json.centre ?? null,
-      hasModel, model,
-      hasPhotos: names.has("photos.json"), created: task?.created ?? json.created, accepted, begun,
-    });
+    out.push({ id, name: json.name, tile, folder, buildings: json.buildings.map((b) => b.osm), centre: json.centre });
   }
   return out;
 }

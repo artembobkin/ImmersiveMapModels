@@ -12,7 +12,7 @@ import { type PieceLevel } from "./PieceTile.ts";
 export const modelZooms = [13, 14, 15, 16] as const;
 export type ModelZoom = (typeof modelZooms)[number];
 
-/** The name a zoom's model is stored under, as the library has named the files since there were three of them. */
+/** The name a zoom's model is stored under. */
 export const storedAs: Readonly<Record<ModelZoom, PieceLevel>> = { 13: "z13", 14: "low", 15: "medium", 16: "high" };
 
 /** A zoom's model in a landmark's folder. */

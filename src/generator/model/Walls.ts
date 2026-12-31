@@ -1,4 +1,4 @@
-// A model's walls, TileKit's `Model+Walls`: the walls of a ring with their
+// A model's walls: the walls of a ring with their
 // openings cut in (the rows' windows, hand-placed windows, doors cut from the
 // mass's foot through its plinth), each opening's reveals, sill and glass or
 // leaf, the portals around the doors and the sills and surrounds around the
@@ -118,8 +118,7 @@ export interface WallPane {
  * each opening's glass or leaf flush with the wall, with no reveals, sills,
  * surrounds or portals: a picture of the window.
  * `mergeOverlaps` makes openings that overlap one and never loses a wall to
- * its triangulation: the agent's walls take it, the recipes' stay as the
- * editor builds them. `drawn` are rectangles of another colour drawn in the
+ * its triangulation: the agent's walls take it, the recipes' do not. `drawn` are rectangles of another colour drawn in the
  * wall where they are given, for `flat` walls. */
 export function walls(
   m: Model, ring: readonly P2[], z0: number, z1: number, colour: string,

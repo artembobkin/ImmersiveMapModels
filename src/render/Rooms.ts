@@ -1,7 +1,7 @@
 // What is behind a model's glass, as whoever modelled it said. A room has a name, what it is, and the
 // places its glass takes: all of it lights up together or not at all. The rooms are kept in the
-// model's own file, in the scene's `extras`, and the task's viewer (`WindowLight.ts`) and the baked
-// pieces (`LitWindows.ts`) read them there. Glass no room was said for is divided as before.
+// model's own file, in the scene's `extras`, and the agent's previews (`WindowLight.ts`) and the baked
+// pieces (`LitWindows.ts`) read them there. Glass no room was said for is divided by its size.
 
 import { lamps, lightCodes, roomHash, roomLight } from "./WindowLights.ts";
 

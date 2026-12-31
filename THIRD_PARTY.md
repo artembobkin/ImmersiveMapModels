@@ -8,7 +8,7 @@ Bundled in this repository:
   `wasm-bindgen` in it, each under MIT or Apache 2.0.
 
 - `dist/cli/main.mjs` and `manifold.wasm`: with `opentype.js` (MIT), `clipper2-js`
-  (Boost), `earcut` (ISC) and `manifold-3d` (Apache 2.0) in them, their licences in
+  (Boost) and `manifold-3d` (Apache 2.0) in them, their licences in
   `dist/cli/LICENSES.txt`.
 
 Downloaded on the first run, under their own licences: `@napi-rs/canvas` (MIT) and,
@@ -18,6 +18,6 @@ Used over the network while a building is modelled:
 
 - the buildings' outlines are OpenStreetMap's, © OpenStreetMap contributors, ODbL;
 - photos keep their authors' licences. Each one used is credited in the model's
-  `credits.json`, which is published with it;
-- the view from above is only looked at and never published. Those it is owed to
+  `credits.json`, kept beside it;
+- the view from above is only looked at. Those it is owed to
   are named on the picture.

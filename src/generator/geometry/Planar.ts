@@ -1,5 +1,5 @@
-// The 2D polygon operations of the generator under shapely's names, as the
-// Swift's `Geometry` target gave them over its port of GEOS: intersection,
+// The 2D polygon operations of the generator under shapely's names:
+// intersection,
 // difference, unary union, buffer and area, on Clipper2 (clipper2-js), and
 // the measures and tests (contains, distance to a boundary, nearest point,
 // centroid, is valid) written out as JTS computes them.
@@ -121,10 +121,6 @@ export function intersection(a: readonly Polygon[], b: readonly Polygon[]): Poly
   return boolean(ClipType.Intersection, a, b);
 }
 
-export function difference(a: readonly Polygon[], b: readonly Polygon[]): Polygon[] {
-  return boolean(ClipType.Difference, a, b);
-}
-
 /** The union of many polygons, as GEOS's unary union. */
 export function unaryUnion(parts: readonly Polygon[]): Polygon[] {
   if (parts.length === 0) return [];
@@ -186,7 +182,7 @@ export function polygonArea(p: Polygon): number {
 export function largest(polys: readonly Polygon[]): Polygon | undefined {
   let best: Polygon | undefined;
   let bestArea = -Infinity;
-  // Swift's max(by:) keeps the first of equal ones.
+  // This keeps the first of equal ones.
   for (const p of polys) {
     const a = polygonArea(p);
     if (a > bestArea) {

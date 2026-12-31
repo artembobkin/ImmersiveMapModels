@@ -20,7 +20,7 @@ const landmarkReveal = 0.72;
 /** Local palette file, each group's colours in the order of their cells. */
 export interface PaletteFile {
   name: string;
-  /** The roads and ground, the roofs and the rim of an edge. */
+  /** The roofs and the rim of an edge. */
   base: Colour[];
   walls: Colour[];
   props: Colour[];
@@ -37,7 +37,7 @@ export function rgb(hex: string): [number, number, number] {
   const h = hex.startsWith("#") ? hex.slice(1) : hex;
   const v = /^[+-]?[0-9a-fA-F]+$/.test(h) ? parseInt(h, 16) : 0;
   const n = Number.isFinite(v) && Math.abs(v) <= Number.MAX_SAFE_INTEGER ? v : 0;
-  // Swift's shifts on an Int: two's complement for a negative value.
+  // Two's complement for a negative value.
   const b = BigInt.asUintN(64, BigInt(n));
   return [Number((b >> 16n) & 255n), Number((b >> 8n) & 255n), Number(b & 255n)];
 }

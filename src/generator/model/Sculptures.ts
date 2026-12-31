@@ -1,4 +1,4 @@
-// The sculptures, TileKit's `Model+Sculptures`: what a statue is built of
+// The sculptures: what a statue is built of
 // (a figure, a horse, a quadriga, a rider, an obelisk, a cross, a crescent,
 // a flame, a star) from round solids, so each reads as what it is from
 // across the square.

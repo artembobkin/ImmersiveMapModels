@@ -1,8 +1,6 @@
-// The recipe read as Swift's JSONDecoder reads `LandmarkRecipe`: every
-// struct's keys in the order its fields are declared, an optional missing or
-// null left out, a required one missing refused, and every refusal worded
-// as the Swift DecodingError's description (what the agent saw from the
-// editor's set_recipe after "the recipe does not read: ").
+// The recipe read: every struct's keys in the order its fields are declared,
+// an optional missing or null left out, a required one missing refused, every
+// refusal worded so that the agent can correct it.
 
 import type { LandmarkRecipe } from "./LandmarkRecipe.ts";
 
@@ -88,7 +86,7 @@ function keyNotFound(key: string, path: Path): DecodeError {
 }
 
 function notRepresentable(v: number): DecodeError {
-  const text = `Number ${String(v)} is not representable in Swift.`;
+  const text = `Number ${String(v)} is out of range.`;
   return new DecodeError(`DecodingError.dataCorrupted: Data was corrupted. Debug description: The given data was not valid JSON.. Underlying error: Error Domain=NSCocoaErrorDomain Code=3840 "${text}" UserInfo={NSDebugDescription=${text}}`);
 }
 

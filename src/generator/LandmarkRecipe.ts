@@ -1,14 +1,12 @@
-// A landmark's recipe, TileKit's `LandmarkRecipe`: what its stylized
+// A landmark's recipe: what its stylized
 // low-poly model is made of, in a few architectural words, as recipe.json in
 // the landmark's folder. Places are metres east and north of the landmark's
 // centre, heights metres above the ground, colours the palette's landmark
 // colours by name. The words themselves are told in `RecipeGuide.ts`.
 //
-// Read as the Swift's Codable reads it, key by key in the order of the
-// struct's fields, so the first thing wrong is the one refused and the
-// message is Swift's own (the agent learns from it). A field the Swift gives
-// a default with no optional (a mass's base and colour, a window row's
-// spacing, width and height) is still required there, and is here.
+// Read key by key in the order of the fields, so the first thing wrong is the
+// one refused. A mass's base and colour, a window row's spacing, width and
+// height are required.
 
 import { DecodeError, decodeRecipe } from "./RecipeDecoding.ts";
 
@@ -163,7 +161,7 @@ export function emptyRecipe(): LandmarkRecipe {
   return { version: 1, masses: [], features: [], shapes: [] };
 }
 
-/** A recipe read from a parsed JSON value. It throws `DecodeError` with Swift's message. */
+/** A recipe read from a parsed JSON value. It throws `DecodeError`. */
 export function readRecipe(value: unknown): LandmarkRecipe {
   return decodeRecipe(value);
 }

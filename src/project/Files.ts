@@ -14,8 +14,6 @@ export interface Files {
   /** Removes a file, or everything under a path ending in "/". */
   remove(path: string): Promise<void>;
   list(prefix: string): Promise<FileEntry[]>;
-  /** The URL the file is served at, for what reads it by itself (the engine's archive). */
-  url(path: string): string;
 }
 
 const decoder = new TextDecoder();
@@ -35,7 +33,7 @@ export async function readJSON<T>(files: Files, path: string): Promise<T | null>
   }
 }
 
-/** JSON as the editor writes it: two spaces, keys sorted, so a diff between the two reads well. */
+/** JSON of two spaces with its keys sorted, so a diff of two reads well. */
 function stableJSON(value: unknown): string {
   return JSON.stringify(sortKeys(value), null, 2);
 }

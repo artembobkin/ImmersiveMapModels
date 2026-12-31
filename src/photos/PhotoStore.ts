@@ -21,7 +21,7 @@ export interface GivenPhoto {
 /** A photo kept: its pose, where it comes from, and whom its use owes. */
 export interface KeptPhoto {
   pose: Pose;
-  /** "file", or the service a project of before took it from. */
+  /** "file": the photos are given as files. */
   source: string;
   sourceId: string;
   taken: number;

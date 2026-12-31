@@ -118,6 +118,6 @@ export async function assemble(deps: AssembleDeps, parts: readonly PartCode[], z
   let top = 0;
   for (const list of m.tris.values()) for (const p of list) top = Math.max(top, p.z);
   const gradient = kit.foot() < 1 && top > 0 ? { foot: kit.foot(), height: top } : undefined;
-  return { glb: writeModelGlb(m.tris, deps.source.name, deps.palette, [], m.smoothTris, kit.rooms, gradient, kit.drawn, kit.accents, kit.uplights), rooms: kit.rooms, raisedPanes: raised, tris: m.tris, smooth: m.smoothTris, triangles: m.triangles, summary: m.summary, bounds, printed,
+  return { glb: writeModelGlb(m.tris, deps.source.name, deps.palette, m.smoothTris, kit.rooms, gradient, kit.drawn, kit.accents, kit.uplights), rooms: kit.rooms, raisedPanes: raised, tris: m.tris, smooth: m.smoothTris, triangles: m.triangles, summary: m.summary, bounds, printed,
     walls: kit.walls, height };
 }

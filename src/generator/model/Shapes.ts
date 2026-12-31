@@ -1,4 +1,4 @@
-// A recipe's shapes, TileKit's `Model+Shapes`: boxes, cylinders, cones,
+// A recipe's shapes: boxes, cylinders, cones,
 // spheres, domes, prisms, lofts, rings and lettering, each placed by its
 // frame (where it stands, which way it faces, how it leans), with its copies
 // in a row or around a point, and a ring or a sphere under emphasis a size up.

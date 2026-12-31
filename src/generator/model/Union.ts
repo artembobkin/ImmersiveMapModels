@@ -1,8 +1,7 @@
-// The solids united into one shell, TileKit's `SolidUnion` and the model's
-// `unite` and `separate`: every closed solid welded into a mesh with a face
+// The solids united into one shell: every closed solid welded into a mesh with a face
 // id a planar face of one colour, all of them made Manifolds and united at
 // once (`BatchBoolean` Add, then `Simplify(0.002)`), with Manifold's own
-// WebAssembly build (manifold-3d), the original of the Swift port, the
+// WebAssembly build (manifold-3d), the
 // union's triangles coloured by the face they came from. A solid Manifold
 // will not take stays as it was, apart. When the union fails outright, the
 // faces on one plane are at least pushed apart.
@@ -14,13 +13,11 @@ import { fixed } from "../Format.ts";
 import type { Model } from "./Model.ts";
 
 let loading: Promise<ManifoldToplevel> | undefined;
-/** How the module finds its .wasm, as the runtime needs: the page's from the URL Vite gives it (`ManifoldWeb.ts`), the server's compiled into its bundle. */
-let options: Record<string, unknown> = {};
 
 /** Manifold's WebAssembly module, loaded once. */
 export function loadManifold(): Promise<ManifoldToplevel> {
   loading ??= (async () => {
-    const wasm = await (Module as (o: Record<string, unknown>) => Promise<ManifoldToplevel>)(options);
+    const wasm = await Module();
     wasm.setup();
     return wasm;
   })();
@@ -72,7 +69,7 @@ function uniteSolids(wasm: ManifoldToplevel, meshes: readonly SolidMesh[]): { re
   return { result, statuses };
 }
 
-/** Swift's `rounded()` of a double: half away from zero. */
+/** A double rounded: half away from zero. */
 const round = (x: number) => (x < 0 ? -Math.round(-x) : Math.round(x));
 
 /** The model's solids united into one shell, false when the union failed outright. */

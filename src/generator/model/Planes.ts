@@ -1,4 +1,4 @@
-// The pitched roofs, TileKit's `hipped` and `planes` of `Model+Roofs`: a
+// The pitched roofs: a
 // hipped or mansard roof rising inward from every edge of any outline (the
 // ring drawn in to its inset, the band between triangulated, so the creases
 // are its hips and valleys), and gabled or skillion roofs (and the fallback

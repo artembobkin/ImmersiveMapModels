@@ -1,6 +1,6 @@
 // A model darker at its foot than at its top, as whoever modelled it asked (`b.gradient`). It is a
 // line up the model's height, so a corner takes its shade by where it stands and no face is cut for
-// it. The model's own file keeps it in the scene's `extras` beside the rooms. The task's viewer
+// it. The model's own file keeps it in the scene's `extras` beside the rooms. The agent's previews
 // (`ModelMesh.ts`) and the baked pieces (`Pieces.ts`) read it there.
 
 export interface Gradient {

@@ -334,7 +334,7 @@ own model and no other's, so all four are needed. You model zoom 16's, and say w
   A block's openings follow b.level, which depends on zoom and building size. At levels 1 and 2
   the map draws the same windows flat on the wall, an even grid of them costing two triangles however many it has; level 1 omits
   doors. Level 3 cuts them into the wall. NEVER give a zoom windows of its own (no b.zoom or b.level around openings, no wide
-  openings standing for many): the facade must keep its storeys and columns from zoom 13 to 16. For this building: For this building:
+  openings standing for many): the facade must keep its storeys and columns from zoom 13 to 16. For this building:
   ${modelZooms.map((zoom, i) => `zoom ${zoom} is ${drawn[i]}`).join(", ")}.
 ${object ? "" : `  ${farBands}
   ${noBareWalls}

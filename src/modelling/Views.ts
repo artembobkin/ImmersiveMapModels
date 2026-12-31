@@ -33,7 +33,7 @@ export interface BuildingPhoto {
   turn?: number;
   /** Set when the agent said which side it shows (`placeBefore`): its walls are the agent's, its place a likely one before them. */
   placed?: true;
-  /** How the building is framed for the agent, as the person chose: none, the photo given whole, or a ring they drew; unset, worked out from where the phone stood (`photoOutline`). */
+  /** How the building is framed for the agent, as the review of its frame set it: none, the photo given whole, or a ring; unset, worked out from where the phone stood (`photoOutline`). */
   frame?: PhotoFrame;
 }
 
@@ -227,8 +227,7 @@ export function buildingInPhoto(p: BuildingPhoto, ring: readonly { x: number; y:
  * Where a landmark's building stands in a photo, as its phone has it: its
  * main building's outline from the ground to its top and a few metres over
  * it (for what stands on the roof), framed (`buildingInPhoto`). Null when
- * the photo does not show it so. What the agent is shown of a photo, and
- * what the page shows as the agent's view, both come from here.
+ * the photo does not show it so. What the agent is shown of a photo comes from here.
  */
 export function photoOutline(source: LandmarkSource, p: BuildingPhoto): [number, number][] | null {
   const building = source.buildings.find((b) => !b.part) ?? source.buildings[0];
@@ -240,8 +239,8 @@ export function photoOutline(source: LandmarkSource, p: BuildingPhoto): [number,
 }
 
 /**
- * Where the building is framed in a photo for the agent: the frame drawn by hand, none when the person
- * chose the photo whole, else the one worked out from where the phone stood. Null: the photo goes
+ * Where the building is framed in a photo for the agent: the frame its review set, none when it
+ * was to be given whole, else the one worked out from where the phone stood. Null: the photo goes
  * whole.
  */
 export function frameIn(source: LandmarkSource, p: BuildingPhoto): [number, number][] | null {
@@ -279,7 +278,7 @@ export async function maskedPhoto(imaging: Imaging, picture: Picture, outline: r
  * A photo as the agent placed it: its walls the ones named, the one faced most first, and its camera a
  * likely one before them, as far from the building as the phone had it (10 to 60 m), looking at the
  * first wall's middle, or at the corner two walls that meet share, tilted as the phone was. It is
- * given whole from then on, its own place gone, unless the person framed it by hand. `outline` is the
+ * given whole from then on, its own place gone, unless its frame was set by hand. `outline` is the
  * building's, counter-clockwise, as the walls are numbered.
  */
 export function placeBefore(p: BuildingPhoto, outline: readonly { x: number; y: number }[], walls: readonly number[]): BuildingPhoto {

@@ -1,6 +1,6 @@
-// The editor's lighting trial. Work in the model's own metres (Y up) so
+// Which light each window is. Worked out in the model's own metres (Y up) so
 // turning the camera, changing zoom or reading the GLB again cannot shuffle
-// the lights. A small window has one address. On a sheet of glass the GPU
+// the lights. A small window has one address. On a sheet of glass the renderer
 // interpolates the address across it, dividing it into rooms without cutting
 // the original triangles or changing what the daytime pass draws.
 

@@ -64,53 +64,6 @@ try {
   // Two first runs at once share one download.
   for (const { status, words } of await Promise.all([run("help"), run("help")])) assert.ok(status === 0 && words.includes("render_view"), words);
 
-  // NYC designs are available before start and leave no active landmark.
-  const nyc = join(here, "work", "nyc"), sample = "recipe=" + join(root, "examples", "brooklyn.nyc");
-  await ok("nyc_help", null, /New York house recipes/);
-  await ok("nyc", { name: "block", check: true }, /No files written/, "--file", sample);
-  await assert.rejects(readdir(nyc), { code: "ENOENT" });
-  await ok("nyc", { name: "block", size: 480, viewer: "ru" }, /PICTURE/, "--file", sample);
-  const saved = await readFile(join(nyc, "block.nyc"), "utf8");
-  const html = await readFile(join(nyc, "block.html"), "utf8");
-  const data = JSON.parse(/<script id="assets" type="application\/json">(.*?)<\/script>/.exec(html)[1]);
-  assert.equal(data.images.length, 2);
-  const street = Buffer.from(data.instances, "base64");
-  assert.equal(street.toString("ascii", 0, 4), "IMSI");
-  assert.equal(street.readUInt32LE(4), 1);
-  assert.equal(street.readUInt32LE(8), data.houses * 6);
-  assert.ok(street.readUInt32LE(24) > street.readUInt32LE(12));
-  assert.equal(Buffer.from(data.recipe, "base64").toString("utf8"), saved);
-  assert.equal((await run("nyc", { name: "block", recipe: "nyc(1) bad()" })).status, 1);
-  assert.equal(await readFile(join(nyc, "block.nyc"), "utf8"), saved);
-  await ok("nyc", { name: "block", yaw: 145, zoom: 15, size: 320 }, /PICTURE/);
-  assert.equal((await readdir(nyc)).filter((n) => n.startsWith("nyc-v1-")).length, 2);
-  assert.equal((await readdir(nyc)).filter((n) => /^block\.z1[2-7]\.glb$/.test(n)).length, 6);
-
-  // A close-up of map geometry must leave the full local model intact.
-  const full = await readFile(join(nyc, "block.z17.glb"));
-  await ok("nyc", { name: "block", focus: ["elm", "oak"], mapDetail: true, size: 320 }, /PICTURE/);
-  assert.deepEqual(await readFile(join(nyc, "block.z17.glb")), full);
-  assert.equal(await readFile(join(nyc, "block.nyc"), "utf8"), saved);
-  assert.equal(await readFile(join(nyc, "block.html"), "utf8"), html);
-  assert.equal((await run("nyc", { name: "block", focus: "missing" })).status, 1);
-
-  // Keep the placement and party walls of a reviewed subset, including
-  // an omitted neighbour. A recipe may change the shared facade style.
-  const at = [40.712, -73.96], bearing = 26;
-  const site = { osm: "way/7", at, bearing, left: true, right: true, height: 9.3, street: "Sample Street" };
-  const row = 'nyc(1) box("w7","rowhouse",{width:6.25,depth:12,floors:2})';
-  const survey = { version: 1, name: "surveyed", at, bearing, recipe: row + ' box("w8","rowhouse",{width:6.2,depth:12,floors:2})',
-    sites: { w7: site, w8: { ...site, osm: "way/8", at: [40.712, -73.9599] } } };
-  await writeFile(join(nyc, "surveyed.nyc"), survey.recipe);
-  await writeFile(join(nyc, "surveyed.project.json"), JSON.stringify(survey));
-  const subset = { name: "portion", recipe: row.replace("rowhouse", "modern"), from: "surveyed", size: 320 };
-  for (const recipe of [row.replace("w7", "w9"), row.replace("6.25", "7.25")])
-    assert.equal((await run("nyc", { ...subset, recipe })).status, 1);
-  await ok("nyc", subset, /PICTURE/);
-  assert.deepEqual(JSON.parse(await readFile(join(nyc, "portion.project.json"), "utf8")),
-    { version: 1, name: "portion", at, bearing, sites: { w7: site }, recipe: subset.recipe });
-  assert.equal(await readFile(join(nyc, "surveyed.project.json"), "utf8"), JSON.stringify(survey));
-
   assert.match((await run("find", { at: [lat, lon] })).words, /--file osm=map\.json/);
   await ok("find", { at: [lat, lon] }, /way\/7 "Town hall"/, ...osm);
   assert.match((await run("start", null, "--building", id, "--at", `${lat},${lon}`)).words, /--file osm=map\.json/);
@@ -192,16 +145,6 @@ try {
   await ok("set_part", { name: "whale", zoom: 13 }, /PICTURE/, "--file", `code=${code}`, ...whale);
   await ok("finish", null, /look at the whole model/, ...whale);
   await ok("finish", null, /^Accepted/, ...whale);
-
-  // In the same checkout the agent can review a road without changing a building.
-  const road = ["--road", "road-32768-32768"];
-  await ok("road_help", null, /trace_ground/);
-  await ok("start", null, /road-32768-32768/, "--road", "Practice junction", "--at", "-0.002746582,0.002746582", "--file", "model=" + join(root, "examples", "junction.road.json"));
-  await ok("get_task", null, /Practice junction/, ...road);
-  await ok("check", null, /0 paint issues/, ...road);
-  await ok("finish", null, /second finish/, ...road);
-  await ok("finish", null, /^Accepted/, ...road);
-  await ok("get_task", null, /"a red whale"/, ...whale);
 
   if (process.argv[2]) await cp(shown, resolve(process.argv[2]), { recursive: true });
   console.log(`All of it works on ${process.platform} ${process.arch}: ${pictures.length} pictures, a model of ${Math.round(glb.length / 1024)} KB.`);

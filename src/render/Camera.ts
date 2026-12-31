@@ -1,7 +1,6 @@
-// The cameras of the agent's renders as plain math, the editor's
-// `OrbitCamera`, `LandmarkView.views` and `look`, and the sun of its
-// `PreviewLight`. World axes as the GLB's: X east, Y up, -Z north.
-// Matrices are column-major with depth 0 to 1, as WebGPU takes them.
+// The cameras of the agent's renders as plain math, and their sun. World axes
+// as the GLB's: X east, Y up, -Z north. Matrices are column-major with depth 0
+// to 1.
 
 export type V3 = [number, number, number];
 export type Mat4 = Float32Array;
@@ -72,7 +71,7 @@ export function viewProjection(c: Orbit, aspect: number): Mat4 {
   return multiply(projection, view);
 }
 
-/** The editor's lens on a landmark alone: a vertical field of 45°. */
+/** The lens on a model alone: a vertical field of 45°. */
 export const lens = 45;
 
 /** The views render_views names: where each looks from (a bearing) and its pitch. */

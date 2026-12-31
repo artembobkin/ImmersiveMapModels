@@ -1,5 +1,5 @@
 // A landmark's OSM buildings as landmark.json holds them, in metres around
-// its centre, TileKit's `LandmarkSource`: what a recipe's outlines refer to,
+// its centre: what a recipe's outlines refer to,
 // the courtyards its parts leave open, and the starter recipe made from OSM
 // alone. The facts the agent's get_landmark reads come from here.
 
@@ -32,7 +32,7 @@ export interface Building {
 export interface Courtyard {
   ring: P2[];
   floor: number;
-  /** Twice the ring's area, as the Swift's `abs(signedArea(ring))` gives it. */
+  /** Twice the ring's area. */
   area: number;
   centre: P2;
 }
@@ -41,7 +41,7 @@ function asObject(v: unknown): Record<string, unknown> | undefined {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 }
 
-/** A value read as Swift's `as? [[[[Double]]]]`: the whole of it, or nothing. */
+/** A value read as polygons of rings of numbers: the whole of it, or nothing. */
 function asOutline(v: unknown): number[][][][] {
   const ok = (x: unknown, depth: number): boolean =>
     depth === 0 ? typeof x === "number" : Array.isArray(x) && x.every((e) => ok(e, depth - 1));

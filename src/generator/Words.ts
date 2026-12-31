@@ -1,5 +1,4 @@
-// The recipe's words the generator knows, TileKit's lists in
-// `LandmarkGenerator`: roof shapes, feature kinds, statue shapes, shape
+// The recipe's words the generator knows: roof shapes, feature kinds, statue shapes, shape
 // kinds, and OSM's roof:shape in the recipe's words.
 
 export const roofShapes: readonly string[] = ["flat", "gabled", "skillion", "hipped", "pyramidal", "dome", "onion", "spire", "mansard", "vault"];

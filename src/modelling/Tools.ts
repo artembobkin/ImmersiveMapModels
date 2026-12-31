@@ -6,8 +6,7 @@
 //
 // The work is kept under the building's folder (work.json, the parts' code), so a new session goes on
 // where the last stopped. The model as it grows is the draft (draft/model.glb). The landmark's model
-// (model.glb, zoom 16's, with the other zooms' in levels/) is written by `finish` alone, and with it the
-// recipe it was built from (recipe.json, the work as finish accepted it).
+// (model.glb, zoom 16's, with the other zooms' in levels/) is written by `finish` alone.
 
 import type { Font } from "opentype.js";
 import type { ManifoldToplevel } from "manifold-3d";
@@ -19,7 +18,7 @@ import type { Palette } from "../palette/Palette.ts";
 import { readJSON, writeJSON, type Files } from "../project/Files.ts";
 import { storeysOf } from "../render/DrawnWalls.ts";
 import { windowProfileOf, type WindowProfile } from "../render/WindowProfile.ts";
-import { bakePieces, chosenLighting, pieceId, pieceInputs, storePieces } from "../archive/Pieces.ts";
+import { bakePieces, pieceId, pieceInputs, storePieces } from "../archive/Pieces.ts";
 import { measuredStoreys } from "../archive/LandmarkModels.ts";
 import { modelFile, modelZooms, type ModelZoom } from "../archive/ModelZooms.ts";
 import { fitted, type Imaging, type Picture } from "../imaging/Images.ts";
@@ -147,11 +146,7 @@ export class ModellingTools {
   private async state(): Promise<Work> {
     if (this.work) return this.work;
     const f = this.env.folder;
-    const kept = await readJSON<Partial<Work>>(this.env.files, `${f}work.json`);
-    const recipe = kept ? null : await readJSON<Partial<Work>>(this.env.files, `${f}recipe.json`);
-    // The pictures of signs a work of before 2026-12-24 names are left behind: its signs are their bare boards now.
-    const { pictures: _pictures, proportions: _proportions, ...before } = (kept ?? recipe ?? {}) as Partial<Work> & { pictures?: unknown; proportions?: unknown };
-    this.work = { ...newWork(), ...before };
+    this.work = { ...newWork(), ...await readJSON<Partial<Work>>(this.env.files, `${f}work.json`) };
     return this.work;
   }
 
@@ -186,7 +181,7 @@ export class ModellingTools {
   }
 
   private async lighting(): Promise<WindowProfile> {
-    return await chosenLighting(this.env.files, this.env.folder) ?? windowProfileOf(this.env.source.name, this.env.source.buildings);
+    return windowProfileOf(this.env.source.name, this.env.source.buildings);
   }
 
   private async drawing(built: Built, rooms = false, storeys = measuredStoreys(storeysOf(this.env.source.buildings), built.glb), night?: WindowProfile): Promise<Drawing> {
@@ -285,12 +280,12 @@ export class ModellingTools {
     const f = this.env.folder;
     const meshes = new Map<ModelZoom, Uint8Array>();
     for (const [zoom, built] of models) meshes.set(zoom, built.glb);
-    const inputs = await pieceInputs(this.env.files, f, await chosenLighting(this.env.files, f), meshes);
+    const inputs = await pieceInputs(this.env.files, f, meshes);
     const pieces = await bakePieces(inputs, this.palette);
     for (const zoom of farther) {
       await this.env.files.write(`${f}${modelFile(zoom)}`, meshes.get(zoom)!, "model/gltf-binary");
     }
-    // Its pieces, what the shared map is put together from.
+    // Its pieces, what a new map is built from.
     await storePieces(this.env.files, f, pieces);
     // The model last: it is what says the landmark has one, whole.
     await this.env.files.write(`${f}model.glb`, meshes.get(16)!, "model/gltf-binary");
@@ -497,9 +492,9 @@ export class ModellingTools {
         const code = typeof args["code"] === "string" ? args["code"] : "";
         if (!part) throw new Error("set_part: give the part's `name` and its `code`.");
         const planned = work.plan.find((p) => p.name === part);
-        // The zoom given with the part, kept for a part no plan names. One of before has a level, kept until a zoom is given.
+        // The zoom given with the part, kept for a part no plan names.
         const asked = modelZooms.find((z) => z === args["zoom"]), before = work.parts[part];
-        const given = asked ? { zoom: asked } : { ...(before?.zoom ? { zoom: before.zoom } : {}), ...(before?.level ? { level: before.level } : {}) };
+        const given = asked ? { zoom: asked } : before?.zoom ? { zoom: before.zoom } : {};
         let built: Built;
         try {
           built = await this.build(work, 16, { name: part, code });
@@ -510,7 +505,7 @@ export class ModellingTools {
         const over = overweight(built.triangles, 16, work.known);
         const was = over && before ? await this.build(work, 16).catch(() => null) : null;
         if (!partFits(built.triangles, was?.triangles ?? 0, work.known)) {
-          return [text(`Not taken: with this part the model has ${over}. Fewer, larger solids; a surface's pattern is b.material, not solids; fewer, larger windows.${this.left(work)}`)];
+          return [text(`Not taken: with this part the model has ${over}. Fewer, larger solids; a surface's pattern is left out, never made of solids; fewer, larger windows.${this.left(work)}`)];
         }
         if (asked && planned) planned.zoom = asked;
         const bounds = built.bounds[part];
@@ -684,9 +679,6 @@ export class ModellingTools {
         work.levels = Object.fromEntries([...models].map(([zoom, built]) => [String(zoom), built.triangles]));
         work.accepted = true;
         await this.save();
-        // The recipe kept with the model, for the next time it is worked on.
-        const { views: _views, above: _above, ...recipe } = work;
-        await writeJSON(this.env.files, `${this.env.folder}recipe.json`, recipe);
         return [text(`Accepted: ${Object.keys(work.parts).length} parts, ${finest.triangles} triangles, a model for each zoom (${modelZooms.map((z) => `${z}: ${models.get(z)!.triangles}`).join(", ")}).${checks.missing.length ? ` Report sides without a verified photo: ${checks.missing.join(", ")}.` : ""}`)];
       }
       default:

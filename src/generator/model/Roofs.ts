@@ -1,4 +1,4 @@
-// A mass's roof, TileKit's `roof`, `vault` and `loft` of `Model+Roofs`: a
+// A mass's roof: a
 // flat roof's parapet with its light rim, a loft of a profile (dome, onion,
 // spire, pyramid), a barrel vault along the outline's long side (glazed with
 // ribs and rails in a glass colour), and the pitched roofs of `Planes.ts`.
