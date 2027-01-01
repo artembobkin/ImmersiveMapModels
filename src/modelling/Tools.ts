@@ -36,6 +36,8 @@ import { base64, text, type Content, type ToolDefinition, type ToolResult } from
 import { farBands, noBareWalls } from "../tools/Briefs.ts";
 import { bareWalls, missingGlazing } from "./FacadeGeometry.ts";
 import { facadeReview, recordLook, type FacadeEvidence } from "./FacadeReview.ts";
+import type { Toolset } from "../toolsets/Toolset.ts";
+import { toolsetList, toolsetOf, toolsets } from "../toolsets/Toolsets.ts";
 import { budgetOf, overweight, partFits } from "./Budget.ts";
 import { newWork, partCodes, readPlan, remaining, status, tick, type Work } from "./Work.ts";
 
@@ -51,7 +53,7 @@ export interface ModellingEnvironment {
   /** A photo's bytes: at the size to show, or whole. */
   photo(id: number, size: "view" | "full"): Promise<Uint8Array | null>;
   /** What stands round the building, for the plan a photo is shown with (`photoPlan`); none when not given. */
-  surroundings?(): Promise<Surroundings>;
+  surroundings?(reach?: number): Promise<Surroundings>;
   imaging: Imaging;
   /** A file the agent names, anywhere on this computer. */
   open(path: string): Promise<Uint8Array>;
@@ -75,8 +77,15 @@ const farther = [15, 14, 13] as const;
 /** What a part's `zoom` is, as the tools say it. */
 const partZoom = "the first zoom of the map this part is in: 13 the body with its windows, large volumes and roof, 14 secondary volumes, 15 entrances and relief, 16 only seen from close by";
 
+/** The toolset the work is built with, as the build and the brief take it. */
+function toolsetFor(work: Work): { toolset?: Toolset } {
+  const toolset = toolsetOf(work.toolset);
+  if (work.toolset && !toolset) throw new Error(`There is no toolset "${work.toolset}" here. use_toolset names those there are.`);
+  return toolset ? { toolset } : {};
+}
+
 export const definitions: ToolDefinition[] = [
-  { name: "get_task", description: "Start here. The brief, facade checklist, photos, palette, b.windowRow, four zooms and outstanding comparisons.", inputSchema: { type: "object", properties: {} } },
+  { name: "get_task", description: "After use_toolset. The brief of the toolset chosen: its words, the facade checklist, photos, palette, four zooms and outstanding comparisons.", inputSchema: { type: "object", properties: {} } },
   { name: "view_photo", description: "One photo of the building, by its id, and a plan of where it is said to have been taken: the building from above with its walls numbered, the houses and streets round it, the camera and what its lens saw.", inputSchema: { type: "object", properties: { photo: { type: "integer" } }, required: ["photo"] } },
   { name: "zoom_photo", description: "A part of a photo enlarged, from the full-size original: `box` is [left, top, right, bottom] as fractions of the photo (0 to 1). To count panes, see a sign's colour or what stands by a door.",
     inputSchema: { type: "object", properties: { photo: { type: "integer" }, box: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 } }, required: ["photo", "box"] } },
@@ -103,6 +112,9 @@ export const definitions: ToolDefinition[] = [
   { name: "remove_part", description: "Take a part out of the model (and out of the plan).", inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] } },
   { name: "known_building", description: "Say that this is a widely known building, which people are sure to look at closely: its zoom 16 model may then have " + budgetOf(16, true) + " triangles instead of " + budgetOf(16) + " and its zoom 13 model " + budgetOf(13, true) + " instead of " + budgetOf(13) + ", zooms 14 and 15 as every building. Only when the person says it is one. `known`: false takes it back.",
     inputSchema: { type: "object", properties: { known: { type: "boolean" } } } },
+  { name: "use_toolset", description: "FIRST OF ALL, before the photos and any modelling: choose what the building is modelled with. No other modelling command works before it. A toolset is all the words `b` has and its own way to build. Choose by what is to be modelled, do not ask the person. `toolset`:\n" + toolsetList,
+    inputSchema: { type: "object", properties: { toolset: { type: "string", enum: toolsets.map((t) => t.name) } }, required: ["toolset"] } },
+  ...toolsets.flatMap((t) => t.commands.map((c) => c.definition)),
   { name: "inspect", description: "A part (`part`: its name) or any place (`wall`, `s`, and `z`, `width`, `height` in metres) of the model from close by, beside the same place in a photo. `rooms`: true shows what you said is behind the glass instead: each room in a colour of its own, glass you said nothing of white. `closer`: 2 looks twice as close. `photos`: the photos to take the place's picture from, if you know which show it.",
     inputSchema: { type: "object", properties: { part: { type: "string" }, wall: { type: "integer" }, s: { type: "number" }, z: { type: "number" }, width: { type: "number" }, height: { type: "number" }, closer: { type: "number" }, rooms: { type: "boolean" }, photos: { type: "array", items: { type: "integer" } } } } },
   { name: "render_view", description: "After view_photo, compare the current model beside the photo from its camera. Required for each documented facade after the last edit. If the model is out of frame, correct the camera with place_photo or use a different view.", inputSchema: { type: "object", properties: { photo: { type: "integer" } }, required: ["photo"] } },
@@ -170,7 +182,7 @@ export class ModellingTools {
   private async build(work: Work, zoom: ModelZoom, trial?: { name: string; code: string }): Promise<Built> {
     this.wasm ??= await loadManifold();
     this.font ??= await loadFont();
-    return assemble({ wasm: this.wasm, font: this.font, source: this.env.source, palette: this.palette },
+    return assemble({ wasm: this.wasm, font: this.font, source: this.env.source, palette: this.palette, around: await this.surroundings(), ...toolsetFor(work) },
       partCodes(work, trial), zoom);
   }
 
@@ -276,7 +288,7 @@ export class ModellingTools {
    * The accepted model written as the landmark's: zoom 16's its model, the
    * other zooms' in a folder of their own.
    */
-  private async writeModel(models: ReadonlyMap<ModelZoom, Built>): Promise<void> {
+  private async writeModel(models: ReadonlyMap<ModelZoom, Built>, work: Work): Promise<void> {
     const f = this.env.folder;
     const meshes = new Map<ModelZoom, Uint8Array>();
     for (const [zoom, built] of models) meshes.set(zoom, built.glb);
@@ -287,6 +299,11 @@ export class ModellingTools {
     }
     // Its pieces, what a new map is built from.
     await storePieces(this.env.files, f, pieces);
+    // What its toolset makes beside them, and nothing of another it was built with before.
+    const toolset = toolsetOf(work.toolset);
+    for (const other of toolsets) if (other !== toolset) for (const file of other.files) await this.env.files.remove(`${f}${file}`);
+    if (!this.env.source.object) await toolset?.finished?.({ files: this.env.files, folder: f, palette: this.palette, models: meshes, settings: work.settings ?? {},
+      centre: this.env.source.centre, outline: this.outline(), block: this.env.source.buildings[0]?.tags["block"] !== undefined, around: async (reach) => (await this.env.surroundings?.(reach)) ?? { buildings: [], streets: [] } });
     // The model last: it is what says the landmark has one, whole.
     await this.env.files.write(`${f}model.glb`, meshes.get(16)!, "model/gltf-binary");
   }
@@ -339,8 +356,10 @@ export class ModellingTools {
     return top > tallestObject ? `it is ${Math.ceil(top)} m tall, and an object may be ${tallestObject}` : null;
   }
 
+  private round: Surroundings | undefined;
+
   private async surroundings(): Promise<Surroundings> {
-    return (await this.env.surroundings?.()) ?? { buildings: [], streets: [] };
+    return (this.round ??= await this.env.surroundings?.()) ?? { buildings: [], streets: [] };
   }
 
   private async facadeChecks(work: Work) {
@@ -351,11 +370,14 @@ export class ModellingTools {
       return { pending, report: pending.length ? `\nBefore acceptance:\n- ${pending.join("\n- ")}` : "", missing: [] };
     }
     if (source.isMonument && !source.object) return { pending: [], report: "", missing: [] };
+    // An ordinary building of its place may be built from the map alone.
+    if (toolsetOf(work.toolset)?.typical) return { pending: [], report: "", missing: [] };
     return facadeReview(work, photos, await this.env.evidence(building.osm, this.outline(), photos));
   }
 
   private async answer(name: string, args: Args): Promise<Content[]> {
     const work = await this.state();
+    if (name !== "use_toolset" && !toolsetOf(work.toolset)) throw new Error(`Choose what it is modelled with first: use_toolset. Then go on with ${name}.\n${toolsetList}`);
     switch (name) {
       case "get_task": {
         const built = await this.build({ ...newWork() }, 13);
@@ -364,7 +386,7 @@ export class ModellingTools {
         const building = this.env.source.buildings.find((b) => !b.part) ?? this.env.source.buildings[0]!;
         const windows = await this.lighting();
         const glazing = { ...storeysOf(this.env.source.buildings), windows };
-        return [text(brief({ glazing, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true, ...(this.env.source.object ? { object: this.env.source.object } : {}) })
+        return [text(brief({ glazing, toolset: toolsetOf(work.toolset)!, name: this.env.source.name, osm: building.osm, tags: building.tags, height: built.height, walls: built.walls, photos: this.env.photos, palette: this.palette, detail: this.env.detail, size: buildingSize(this.env.source), known: work.known === true, ...(this.env.source.object ? { object: this.env.source.object } : {}) })
           + `\nMap origin [longitude, latitude]: [${this.env.source.centre}].` + going + (await this.facadeChecks(work)).report + this.left(work))];
       }
       case "view_photo": {
@@ -515,7 +537,7 @@ export class ModellingTools {
         await this.env.files.write(`${this.env.folder}parts/${fileName(part)}.js`, code, "text/javascript");
         if (built.triangles > 0) await this.writeDraft(built);
         await this.save();
-        const panes = built.raisedPanes.length ? " Raised glass boxes on walls " + built.raisedPanes.join(", ") + ". Use recessed b.block openings for windows." : "";
+        const panes = built.raisedPanes.length ? " Raised glass boxes on walls " + built.raisedPanes.join(", ") + ". Windows are openings cut into a wall or panels lying in it." : "";
         const out = this.tooFar(built);
         const heavy = (out ? ` ${out}.` : "") + (over ? ` STILL TOO HEAVY, though lighter than before: ${over}. finish accepts it only within them.` : "");
         const head = `Part "${part}" taken. The model: ${built.summary}.${heavy}${panes}` + (built.printed.length ? `\nPrinted:\n${built.printed.join("\n").slice(-1200)}` : "");
@@ -528,7 +550,7 @@ export class ModellingTools {
         // as it is until finish replaces it.
         const was = Object.keys(work.parts).length;
         for (const name of Object.keys(work.parts)) await this.env.files.remove(`${this.env.folder}parts/${fileName(name)}.js`);
-        this.work = { ...newWork(), ...(work.known ? { known: true } : {}), above: work.above, views: Object.fromEntries(Object.entries(work.views ?? {}).map(([id, v]) => [id, { frame: v.frame }])) };
+        this.work = { ...newWork(), ...(work.known ? { known: true } : {}), ...(work.toolset ? { toolset: work.toolset, settings: work.settings ?? {} } : {}), above: work.above, views: Object.fromEntries(Object.entries(work.views ?? {}).map(([id, v]) => [id, { frame: v.frame }])) };
         this.built = null;
         await this.save();
         return [text(`Begun again from nothing: ${was} part${was === 1 ? "" : "s"} let go. The finished model of before stays until finish accepts the new one.${this.left(this.work)}`)];
@@ -552,6 +574,23 @@ export class ModellingTools {
         else work.known = true;
         await this.save();
         return [text(`${work.known ? "A widely known building" : "A building as every other"}: its zoom 16 model may have ${budgetOf(16, work.known)} triangles and its zoom 13 model ${budgetOf(13, work.known)}.${this.left(work)}`)];
+      }
+      case "use_toolset": {
+        const toolset = toolsetOf(args["toolset"]), isObject = !!this.env.source.object;
+        if (!toolset) throw new Error(`use_toolset: \`toolset\` is one of these.\n${toolsetList}`);
+        if (toolset.models === (isObject ? "buildings" : "objects")) throw new Error(`The toolset "${toolset.name}" is for ${toolset.models}, and this is ${isObject ? "an object" : "a building"}. Choose another.\n${toolsetList}`);
+        if (toolset.name === work.toolset) return [text(`It is modelled with the toolset "${toolset.name}" already.`)];
+        // The triangles of a widely known building that the toolset before brought go with it.
+        if (toolsetOf(work.toolset)?.known) delete work.known;
+        work.toolset = toolset.name;
+        if (toolset.known && !isObject) work.known = true;
+        delete work.settings;
+        // The parts there are may use words that are gone now, and are to be looked at again.
+        tick(work);
+        this.built = null;
+        await this.save();
+        const broken = Object.keys(work.parts).length ? await this.build(work, 16).then(() => "", (e: unknown) => ` The parts there are do not build with it: ${e instanceof Error ? e.message : String(e)}.`) : "";
+        return [text(`It is modelled with the toolset "${toolset.name}".${broken} ${this.env.photos.length || toolset.typical || this.env.source.object?.described ? "Now get_task: its brief is the toolset's." : "Now its photos, then get_task."}`)];
       }
       case "inspect": {
         const built = await this.current(work);
@@ -608,7 +647,7 @@ export class ModellingTools {
         if (!built.triangles) return [text(`Zoom ${zoom} is empty: no part of it makes a solid there.${this.left(work)}`)];
         const over = overweight(built.triangles, zoom, work.known);
         const bare = zoom >= 14 && !this.env.source.isMonument ? bareWalls(built, (zoom === 14 && await this.current(work)) || undefined) : [];
-        const words = (zoom === 13 && this.env.source.object ? "THIS ONE IS SHOWN NOWHERE: it casts the object's shadow. Only its outline and height matter. " : "") + `Zoom ${zoom}: ${built.summary}. Its budget is ${budgetOf(zoom, work.known)} triangles${over ? ": OVER IT, leave more out" : ""}. Does it read as the same building, with nothing floating where its support was left out? Are its colours those of zoom 16?`
+        const words = (zoom === 13 && this.env.source.object ? "THIS ONE IS SHOWN NOWHERE: it casts the object's shadow. Only its outline and height matter. " : "") + `Zoom ${zoom}: ${built.summary}. It may have ${budgetOf(zoom, work.known)} triangles at most, and fewer is as good${over ? ": OVER IT, leave more out" : ""}. Does it read as the same building, with nothing floating where its support was left out? Are its colours those of zoom 16?`
           + (zoom <= 14 && !this.env.source.object ? " " + farBands : "")
           + (bare.length ? ` BARE WALLS: ${bare.slice(0, 8).join("; ")}. ${noBareWalls}` : "");
         const night = args["night"] === true ? await this.lighting() : undefined;
@@ -648,9 +687,9 @@ export class ModellingTools {
             + "b.from(16, ...) around what is only seen from close by, a glass solid's `frame` (heavy on a round one), fewer sides to round solids. view_zoom shows one and counts it. Then call finish again.")];
         }
         const finest = models.get(16)!;
-        if (!this.env.source.isMonument) {
+        if (!this.env.source.isMonument && !toolsetOf(work.toolset)?.typical) {
           const issues = missingGlazing(models);
-          if (finest.raisedPanes.length) issues.push(`repeated protruding glass plates on walls ${finest.raisedPanes.join(", ")}. Use recessed b.block openings, b.windowRow or b.bay. For actual glazed balconies, group the panes with b.room({light:"balcony"}, ...).`);
+          if (finest.raisedPanes.length) issues.push(`repeated protruding glass plates on walls ${finest.raisedPanes.join(", ")}. Windows are openings cut into a wall or panels lying in it. For actual glazed balconies, group the panes with b.room({light:"balcony"}, ...).`);
           for (const zoom of [16, 15, 14] as const) {
             const bare = bareWalls(models.get(zoom)!, zoom === 14 ? finest : undefined);
             if (bare.length) issues.push(`zoom ${zoom} has bare walls: ${bare.slice(0, 8).join("; ")}${bare.length > 8 ? `; and ${bare.length - 8} more` : ""}. ${noBareWalls}`);
@@ -675,14 +714,22 @@ export class ModellingTools {
             + (this.env.source.object ? "The coarsest, 13, is shown nowhere: it casts the object's shadow, so only its outline and height matter, not its colours." : farBands)), ...review.map(jpeg)];
         }
         this.built = finest;
-        await this.writeModel(models);
+        await this.writeModel(models, work);
         work.levels = Object.fromEntries([...models].map(([zoom, built]) => [String(zoom), built.triangles]));
         work.accepted = true;
         await this.save();
         return [text(`Accepted: ${Object.keys(work.parts).length} parts, ${finest.triangles} triangles, a model for each zoom (${modelZooms.map((z) => `${z}: ${models.get(z)!.triangles}`).join(", ")}).${checks.missing.length ? ` Report sides without a verified photo: ${checks.missing.join(", ")}.` : ""}`)];
       }
-      default:
-        throw new Error(`no tool ${name}`);
+      default: {
+        const owner = toolsets.find((t) => t.commands.some((c) => c.definition.name === name));
+        if (!owner) throw new Error(`no tool ${name}`);
+        if (owner.name !== work.toolset) throw new Error(`${name} is of the toolset "${owner.name}", and this building is not built with it. use_toolset takes it: ${owner.use}.`);
+        if (this.env.source.object) throw new Error(`${name} is for buildings of the map, and this is an object.`);
+        const words = owner.commands.find((c) => c.definition.name === name)!.run(args, work.settings ??= {});
+        work.accepted = false;
+        await this.save();
+        return [text(words + this.left(work))];
+      }
     }
   }
 

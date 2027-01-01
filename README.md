@@ -58,6 +58,9 @@ npm run build      # src/ into dist/, which ./immersive runs: commit both
 npm run smoke      # a building and objects, from files to finished models
 ```
 
+What a building is modelled with is a toolset, complete in a folder of its own and chosen before the
+modelling begins: see [src/toolsets](src/toolsets/README.md).
+
 `IMMERSIVE_SOURCE=1 ./immersive ...` runs `src/` without building it. CI does the
 smoke test on clean Windows, macOS and Linux with no Node.js on them.
 

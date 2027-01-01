@@ -6,22 +6,18 @@ export const beforeModelling = "Always call view_above for each building after g
   + "If you can find none, use the outline and street photos and say what remains uncertain.";
 
 export const stylised = "MAKE A STYLISED MODEL, NOT A COPY. The building is known by its silhouette, proportions, colours and the two or three features that make it itself: "
-  + "choose those first and spend the triangles on them, slightly exaggerated. Everything else is told in fewer, larger and thicker forms. "
+  + "choose those first and make them large and slightly exaggerated. Everything else is told in fewer, larger and thicker forms. "
+  + "The triangles a zoom allows are a frame not to go beyond and never an aim: a model with far fewer is as good or better. When the forms are told, stop, and never add detail because some are left. "
   + "Leave out what is under 0.5 m across as seen from the front, or join it with its neighbours into one larger form. How far a relief stands out may be less, and the frames the kit draws are its own. "
-  + "Of a lattice, a truss, ribs, a railing, balusters, battlements or any other thing there is a lot of, give the pattern and not the number: a few thick square members in place of hundreds of bars. "
-  + "A tall lattice tower is its curved legs, the arches between them, the platforms and the spire, with some large crosses of thick beams on each face, and a plain solid silhouette at zooms 13 and 14. "
-  + "A tower or another building known by its form is one clean low-poly skin with large flat panels for windows (b.form, b.lattice, b.gradient), an ordinary house a body with windows cut in (b.block). "
+  + "Of ribs, a railing, balusters, battlements or any other thing there is a lot of, give the pattern and not the number: a few thick square members in place of hundreds of bars. "
+  + "A lattice or a truss is never modelled as bars, at any zoom: crossing bars shimmer on the map and say nothing. A tall lattice tower is its curved legs as plain closed solids, the arches between them, the platforms and the spire, and up close a few large sunk fields on the broad faces. "
   + "Keep the real count only of large things that are few and known by it, a portico's eight columns. ";
 
 export const mapStyle = stylised + "Work facade by facade, including narrow ends. Use the actual photos to decide what makes each side different. "
   + "Study view_photo and compare render_view for each photographed facade after your last edit, even in a batch. "
   + "For a side no photo shows, look by the street name, the local name and heritage records, and import_photos what shows it. "
   + "Check every angle against the numbered plan. Name any sides still inferred. "
-  + "Use soft bevels, recessed windows, broad areas of quiet wall and slightly exaggerated characteristic details. "
-  + "For a house use b.windowRow in b.block openings from zoom 13. Give the same measured count and dimensions at every zoom. "
-  + "The kit reduces repetition even at zoom 16: it draws fewer, larger windows with their full recess. "
-  + "Do not thin the input, inflate the count or add back omitted windows. "
-  + "For framed curtain walls give b.prism the measured spacing and mullion width once. Keep landmark axes and unique features. Never paste glass boxes over a wall: the panels of b.form lie in it.";
+  + "Keep broad areas quiet, characteristic details slightly exaggerated, and the building's own axes and unique features.";
 
 export const objectStyle = stylised + "Work side by side round it, and use the actual photos to decide what makes each side different. "
   + "Study view_photo and compare render_view for each photographed side after your last edit. "

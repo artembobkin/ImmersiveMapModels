@@ -16,6 +16,7 @@ import type { P2, V3 } from "../generator/Vec.ts";
 import { constrainedDelaunay } from "../generator/geometry/Triangulate.ts";
 import { feature } from "../generator/model/Features.ts";
 import { Model } from "../generator/model/Model.ts";
+import type { Shade } from "../generator/Smooth.ts";
 import { roof } from "../generator/model/Roofs.ts";
 import { kitLevel, type ModelZoom } from "../archive/ModelZooms.ts";
 import { ball, box, sweep, tube } from "../generator/model/Round.ts";
@@ -27,7 +28,9 @@ import { numberOf, type Room } from "../render/Rooms.ts";
 import type { Accent } from "../render/Accents.ts";
 import type { Uplight } from "../render/Uplight.ts";
 import { darkestFoot } from "../render/Gradient.ts";
-import { capColour, form, lattice, type FormKit } from "./Forms.ts";
+import { capColour, form, type FormKit } from "./Forms.ts";
+import type { Surroundings } from "./PhotoPlan.ts";
+import type { Ground, Toolset } from "../toolsets/Toolset.ts";
 import { GlassRooms, saidRoom, type Said } from "./GlassRooms.ts";
 import { softCorners, windowRow } from "./FacadeStyle.ts";
 import { bandGrid, bayGrid, maxCells, storeyOf, storeysOf, windowByte, type DrawnWall, type WindowAt } from "../render/DrawnWalls.ts";
@@ -47,9 +50,16 @@ export interface WallInfo {
   bearing: number;
 }
 
+/** What every part's code is given whatever it is built with: the building, the zoom, and what the parts share. */
+const facts = ["walls", "height", "colours", "shared", "zoom", "level", "from"] as const;
+
 export interface KitOptions {
   /** The zoom the model is built for, 16 unless given. */
   zoom?: ModelZoom;
+  /** The building's toolset, whose words are all there is in `b` beside the building's facts. */
+  toolset?: Toolset;
+  /** What stands round the building. */
+  around?: Surroundings;
 }
 
 type Loose = Record<string, unknown>;
@@ -490,7 +500,7 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
   };
 
   /** What `make` builds is smooth, a round form lit as one surface (`Smooth.ts`), or flat. */
-  const shaded = (smooth: boolean, make: () => void): void => {
+  const shaded = (smooth: Shade, make: () => void): void => {
     const before = m.smooth;
     m.smooth = smooth;
     try {
@@ -574,12 +584,12 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       const a = loose(given, "illuminate");
       const name = colour(a["colour"], "illuminate");
       const base = num(a["base"], "illuminate: base"), top = num(a["top"], "illuminate: top");
-      if (Palette.isGlass(name)) throw new Error("illuminate: for glass use b.room and its light");
+      if (Palette.isGlass(name)) throw new Error("illuminate: it lights solid colours, not glass");
       if (top <= base) throw new Error("illuminate: top must be above base");
       accents.push({ colour: name, base, top });
     },
 
-    /** A night-time wall wash, global or limited to one solid material. */
+    /** A night-time wall wash, global or limited to one solid material, from lamps on the ground or on a terrace. */
     uplight(given: unknown): void {
       const a = loose(given, "uplight");
       const tint = a["colour"] ?? a["color"];
@@ -589,10 +599,14 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       if (height <= 0) throw new Error("uplight: height must be positive in metres");
       if (strength < 0 || strength > 1) throw new Error("uplight: strength must be between 0 and 1");
       const material = a["material"] === undefined ? undefined : colour(a["material"], "uplight: material");
-      if (material && Palette.isGlass(material)) throw new Error("uplight: choose a solid wall material. For glass use b.room");
-      // A later call for the same material replaces its earlier setting.
-      const i = uplights.findIndex((u) => u.material === material);
-      uplights[i < 0 ? uplights.length : i] = { colour: hex, height, strength, material };
+      if (material && Palette.isGlass(material)) throw new Error("uplight: choose a solid wall material, not glass");
+      const base = a["base"] === undefined ? undefined : num(a["base"], "uplight: base"), said = a["from"];
+      if (base !== undefined && base < 0) throw new Error("uplight: base is how high the lamps stand, in metres over the ground");
+      if (said !== undefined && !(Array.isArray(said) && said.length === 2 && said.every((v) => Number.isFinite(v)) && Math.hypot(said[0], said[1]) > 0)) throw new Error("uplight: from is where the light comes from, [east, north]");
+      const from = said === undefined ? undefined : [said[0], said[1]] as const;
+      // A later call for the same material, lamps and side replaces its earlier setting.
+      const i = uplights.findIndex((u) => u.material === material && u.base === base && u.from?.join() === from?.join());
+      uplights[i < 0 ? uplights.length : i] = { colour: hex, height, strength, material, ...(base === undefined ? {} : { base }), ...(from ? { from } : {}) };
     },
 
     /** A measured repeated group, ready to spread into a block's openings. */
@@ -893,11 +907,6 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       form(forms, given);
     },
 
-    /** A tower of bars told by a few thick ones. */
-    lattice(given: unknown): void {
-      lattice(forms, given);
-    },
-
     /** The whole model darker at its foot, evenly to its own colours at its top. */
     gradient(given: unknown): void {
       const value = num(loose(given, "gradient")["foot"], "gradient: foot");
@@ -933,23 +942,20 @@ export function makeKit(wasm: ManifoldToplevel, source: LandmarkSource, palette:
       return [e.a.x + e.d.x * along + e.o.x * o, e.a.y + e.d.y * along + e.o.y * o, num(z, "point: z")];
     },
 
-    /** Any shape or feature of the recipe's own words (a statue, a colonnade, steps, a dome...). */
-    shape(given: unknown): void {
-      const s = loose(given, "shape");
-      if (s["colour"] !== undefined) colour(s["colour"], "shape");
-      shape(m, s as unknown as Shape, source, font);
-    },
+    /** A ready form: steps, a colonnade, a pediment, a statue. */
     feature(given: unknown): void {
       const f = loose(given, "feature");
       if (f["colour"] !== undefined) colour(f["colour"], "feature");
       feature(m, f as unknown as Feature);
     },
-
-    /** A roof on a ring at `top`, the recipe's roof words. */
-    roof(given: unknown): void {
-      const a = loose(given, "roof");
-      roof(m, a["ring"] !== undefined ? ringOf(a["ring"], "roof") : outline, num(a["top"], "roof: top"), a["shape"] === undefined ? undefined : roofOf(a, "roof"), colour(a["wall_colour"] ?? "lm_cream", "roof"));
-    },
   };
-  return { b, model: m, outline, balconySolids, walls: wallList, rooms: glass.rooms, drawn, accents, uplights, foot: () => foot };
+  // The rings of the building's own largest polygon: the outer one is `outline`, the rest its courtyards.
+  const polygonOf = building.polygons.find((p) => p[0] === ring) ?? [ring];
+  const ground: Ground = { id: building.osm, outer: outline, holes: polygonOf.slice(1).filter((h) => h.length >= 3), tags: building.tags, neighbours: options.around?.buildings ?? [], streets: options.around?.streets.map((s) => s.line) ?? [],
+    ...(building.height === undefined ? {} : { height: building.height }) };
+  // The agent gets what its toolset names and no more: what the kit can do besides is not its to know.
+  const { toolset } = options, own = toolset?.own?.words({ model: m, wasm, zoom, object: loose, number: num, point: point3, colour, lit: shaded, add: addSolid, sheet, ground }) ?? {};
+  for (const word of Object.keys(own)) if (word in b) throw new Error(`the toolset "${toolset!.name}" has a word of the kit's own: ${word}`);
+  const given = Object.fromEntries([...facts, ...(toolset?.words ?? [])].map((word) => [word, b[word]]));
+  return { b: { ...given, ...own }, model: m, outline, balconySolids, walls: wallList, rooms: glass.rooms, drawn, accents, uplights, foot: () => foot };
 }

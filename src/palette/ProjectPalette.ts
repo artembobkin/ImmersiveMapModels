@@ -25,9 +25,14 @@ const initial: PaletteFile = {
     ["lm_black", "#383C40"], ["lm_yellow", "#E7C571"], ["lm_orange", "#D58950"], ["lm_burgundy", "#884951"],
     ["lm_pink", "#D9A4AF"], ["lm_lavender", "#B8ABCA"], ["lm_blue", "#608CB0"], ["lm_pale_blue", "#B8D1DB"],
     ["lm_navy", "#425C72"], ["lm_teal", "#4C8887"], ["lm_mint", "#A2C8B4"],
+    // Soft tones made after the map's own: its plain white buildings, its water and its parks. A house in them is at home among those.
+    ["lm_soft_white", "#F4F1EA"], ["lm_soft_cream", "#F1E6D0"], ["lm_soft_sand", "#E6D8BF"], ["lm_soft_slate", "#BCC5CB"],
+    ["lm_soft_peach", "#F3DCC9"], ["lm_soft_butter", "#F1E8D0"],
+    ["lm_soft_zinc", "#C9D3DB"], ["lm_soft_brick", "#DDB29C"], ["lm_soft_clay", "#DCA78E"], ["lm_soft_iron", "#C3C6C6"],
+    ["lm_soft_blue", "#9FB9CD"], ["lm_soft_green", "#A9C3A4"], ["lm_soft_rose", "#D9AFA8"], ["lm_soft_bronze", "#A79C8C"],
   ],
   glass: [["lm_glass", "#849CA9"], ["lm_sky_glass", "#77A5C5"]],
-  pane: "#ADBFC8",
+  pane: "#8CC1EB",
 };
 
 /** Keep material names and values stable when resuming a project. Fail on a damaged file instead of silently changing its colours. */

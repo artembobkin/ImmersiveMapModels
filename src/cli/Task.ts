@@ -9,7 +9,8 @@ import { slug } from "../landmarks/Slug.ts";
 import { tileAt, tileName, type TileKey } from "../map/TileGrid.ts";
 import { buildingPhotos } from "../modelling/Photos.ts";
 import { isFrame } from "../modelling/Views.ts";
-import type { OsmBuilding } from "../osm/OsmBuilding.ts";
+import { blockOf, type Block } from "../osm/Block.ts";
+import { OsmBuilding } from "../osm/OsmBuilding.ts";
 import { keepMap, mapAround } from "../osm/MapData.ts";
 import { TileOsm, type FeatureCollection } from "../osm/TileOsm.ts";
 import { TileProjection } from "../osm/TileProjection.ts";
@@ -66,12 +67,30 @@ export async function begin(env: Environment, map: FeatureCollection, osmId: str
     await projectPalette(env.files);
     return before;
   }
-  const { osm, group } = wholeOf(map, osmId, lon, lat), it = group[0]!;
-  const { files } = env, tile = osm.projection.tile, at = `tiles/${tileName(tile)}/`;
+  const { osm, group } = wholeOf(map, osmId, lon, lat);
+  return write(env, map, osm, group, lon, lat, landmarkName(osm, group[0]!, [], group));
+}
+
+/** The block of houses a building stands in, wall to wall with it, out of the map's data round it. */
+export function blockAt(map: FeatureCollection, osmId: string, lon: number, lat: number, without: readonly string[]): { osm: TileOsm; block: Block } {
+  const { osm } = home(mapAround(map, lat, lon, kept), osmId, tileAt(lat, lon));
+  return { osm, block: blockOf(osm.buildings, osmId, without) };
+}
+
+/** The work on a block begun: one model that stands for all its houses. */
+export async function beginBlock(env: Environment, map: FeatureCollection, { osm, block }: { osm: TileOsm; block: Block }, lon: number, lat: number): Promise<LandmarkEntry> {
+  const street = osm.nearestStreet(block.whole.centroid);
+  // The block is the building, and its houses are parts of it: the map takes all of them away for the model.
+  const houses = block.members.filter((b) => b.id !== block.whole.id).map((b) => new OsmBuilding(b.id, b.tags, b.polygons, true));
+  return write(env, map, osm, [block.whole, ...houses], lon, lat, street === undefined ? "Block" : `Block ${street}`);
+}
+
+async function write(env: Environment, map: FeatureCollection, osm: TileOsm, group: readonly OsmBuilding[], lon: number, lat: number, name: string): Promise<LandmarkEntry> {
+  const it = group[0]!, { files } = env, tile = osm.projection.tile, at = `tiles/${tileName(tile)}/`;
   const ring = it.polygons[0]?.[0];
-  if (!ring || ring.length < 3) throw new Error(`The map's data has no outline of ${osmId}.`);
+  if (!ring || ring.length < 3) throw new Error(`The map's data has no outline of ${it.id}.`);
   await projectPalette(files);
-  const name = landmarkName(osm, it, [], group), id = folderName(name, it.id);
+  const id = folderName(name, it.id);
   const { landmark, footprint } = landmarkOf(id, name, group, osm.projection);
   const photos: ReferenceTask = { building: it.id, name, outline: ring.map((p) => osm.projection.lonLat(p)), members: group.slice(1).map((b) => b.id), top: Math.max(0, ...group.map((b) => b.height ?? 0)) || 20, asked: new Date().toISOString(), done: false };
   await keepMap(files, mapAround(map, lat, lon, kept));

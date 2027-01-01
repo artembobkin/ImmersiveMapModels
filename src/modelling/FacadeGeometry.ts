@@ -43,7 +43,7 @@ export function missingGlazing(models: ReadonlyMap<ModelZoom, Built>): string[] 
     });
     if (far.area < near.area * 0.04 || missing.length) {
       const where = missing.length ? " on the " + missing.join(", ") + " side" : "";
-      issues.push(`zoom ${zoom} loses the facade glazing${where}. Keep the body and openings from zoom 13. Use b.windowRow for repeated groups, without a b.zoom >= 15 guard`);
+      issues.push(`zoom ${zoom} loses the facade glazing${where}. Keep the body and openings from zoom 13. Give repeated groups once for all zooms, without a b.zoom >= 15 guard`);
     }
   }
   return issues;
@@ -102,7 +102,7 @@ const wallThickness = 7;
  * side of a house, and is left as it is. `finest` is zoom 16's model where `model` is zoom 14's.
  */
 export function bareWalls(model: Built, finest?: Built): string[] {
-  // A lattice tower or a spire, with no glass up close, is a plain solid at zoom 14: it has no windows to lose.
+  // An iron tower or a spire, with no glass up close, is a plain solid at zoom 14: it has no windows to lose.
   if (finest && glassArea(finest).area === 0) return [];
   interface Upright { colour: string; angle: number; d: number; h: number; t0: number; t1: number; z0: number; z1: number; area: number; p: [number, number][] }
   const steps = 72, byAngle = new Map<number, Upright[]>();

@@ -14,9 +14,13 @@ import type { LandmarkSource } from "../generator/LandmarkSource.ts";
 import { writeModelGlb } from "../generator/ModelGlb.ts";
 import type { V3 } from "../generator/Vec.ts";
 import { separate, unite } from "../generator/model/Union.ts";
+import type { Shade } from "../generator/Smooth.ts";
 import type { Room } from "../render/Rooms.ts";
 import type { Palette } from "../palette/Palette.ts";
 import type { ModelZoom } from "../archive/ModelZooms.ts";
+import type { Surroundings } from "./PhotoPlan.ts";
+import type { Toolset } from "../toolsets/Toolset.ts";
+import { braces, mostBraces } from "./Braces.ts";
 import { raisedPanes } from "./FacadeGeometry.ts";
 import { makeKit, type WallInfo } from "./Kit.ts";
 
@@ -38,7 +42,7 @@ export interface Built {
   /** The united model's triangles by colour name, three corners each (east, north, up). */
   tris: ReadonlyMap<string, readonly V3[]>;
   /** Which of them are smooth, by colour as they are. */
-  smooth: ReadonlyMap<string, readonly boolean[]>;
+  smooth: ReadonlyMap<string, readonly Shade[]>;
   /** What is behind its glass, as the parts said. */
   rooms: readonly Room[];
   /** Likely applique windows on the original walls, checked before the union. */
@@ -78,11 +82,15 @@ export interface AssembleDeps {
   font: Font;
   source: LandmarkSource;
   palette: Palette;
+  /** The building's toolset, without which its code has no word to build with. */
+  toolset?: Toolset;
+  /** What stands round the building. */
+  around?: Surroundings;
 }
 
 /** The model of the parts for a zoom. Throws `PartError` when a part's code fails. */
 export async function assemble(deps: AssembleDeps, parts: readonly PartCode[], zoom: ModelZoom = 16): Promise<Built> {
-  const kit = makeKit(deps.wasm, deps.source, deps.palette, deps.font, { zoom });
+  const kit = makeKit(deps.wasm, deps.source, deps.palette, deps.font, { zoom, ...(deps.toolset ? { toolset: deps.toolset } : {}), ...(deps.around ? { around: deps.around } : {}) });
   const m = kit.model;
   const printed: string[] = [];
   const log = { log: (...a: unknown[]) => printed.push(a.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(" ")) };
@@ -99,6 +107,10 @@ export async function assemble(deps: AssembleDeps, parts: readonly PartCode[], z
     } catch (e) {
       const line = lineOf(e, 3);
       throw new PartError(part.name, `the part "${part.name}" failed${line ? ` at its line ${line}` : ""}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const bars = braces(m.faces);
+    if (bars > mostBraces) {
+      throw new PartError(part.name, `the model has ${bars} thin sloping bars at zoom ${zoom}, over ${mostBraces}: a lattice or a truss is never built of bars, they only shimmer on the map. Make its members plain closed solids, and leave the crosses and braces out`);
     }
     const lo: [number, number, number] = [Infinity, Infinity, Infinity], hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
     for (let i = from; i < m.faces.length; i++) {

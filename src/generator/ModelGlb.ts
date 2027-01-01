@@ -9,7 +9,7 @@ import { accentsOf, type Accent } from "../render/Accents.ts";
 import { uplightsOf, type Uplight } from "../render/Uplight.ts";
 import { roomsOf, type Room } from "../render/Rooms.ts";
 import { drawnOf, type DrawnWall } from "../render/DrawnWalls.ts";
-import { cornerNormals } from "./Smooth.ts";
+import { cornerNormals, type Shade } from "./Smooth.ts";
 import type { Palette } from "../palette/Palette.ts";
 import { rgb } from "../palette/Palette.ts";
 import { fixed, foundationString, doubleText } from "./Format.ts";
@@ -102,8 +102,8 @@ function u32(v: number): Uint8Array {
 }
 
 /** The GLB of a model's triangles by colour (X east, Y north, Z up). `smooth` says which triangles of a colour are smooth: their corners' normals are their surface's (`Smooth.ts`). `rooms` say what is behind its glass (`Rooms.ts`), in the scene's extras, where its `gradient` is too. */
-export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: string, palette: Palette, smooth?: ReadonlyMap<string, readonly boolean[]>, rooms: readonly Room[] = [], gradient?: Gradient, drawn: readonly DrawnWall[] = [], accents: readonly Accent[] = [], uplights: readonly Uplight[] = []): Uint8Array {
-  const rounded = smooth && [...smooth.values()].some((flags) => flags.includes(true)) ? cornerNormals(tris, smooth) : undefined;
+export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: string, palette: Palette, smooth?: ReadonlyMap<string, readonly Shade[]>, rooms: readonly Room[] = [], gradient?: Gradient, drawn: readonly DrawnWall[] = [], accents: readonly Accent[] = [], uplights: readonly Uplight[] = []): Uint8Array {
+  const rounded = smooth && [...smooth.values()].some((flags) => flags.some(Boolean)) ? cornerNormals(tris, smooth) : undefined;
   const blob = new Blob();
   const materials: Json[] = [];
   const prims: Json[] = [];
@@ -148,6 +148,8 @@ export function writeModelGlb(tris: ReadonlyMap<string, readonly V3[]>, name: st
   if (uplights.length) extras.push(["uplights", arr(uplights.map((u) => {
     const fields: [string, Json][] = [["colour", str(u.colour)], ["height", num(u.height)], ["strength", num(u.strength)]];
     if (u.material) fields.push(["material", str(u.material)]);
+    if (u.base !== undefined) fields.push(["base", num(u.base)]);
+    if (u.from) fields.push(["from", arr(u.from.map(num))]);
     return obj(...fields);
   }))]);
   if (drawn.length) extras.push(["drawn", arr(drawn.map((d) => {

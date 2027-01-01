@@ -18,6 +18,7 @@ import { signedArea } from "../src/generator/Vec.ts";
 import { tileAt, tileName } from "../src/map/TileGrid.ts";
 import { assemble } from "../src/modelling/Assemble.ts";
 import { readJSON } from "../src/project/Files.ts";
+import { object } from "../src/toolsets/object/Object.ts";
 import { Palette } from "../src/palette/Palette.ts";
 import type { Environment } from "../src/tools/Environment.ts";
 import { AgentTools } from "../src/tools/Tools.ts";
@@ -48,7 +49,7 @@ it("is begun on a plot of its size, turned to its bearing, and replaces no build
 
 it("carries its coarsest model as the shadow of its three pieces, and a building carries none", async () => {
   const env = await empty(), { entry } = await beginObject(env, "Column", place, plot), palette = Palette.from(colours), folder = entry.folder;
-  const deps = { wasm: await loadManifold(), font: await loadFont(), source: new LandmarkSource(await readJSON(env.files, `${folder}landmark.json`)), palette };
+  const deps = { wasm: await loadManifold(), font: await loadFont(), source: new LandmarkSource(await readJSON(env.files, `${folder}landmark.json`)), palette, toolset: object };
   const code = "b.box({ at: [0, 0], base: 0, size: [6, 6, 30], colour: 'lm_cream' }); b.from(14, () => b.cylinder({ at: [0, 0], base: 29, radius: 2, height: 9, colour: 'lm_cream' }));";
   const meshes = new Map(await Promise.all(modelZooms.map(async (zoom) => [zoom, (await assemble(deps, [{ name: "column", zoom: 13, code }], zoom)).glb] as const)));
   const inputs = await pieceInputs(env.files, folder, meshes), pieces = await bakePieces(inputs, palette);
@@ -81,6 +82,9 @@ it("is filed by its place and its name", () => {
 it("may be a thing made up, modelled from the person's words with no photo", async () => {
   const env = await empty(), { entry } = await beginObject(env, "Red whale", place, plot, "a red whale, jumping");
   const said = async (name: string, args = {}) => (await new AgentTools(env, entry).call(name, args)).content.map((c) => (c.type === "text" ? c.text : "")).join("");
+  expect(await said("get_task")).toContain("use_toolset");
+  expect(await said("use_toolset", { toolset: "house" })).toContain("is for buildings");
+  await said("use_toolset", { toolset: "object" });
   const brief = await said("get_task");
   expect(brief).toContain('"a red whale, jumping"');
   expect(brief).not.toContain("THE PHOTOS:");

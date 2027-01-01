@@ -10,6 +10,7 @@ import Module from "manifold-3d";
 import type { ManifoldToplevel } from "manifold-3d";
 import { type V3, cross3, dot3, len3, max3, min3, sub3, add3, mul3, div3 } from "../Vec.ts";
 import { fixed } from "../Format.ts";
+import type { Shade } from "../Smooth.ts";
 import type { Model } from "./Model.ts";
 
 let loading: Promise<ManifoldToplevel> | undefined;
@@ -85,16 +86,16 @@ export function unite(m: Model, wasm: ManifoldToplevel): boolean {
   // simplification can merge the triangles of a face again.
   const groupOf = new Map<string, number>();
   const groupColour: string[] = [];
-  const groupSmooth: boolean[] = [];
+  const groupSmooth: Shade[] = [];
   const group = (i: number): number => {
     const f = m.faces[i]!;
     let n = cross3(sub3(f.b, f.a), sub3(f.c, f.a));
     n = div3(n, Math.max(len3(n), 1e-12));
-    const key = `${f.solid}|${f.colour}${f.smooth ? "~" : ""}|${fixed(n.x, 3)},${fixed(n.y, 3)},${fixed(n.z, 3)}|${fixed(dot3(n, f.a), 3)}`;
+    const key = `${f.solid}|${f.colour}${f.smooth ? `~${f.smooth}` : ""}|${fixed(n.x, 3)},${fixed(n.y, 3)},${fixed(n.z, 3)}|${fixed(dot3(n, f.a), 3)}`;
     const g = groupOf.get(key);
     if (g !== undefined) return g;
     groupOf.set(key, groupColour.length);
-    groupSmooth.push(f.smooth === true);
+    groupSmooth.push(f.smooth ?? false);
     groupColour.push(f.colour);
     return groupColour.length - 1;
   };
@@ -126,8 +127,8 @@ export function unite(m: Model, wasm: ManifoldToplevel): boolean {
   const { result, statuses } = uniteSolids(wasm, meshes);
   if (!result) return false;
   const out = new Map<string, V3[]>();
-  const smooth = new Map<string, boolean[]>();
-  const push = (colour: string, isSmooth: boolean, ...pts: V3[]) => {
+  const smooth = new Map<string, Shade[]>();
+  const push = (colour: string, isSmooth: Shade, ...pts: V3[]) => {
     const list = out.get(colour);
     if (list) list.push(...pts);
     else out.set(colour, [...pts]);
@@ -150,7 +151,7 @@ export function unite(m: Model, wasm: ManifoldToplevel): boolean {
     if (statuses[k] === 0) return;
     for (const i of bySolid.get(id)!) {
       const f = m.faces[i]!;
-      push(f.colour, f.smooth === true, f.a, f.b, f.c);
+      push(f.colour, f.smooth ?? false, f.a, f.b, f.c);
     }
   });
   m.tris = out;
@@ -189,7 +190,8 @@ export function separate(m: Model): void {
       while (j < sorted.length && sorted[j]!.d - f.d < 0.02) {
         const g = sorted[j]!;
         j += 1;
-        if (moved.has(g.i) || f.i === g.i) continue;
+        // The faces of one solid meet in their edges and do not lie over each other: moved apart they would leave a crack.
+        if (moved.has(g.i) || f.i === g.i || m.faces[f.i]!.solid === m.faces[g.i]!.solid) continue;
         if (!(f.lo.x < g.hi.x + 0.01 && g.lo.x < f.hi.x + 0.01 && f.lo.y < g.hi.y + 0.01 && g.lo.y < f.hi.y + 0.01 && f.lo.z < g.hi.z + 0.01 && g.lo.z < f.hi.z + 0.01)) continue;
         const later = Math.max(f.i, g.i);
         const t = m.faces[later]!;
@@ -202,14 +204,14 @@ export function separate(m: Model): void {
     }
   }
   if (moved.size === 0) return;
-  const tris = new Map<string, V3[]>(), smooth = new Map<string, boolean[]>();
+  const tris = new Map<string, V3[]>(), smooth = new Map<string, Shade[]>();
   for (const f of m.faces) {
     const list = tris.get(f.colour);
     if (list) list.push(f.a, f.b, f.c);
     else tris.set(f.colour, [f.a, f.b, f.c]);
     const flags = smooth.get(f.colour);
-    if (flags) flags.push(f.smooth === true);
-    else smooth.set(f.colour, [f.smooth === true]);
+    if (flags) flags.push(f.smooth ?? false);
+    else smooth.set(f.colour, [f.smooth ?? false]);
   }
   m.tris = tris;
   m.smoothTris = smooth;

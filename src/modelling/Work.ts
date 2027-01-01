@@ -41,6 +41,9 @@ export interface Work {
   accepted: boolean;
   /** The person said the building is a widely known one: its closest model may have more triangles (`Budget.ts`). */
   known?: boolean;
+  /** The toolset the building is built with (`toolsets/`), chosen before anything else, and what it keeps. */
+  toolset?: string;
+  settings?: Record<string, unknown>;
   /** The building's own colours, made from its photos where the palette has none near (`palette/OwnColours.ts`). */
   colours?: Colour[];
   /** Session evidence, kept with the draft only. */

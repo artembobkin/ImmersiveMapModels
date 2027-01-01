@@ -21,13 +21,13 @@ export interface Surroundings {
 /** How far round the building's centre its surroundings are taken, in metres. */
 const around = 220;
 
-/** The map's data read into what stands round a building: `centre` is its longitude and latitude, `own` its OSM names, left out. */
-export function surroundingsOf(map: FeatureCollection | null, centre: readonly [number, number], own: readonly string[]): Surroundings {
+/** The map's data read into what stands round a building: `centre` is its longitude and latitude, `own` its OSM names, left out, `reach` how far each way. */
+export function surroundingsOf(map: FeatureCollection | null, centre: readonly [number, number], own: readonly string[], reach = around): Surroundings {
   const out: Surroundings = { buildings: [], streets: [] };
   const k = Math.cos((centre[1] * Math.PI) / 180) * 111_320;
   const metres = (line: unknown): Point[] => (Array.isArray(line) ? line : []).filter((p): p is number[] => Array.isArray(p) && typeof p[0] === "number" && typeof p[1] === "number")
     .map((p) => ({ x: (p[0]! - centre[0]) * k, y: (p[1]! - centre[1]) * 110_574 }));
-  const near = (line: Point[]) => line.some((p) => Math.abs(p.x) < around && Math.abs(p.y) < around);
+  const near = (line: Point[]) => line.some((p) => Math.abs(p.x) < reach && Math.abs(p.y) < reach);
   for (const f of map?.features ?? []) {
     const tags = f.properties ?? {}, g = f.geometry;
     if (!g) continue;

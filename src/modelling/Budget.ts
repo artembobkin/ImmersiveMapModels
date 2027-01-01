@@ -4,7 +4,7 @@
 // for a whole city modelled. These are the most a building may have, not what it should: an ordinary
 // one needs less. A widely known building, which people are sure to look at closely, has 16,000 at the
 // closest zoom, and 300 at zoom 13, where 50 are too few for a silhouette it is known by, a
-// lattice tower's legs, platforms and spire: there are a few such buildings in a tile and they weigh next to
+// tall tower's legs, platforms and spire: there are a few such buildings in a tile and they weigh next to
 // nothing. The person says which building is one (`known_building`).
 
 import type { ModelZoom } from "../archive/ModelZooms.ts";

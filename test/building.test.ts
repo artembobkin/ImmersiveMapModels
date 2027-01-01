@@ -17,6 +17,7 @@ import { budgetOf } from "../src/modelling/Budget.ts";
 import { readJSON } from "../src/project/Files.ts";
 import { tileAt, tileName } from "../src/map/TileGrid.ts";
 import type { FeatureCollection } from "../src/osm/TileOsm.ts";
+import { house } from "../src/toolsets/house/House.ts";
 import { Palette } from "../src/palette/Palette.ts";
 import colours from "./palette.json" with { type: "json" };
 import { AgentTools } from "../src/tools/Tools.ts";
@@ -82,6 +83,8 @@ it("takes photos given as files, by the sides they show, and sets them about the
   }
   expect(await said(env, "import_photos")).toMatch(/4 sides, 12 m tall.*south-facade/);
   expect(await said(env, "get_task")).toContain("no photos to model it from yet");
+  // What it is modelled with is chosen before there is a photo.
+  expect(await said(env, "use_toolset", { toolset: "house" })).toContain("Now its photos");
   expect(await said(env, "import_photos", { photos: [{ file: "none.jpg", facades: ["south-facade"] }] })).toMatch(/Not imported.*no file none.jpg/);
   expect(await said(env, "import_photos", { photos: [{ file: "south.png", facades: ["the roof"] }] })).toContain("No facade the roof");
   const some = await said(env, "import_photos", { photos: [
@@ -113,6 +116,8 @@ it("takes photos given as files, by the sides they show, and sets them about the
 it("is seen from above in the picture given, and as a plan without one", async () => {
   const env = await begun(), { imaging, files } = env, entry = (await building(env))!;
   await files.write(`${entry.folder}photos.json`, JSON.stringify({ photos: [{ id: 1, walls: [0], eye: [0, -40, 1.5], forward: [0, 1, 0], fov: 60, aspect: 1.3, lens: "wide" }] }));
+  expect(await said(env, "view_above")).toContain("use_toolset");
+  await said(env, "use_toolset", { toolset: "house" });
   expect(await said(env, "view_above")).toMatch(/^No picture from above was given[^]*PICTURE$/);
   const s = imaging.surface(200, 200);
   s.context.fillStyle = "#336633";
@@ -121,13 +126,13 @@ it("is seen from above in the picture given, and as a plan without one", async (
   expect(await said(env, "add_ortho", { file: "above.png", bounds: [lon + 1, lat, lon + 2, lat + 1] })).toContain("does not hold the building");
   expect(await said(env, "add_ortho", { file: "above.png", bounds: [lon - 1e-3, lat - 1e-3, lon + 1e-3, lat + 1e-3], credit: "City" })).toContain("is kept");
   expect(await said(env, "view_above")).toMatch(/^The building from straight above[^]*PICTURE PICTURE$/);
-  expect(await readJSON(files, `${entry.folder}work.json`)).toMatchObject({ above: "seen" });
+  expect(await readJSON(files, `${entry.folder}work.json`)).toMatchObject({ above: "seen", toolset: "house" });
 });
 
 it("is built at every zoom within its triangles, and runs a part's code with no network", async () => {
   const env = await begun(), entry = (await building(env))!;
   const source = new LandmarkSource(await readJSON(env.files, `${entry.folder}landmark.json`));
-  const deps = { wasm: await loadManifold(), font: await loadFont(), source, palette };
+  const deps = { wasm: await loadManifold(), font: await loadFont(), source, palette, toolset: house };
   const parts = [{ name: "body", zoom: 13 as const, code: "b.block({ base: 0, top: 12, colour: 'lm_cream', openings: b.windowRow({ wall: 0, from: 1, to: 15, z: 4, count: 5, width: 1.4, height: 2 }) });" }];
   for (const zoom of [13, 14, 15, 16] as const) {
     const { triangles } = await assemble(deps, parts, zoom);
@@ -135,4 +140,17 @@ it("is built at every zoom within its triangles, and runs a part's code with no 
     expect(triangles).toBeLessThanOrEqual(budgetOf(zoom));
   }
   await expect(assemble(deps, [{ name: "body", zoom: 13, code: "await fetch('https://example.com')" }], 16)).rejects.toThrow('the part "body" failed');
+});
+
+it("refuses a lattice built of bars and takes the same tower as solids", async () => {
+  const env = await begun(), entry = (await building(env))!;
+  const source = new LandmarkSource(await readJSON(env.files, `${entry.folder}landmark.json`));
+  const deps = { wasm: await loadManifold(), font: await loadFont(), source, palette, toolset: house };
+  const bars = (count: number) => [{ name: "iron", zoom: 13 as const, code: `for (let i = 0; i < ${count}; i++) { const z = i * 3, s = i % 2 ? 1 : -1; b.hull({ points: [0, 0.5].flatMap((y) => [[-5 * s, y, z], [-5 * s, y, z + 0.5], [5 * s, y, z + 8], [5 * s, y, z + 8.5]]), colour: 'lm_roof' }); }` }];
+  await expect(assemble(deps, bars(30), 16)).rejects.toThrow("thin sloping bars");
+  expect((await assemble(deps, bars(6), 16)).triangles).toBeGreaterThan(0);
+  const legs = [{ name: "legs", zoom: 13 as const, code: "for (const [x, y] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) b.loft({ rings: [[0, 50], [50, 25], [100, 10]].map(([z, r]) => [[-8, -8], [8, -8], [8, 8], [-8, 8]].map(([i, j]) => [x * r + i, y * r + j, z])), colour: 'lm_roof' });" }];
+  expect((await assemble(deps, legs, 16)).triangles).toBeGreaterThan(0);
+  const panels = [{ name: "panels", zoom: 13 as const, code: "for (let i = 0; i < 30; i++) b.hull({ points: [0, 0.5].flatMap((y) => [[i * 12, y, 0], [i * 12 + 10, y, 0], [i * 12, y + 10, 20], [i * 12 + 10, y + 10, 20]]), colour: 'lm_roof' });" }];
+  expect((await assemble(deps, panels, 16)).triangles).toBeGreaterThan(0);
 });

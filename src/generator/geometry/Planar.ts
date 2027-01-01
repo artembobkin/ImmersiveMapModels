@@ -121,6 +121,11 @@ export function intersection(a: readonly Polygon[], b: readonly Polygon[]): Poly
   return boolean(ClipType.Intersection, a, b);
 }
 
+/** What of `a` is not in `b`. */
+export function difference(a: readonly Polygon[], b: readonly Polygon[]): Polygon[] {
+  return boolean(ClipType.Difference, a, b);
+}
+
 /** The union of many polygons, as GEOS's unary union. */
 export function unaryUnion(parts: readonly Polygon[]): Polygon[] {
   if (parts.length === 0) return [];

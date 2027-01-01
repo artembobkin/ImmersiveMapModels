@@ -95,6 +95,8 @@ try {
     await ok("use_photos", null, /4 photos/, ...which);
   }
   const folder = join(here, "work", "way-7");
+  assert.match((await run("get_task")).words, /photos/);
+  await ok("use_toolset", { toolset: "house" }, /Now its photos/);
   await photographed();
   await ok("get_task", null, /Town hall/);
   await ok("view_above", null, /No picture from above was given/);
@@ -123,6 +125,7 @@ try {
   // An object that is no building, on the same photos: bare walls and no windows are right for it, reaching too far is not.
   await ok("start", null, /an object that is no building/, "--object", "Column", "--at", `${lat},${lon}`, "--size", "24x24x15");
   const its = ["--building", folderOf("Column")];
+  await ok("use_toolset", { toolset: "object" }, /Now its photos/, ...its);
   await photographed(...its);
   await ok("get_task", null, /THE OBJECT: Column/, ...its);
   await ok("view_above", null, null, ...its);
@@ -140,6 +143,7 @@ try {
   // One that the person makes up: from their words, with no photo.
   await ok("start", null, /a thing made up/, "--object", "Red whale", "--at", `${lat},${lon}`, "--size", "24x12x9", "--described", "a red whale");
   const whale = ["--building", folderOf("Red whale")];
+  await ok("use_toolset", { toolset: "object" }, /Now get_task/, ...whale);
   await ok("get_task", null, /"a red whale"/, ...whale);
   await ok("view_above", null, null, ...whale);
   await ok("set_part", { name: "whale", zoom: 13 }, /PICTURE/, "--file", `code=${code}`, ...whale);

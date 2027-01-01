@@ -22,6 +22,7 @@ it prints. They are part of your own checks.
 ```sh
 ./immersive find '{"at": [48.8738, 2.295], "name": "words of its name"}' --file osm=map.json
 ./immersive start --building way/123 --at 48.8738,2.295 --file osm=map.json
+./immersive start --block way/123 --at 48.8738,2.295 --file osm=map.json
 ./immersive start --object "Its name" --at 48.8738,2.295 --size 12x12x20
 ./immersive help                     # every command and its arguments
 ./immersive view_photo '{"photo": 3}'
@@ -60,11 +61,43 @@ to files under `work/`, and give the files to the commands.
 - Photos of the building from every side, `import_photos`.
 - A north-up picture from above where one is to be had, `add_ortho`.
 
+## The toolset comes first
+
+Decide what it is modelled with before anything else, and only then do anything with it: call
+`use_toolset` right after `start`. No modelling command works before it. A toolset is complete:
+its own words in `b`, its own brief, its own commands. There are no common tools beside it, and
+toolsets are never mixed. Choose it yourself from what is to be modelled. Do not ask the person.
+
+- `house`: storeys of windows in flat walls, of any height. Most buildings.
+- `tower`: known by its form, a skyscraper, a spire, a stadium, a modern museum.
+- `landmark`: a famous building as a stylised toy of itself, when the person calls it a landmark
+  or wants it stylised.
+- `paris-toon`, `paris-eiffel`, `paris`: the ordinary buildings of Paris. The first makes toys of them, for the
+  stylised map: take it unless the person wants them truer. The second is for the district round the
+  Eiffel Tower, the third where a district has none of its own. A building is said in a few words, `b.building({storeys: "shop
+  noble plain*3 balcony"})`, and built on any outline by a constructor. Photos help and are not
+  needed: go from `use_toolset` to `get_task`.
+- `object`: a thing that is no building, begun with `start --object`.
+
+When none of them fits, say so to the person instead of bending one. They are in `src/toolsets/`,
+and its `README.md` tells how one is made.
+
+## Blocks
+
+Ordinary houses that stand wall to wall, as in the blocks of Paris, are ONE model and never one each: built
+apart their roofs show seams, and walls nobody sees cost triangles. Begin with `start --block` and any house of
+the block. It gathers the others, keeps the courtyards, and says which buildings that touch it are left out
+(a church, a tower among low houses). Then go on as with a building. Use `start --building` for an ordinary
+house only when it stands alone.
+
+Few houses are modelled, and they stand among the map's plain white boxes: keep to the soft colours
+(`lm_soft_...`), and leave small things to zoom 16.
+
 ## Buildings
 
 1. Find out the latitude and longitude of the building the person named, or ask
    which it is. Get the map's data round it, `find` it there, be sure it is the one
-   meant, and `start --building` it.
+   meant, and `start --building` it. Then `use_toolset`.
 2. Photos: the person's own first, then the web, by the building's name, its street
    and each side. Save each to a file, look at it, and `import_photos` the good ones
    from every side with the facades they show. `review_reference_frames`, then
@@ -96,7 +129,7 @@ Infer from the request whether the object exists or is imagined.
 - a real thing that is no building: modelled from its photos, by the steps above;
 - a thing they want to stand there, which need not exist: add
   `--described "what it is, in their words"` to `start`. Look for no photos: go from
-  `start` to `get_task`, `view_above`, `set_part` and `finish`, and model what they said.
+  `start` to `use_toolset`, `get_task`, `view_above`, `set_part` and `finish`, and model what they said.
 
 For both:
 

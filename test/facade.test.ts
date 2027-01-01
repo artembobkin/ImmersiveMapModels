@@ -5,6 +5,8 @@ import { LandmarkSource } from "../src/generator/LandmarkSource.ts";
 import { loadFont } from "../src/generator/Letters.ts";
 import { loadManifold } from "../src/generator/model/Union.ts";
 import { makeKit, windowBands } from "../src/modelling/Kit.ts";
+import { house } from "../src/toolsets/house/House.ts";
+import { tower } from "../src/toolsets/tower/Tower.ts";
 import { windowShare } from "../src/render/DrawnWalls.ts";
 import { Palette } from "../src/palette/Palette.ts";
 import colours from "./palette.json" with { type: "json" };
@@ -14,7 +16,7 @@ const centre = [12.4, 41.9] as const;
 const place = ([x, y]: readonly number[]) => [centre[0] + x! / (Math.cos((centre[1] * Math.PI) / 180) * 111_320), centre[1] + y! / 110_574];
 const source = new LandmarkSource({ name: "Tower", centre, buildings: [{ osm: "way/7", part: false, height_m: 120, tags: { building: "yes" }, outline: [[[[-13, -13], [13, -13], [13, 13], [-13, 13], [-13, -13]].map(place)]] }] });
 const wasm = await loadManifold(), font = await loadFont();
-const kitAt = (zoom: 13 | 14 | 15 | 16) => makeKit(wasm, source, palette, font, { zoom });
+const kitAt = (zoom: 13 | 14 | 15 | 16, toolset = tower) => makeKit(wasm, source, palette, font, { zoom, toolset });
 type Rows = { block(a: object): void; form(a: object): void; prism(a: object): void; windowRow(a: object): object[] };
 
 const square = [[-10, -10], [10, -10], [10, 10], [-10, 10]];
@@ -48,7 +50,7 @@ it("keeps low canopies and explicit roof colours while covering even a single fr
 });
 
 it.each([13, 14, 15] as const)("keeps every storey and column of a tower at zoom %i", (zoom) => {
-  const kit = kitAt(zoom), b = kit.b as unknown as Rows;
+  const kit = kitAt(zoom, house), b = kit.b as unknown as Rows;
   b.block({ base: 0, top: 120, colour: "lm_cream", openings: [0, 1, 2, 3].flatMap((wall) => Array.from({ length: 28 }, (_, i) => b.windowRow({ wall, from: 1, to: 25, z: 5 + i * 4, count: 9, width: 1.5, height: 2.2, literal: true })).flat()) });
   expect(kit.drawn).toHaveLength(4);
   for (const { box, grid } of kit.drawn) {

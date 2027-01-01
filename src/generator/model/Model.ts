@@ -10,6 +10,7 @@
 import { type P2, type V3, cross3, dot3, len3, min3, max3, sub3 } from "../Vec.ts";
 import { constrainedDelaunay } from "../geometry/Triangulate.ts";
 import { fixed } from "../Format.ts";
+import type { Shade } from "../Smooth.ts";
 import type { Palette } from "../../palette/Palette.ts";
 
 export interface Face {
@@ -19,16 +20,16 @@ export interface Face {
   colour: string;
   solid: number;
   /** A face of a round form: its corners are lit as one surface with its smooth neighbours (`Smooth.ts`). */
-  smooth?: boolean;
+  smooth?: Shade;
 }
 
 export class Model {
   /** Triangles by colour name, three corners each. */
   tris = new Map<string, V3[]>();
   /** Whether each triangle of a colour is smooth, as `tris` has them. */
-  smoothTris = new Map<string, boolean[]>();
+  smoothTris = new Map<string, Shade[]>();
   /** Whether the faces made now are smooth: set by the builder of a round form while it makes it. */
-  smooth = false;
+  smooth: Shade = false;
   /** How many sides a round solid gets unless told: more for a sculpture drawn larger. */
   roundSegments = 10;
   /** Every triangle in the order it was made, with its colour and solid. */
@@ -69,7 +70,7 @@ export class Model {
     const flags = this.smoothTris.get(colour);
     if (flags) flags.push(this.smooth);
     else this.smoothTris.set(colour, [this.smooth]);
-    this.faces.push(this.smooth ? { a: p, b: q, c: r, colour, solid: this.solid, smooth: true } : { a: p, b: q, c: r, colour, solid: this.solid });
+    this.faces.push(this.smooth ? { a: p, b: q, c: r, colour, solid: this.solid, smooth: this.smooth } : { a: p, b: q, c: r, colour, solid: this.solid });
   }
 
   /** A convex planar polygon, fanned. */

@@ -21,10 +21,11 @@ import type { ToolResult } from "../tools/Content.ts";
 import type { Environment } from "../tools/Environment.ts";
 import { referenceKey } from "../tools/References.ts";
 import { AgentTools, definitions } from "../tools/Tools.ts";
+import { toolsetList } from "../toolsets/Toolsets.ts";
 import { DiskFiles } from "./Disk.ts";
 import { nodeImaging } from "./NodeImaging.ts";
 import { buildingsNear, farthest } from "./Find.ts";
-import { begin, beginObject, building, objectAt, usePhotos, wholeOf, type Plot } from "./Task.ts";
+import { begin, beginBlock, blockAt, beginObject, building, objectAt, usePhotos, wholeOf, type Plot } from "./Task.ts";
 
 const work = resolve(import.meta.dirname, "../../work");
 
@@ -63,7 +64,7 @@ export async function readLine(line: readonly string[]): Promise<Asking> {
       const m = /^(\w+)=(.+)$/.exec(value);
       if (!m) throw new Error("--file is an argument's name and the file it is read from: --file code=part.js");
       args[m[1]!] = await readFile(m[2]!, "utf8");
-    } else if (["--building", "--object", "--at", "--size", "--bearing", "--described"].includes(word)) options.set(word.slice(2), value);
+    } else if (["--building", "--block", "--without", "--object", "--at", "--size", "--bearing", "--described"].includes(word)) options.set(word.slice(2), value);
     else throw new Error(`No option ${word}.`);
   }
   return { command, args, options };
@@ -84,6 +85,9 @@ find --file osm=map.json
 start --building way/123 --at lat,lon --file osm=map.json
   Begin a building in a folder of its own under work/. Its surroundings are kept there. Given again, it goes on with one begun before: without the file, or with a newer one for its surroundings.
 
+start --block way/123 --at lat,lon --file osm=map.json [--without way/4,way/5]
+  Begin a whole block of ordinary houses as one model: the house named and all that stand wall to wall with it, with their courtyards. Any house of the block names it. It says which that touch it are left out, and why. --without leaves out others, a famous building for one.
+
 start --object "Name" --at lat,lon --size LENGTHxWIDTHxHEIGHT [--bearing DEGREES] [--described "WORDS"] [--file osm=map.json]
   Begin an object that is no building: a monument, a fountain, a sculpture. --at is its middle, --size metres, --bearing the compass bearing its length runs along (0, north, by default). Give it again, at the same place, with another size to correct that. Another place is another object. --described makes it a thing the person wants to stand there, in their words: it is modelled from them and from no photo.
 
@@ -99,7 +103,7 @@ With several buildings begun here, name one by its folder in work/: --building w
 }
 
 /** The folders of what is begun: a building's by its OSM id, an object's by its place and its name. */
-const begunFolder = /^((way|relation|node)-\d+|object-\d+-\d+-[a-z0-9-]+)$/;
+const begunFolder = /^((block-)?(way|relation|node)-\d+|object-\d+-\d+-[a-z0-9-]+)$/;
 
 /** The folder of the building meant: the one named, else the only one. */
 async function folderOf(options: ReadonlyMap<string, string>): Promise<string> {
@@ -143,8 +147,9 @@ export function plotOf(size: string, bearing = "0"): Plot {
   return { length, width, height, bearing: turn };
 }
 
-const next = "1. Find its photos yourself, from every side, save them to files, look at them and import_photos them. Then review_reference_frames and finish_references.\n"
-  + "2. use_photos, then get_task, and follow it to the end.\n"
+const next = `1. use_toolset, before anything else: choose what it is modelled with.\n${toolsetList}\n`
+  + "2. Find its photos yourself, from every side, save them to files, look at them and import_photos them. Then review_reference_frames and finish_references.\n"
+  + "3. use_photos, then get_task, and follow it to the end.\n"
   + "immersive help tells every command.";
 
 /** An object begun, what the map's data has no building for. */
@@ -167,7 +172,7 @@ async function startObject(options: ReadonlyMap<string, string>, at: { lat: numb
   }
   console.log(`"${entry.name}", an object that is no building and replaces none, is begun in ${folder}.\n`
     + (resized ? `Its size is set anew: ${made ? "" : "call use_photos again if it was called before, and "}look at view_above.\n` : "")
-    + (made ? "It is a thing made up: no photo is looked for. Call get_task, and follow it to the end.\nimmersive help tells every command." : next));
+    + (made ? "It is a thing made up: no photo is looked for. Call use_toolset, then get_task, and follow it to the end.\nimmersive help tells every command." : next));
 }
 
 /** A building or an object begun, or gone on with. */
@@ -180,7 +185,22 @@ async function start(options: ReadonlyMap<string, string>, args: Record<string, 
     await startObject(options, at, args["osm"]);
     return true;
   }
-  if (!osm) throw new Error("Say what is to be modelled: start --building way/123 or --object \"Name\", with --at latitude,longitude. See immersive help.");
+  const inBlock = options.get("block");
+  if (inBlock !== undefined) {
+    if (!/^(way|relation)\/\d+$/.test(inBlock) || !at || args["osm"] === undefined) throw new Error("A block is begun by the OSM id of one of its houses, its place and the map's data: --block way/123 --at latitude,longitude --file osm=map.json");
+    const map = readMapData(args["osm"]), found = blockAt(map, inBlock, at.lon, at.lat, (options.get("without") ?? "").split(",").filter(Boolean)), { whole, members, left } = found.block;
+    const folder = join(work, `block-${referenceKey(whole.id)}`), env = environment(folder), before = await building(env);
+    if (before) {
+      console.log(`"${before.name}" was begun before in ${folder}. Go on with get_task.`);
+      return true;
+    }
+    await mkdir(folder, { recursive: true });
+    const entry = await beginBlock(env, map, found, at.lon, at.lat);
+    console.log(`"${entry.name}", one model for ${members.length} houses (${members.map((b) => b.id).join(", ")}), is begun in ${folder}.\n`
+      + (left.length ? `They touch it and are no part of it: ${left.map((l) => `${l.id} (${l.why})`).join("; ")}. Each is modelled by itself, or stays the map's.\n` : "") + next);
+    return true;
+  }
+  if (!osm) throw new Error("Say what is to be modelled: start --building way/123, --block way/123 or --object \"Name\", with --at latitude,longitude. See immersive help.");
   if (!at) throw new Error("Say where the building is too: --at latitude,longitude, as find gives them.");
   const went = environment(join(work, referenceKey(osm))), before = await building(went);
   if (before) {

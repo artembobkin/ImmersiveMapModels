@@ -1,6 +1,6 @@
 // The kit's whole meshes: `b.form`, a body drawn as one skin through a few sections, as a modeller
 // makes a low-poly one, whose faces are then coloured, pushed in or out and divided into large panels
-// of colour lying in the face itself, and `b.lattice`, a tower of bars told by a few thick ones. The
+// of colour lying in the face itself. The
 // skin is closed and its faces share their corners, so it unites with every other solid, and a panel
 // is a part of the wall and not a plate on it: two triangles and its share of the wall round it,
 // however the wall leans.
@@ -134,8 +134,6 @@ interface Panels {
   margin: [number, number];
   gap: [number, number];
   depth: number;
-  /** The width of the two bars crossed over each panel, 0 for none. */
-  cross: number;
   /** All of one colour, so that they may run together. */
   plain: boolean;
   /** What a panel is painted, null for the wall left plain there. */
@@ -176,9 +174,7 @@ function readPanels(v: unknown, what: string, kit: FormKit): Panels | null {
   const margin = pair(a["margin"], `${what}: margin`, [1, 1]), gap = pair(a["gap"], `${what}: gap`, [0.8, 0.8]);
   if (Math.min(...margin) <= 0) throw new Error(`${what}: a margin is more than 0: the panels lie within their face`);
   if (Math.min(...gap) < 0) throw new Error(`${what}: a gap is 0 and more`);
-  const bars = number(a["cross"], `${what}: cross`, 0);
-  if (bars !== 0 && bars < 0.5) throw new Error(`${what}: cross is the bars' width, 0.5 m and more`);
-  return { rows, columns, margin, gap, depth: number(a["depth"], `${what}: depth`, 0), cross: bars, plain: typeof said !== "function", paint };
+  return { rows, columns, margin, gap, depth: number(a["depth"], `${what}: depth`, 0), plain: typeof said !== "function", paint };
 }
 
 /** A face of the skin: four corners, the lower two first, and what is between them. */
@@ -195,7 +191,7 @@ function triangle(m: Model, a: V3, b: V3, c: V3, colour: string): void {
   if (Math.min(length(sub(a, b)), length(sub(b, c)), length(sub(c, a))) < 1e-4) return;
   const n = cross(sub(b, a), sub(c, a));
   if (length(n) > 1e-6) m.tri(a, b, c, n, colour);
-  else m.faces.push({ a, b, c, colour, solid: m.solid, ...(m.smooth ? { smooth: true } : {}) });
+  else m.faces.push({ a, b, c, colour, solid: m.solid, ...(m.smooth ? { smooth: m.smooth } : {}) });
 }
 function quad(m: Model, q: Quad, colour: string): void {
   triangle(m, q[0], q[1], q[2], colour);
@@ -219,9 +215,9 @@ function drawPanels(kit: FormKit, q: Quad, p: Panels, wall: string): void {
   };
   // Flush glass with only narrow mullions is a curtain wall. Keep its rim, but
   // never put a second, coarser geometric grid over the one drawn by the map.
-  const curtain = p.plain && !p.cross && p.depth === 0 && Math.max(...p.gap) <= 0.5 &&
+  const curtain = p.plain && p.depth === 0 && Math.max(...p.gap) <= 0.5 &&
     wide - 2 * p.margin[0] >= sheetFrom.wide && high - 2 * p.margin[1] >= sheetFrom.high && isWindow(p.paint(0, 0)!);
-  const together = (gap: number) => curtain || (p.plain && !p.cross && gap < gapFrom[zoom]);
+  const together = (gap: number) => curtain || (p.plain && gap < gapFrom[zoom]);
   const columns = together(p.gap[0]) ? 1 : fewer(p.columns, wide, p.margin[0]), rows = together(p.gap[1]) ? 1 : fewer(p.rows, high, p.margin[1]);
   /** Where the panels of an axis begin and end, as parts of the face. */
   const spans = (n: number, size: number, margin: number, gap: number, given: number): [number, number][] => {
@@ -232,7 +228,7 @@ function drawPanels(kit: FormKit, q: Quad, p: Panels, wall: string): void {
   // No room for even one: the plain wall.
   if (wide <= 2 * p.margin[0] + 0.3 || high <= 2 * p.margin[1] + 0.3) return quad(m, q, wall);
   const glass = p.plain ? p.paint(0, 0) : null;
-  if (zoom < 16 && !curtain && !p.cross && Math.min(...p.gap) > 0 && glass !== null && isWindow(glass) && upright(q)) {
+  if (zoom < 16 && !curtain && Math.min(...p.gap) > 0 && glass !== null && isWindow(glass) && upright(q)) {
     const across = spans(p.columns, wide, p.margin[0], p.gap[0], p.columns), up = spans(p.rows, high, p.margin[1], p.gap[1], p.rows);
     const foot = q[0].z, out = normalOf(q), run = unit(sub(q[1], q[0]));
     const windows = up.flatMap(([v0, v1]) => across.map(([u0, u1]) => ({ t0: u0 * wide, t1: u1 * wide, z0: foot + v0 * high, z1: foot + v1 * high })));
@@ -246,26 +242,13 @@ function drawPanels(kit: FormKit, q: Quad, p: Panels, wall: string): void {
   const us = spans(columns, wide, p.margin[0], p.gap[0], p.columns), vs = spans(rows, high, p.margin[1], p.gap[1], p.rows);
   const painted = (row: number, column: number) => p.paint(Math.min(p.rows - 1, Math.floor(((row + 0.5) * p.rows) / rows)), Math.min(p.columns - 1, Math.floor(((column + 0.5) * p.columns) / columns)));
   // Panels with no gap between them are one patch in the wall, so the wall is cut round the patch alone.
-  const patches = (spansOf: [number, number][], gap: number) => (gap === 0 && !p.cross ? [spansOf] : spansOf.map((s) => [s]));
+  const patches = (spansOf: [number, number][], gap: number) => (gap === 0 ? [spansOf] : spansOf.map((s) => [s]));
   const out = normalOf(q), depth = zoom >= 15 ? p.depth : 0;
   const holes: P2[][] = [];
   patches(vs, p.gap[1]).forEach((patchRows, i) => patches(us, p.gap[0]).forEach((patchColumns, j) => {
     const u = [patchColumns[0]![0], ...patchColumns.map((s) => s[1])], v = [patchRows[0]![0], ...patchRows.map((s) => s[1])];
     const colours = patchRows.map((_, r) => patchColumns.map((_, c) => painted(i + r, j + c)));
     if (colours.every((row) => row.every((c) => c === null))) return;
-    if (p.cross) {
-      // Two bars over the panel leave four triangles of it to see: the pattern of a lattice, lying in the face.
-      const [u0, u1, v0, v1] = [u[0]!, u[1]!, v[0]!, v[1]!], w = (u1 - u0) * wide, h = (v1 - v0) * high, half = (p.cross / 2) * Math.hypot(w, h);
-      const [du, dv] = [half / h / wide, half / w / high], [um, vm] = [(u0 + u1) / 2, (v0 + v1) / 2];
-      if (um - u0 > 1.3 * du && vm - v0 > 1.3 * dv) {
-        for (const hole of [[[u0 + du, v0], [u1 - du, v0], [um, vm - dv]], [[u1, v0 + dv], [u1, v1 - dv], [um + du, vm]], [[u1 - du, v1], [u0 + du, v1], [um, vm + dv]], [[u0, v1 - dv], [u0, v0 + dv], [um - du, vm]]]) {
-          holes.push(hole.map(([x, y]) => ({ x: x!, y: y! })));
-          const [a, b, c] = hole.map(([x, y]) => within(q, x!, y!)) as [V3, V3, V3];
-          triangle(m, a, b, c, colours[0]![0]!);
-        }
-        return;
-      }
-    }
     const rim: P2[] = [
       ...u.map((x) => ({ x, y: v[0]! })), ...v.slice(1).map((y) => ({ x: u.at(-1)!, y })),
       ...u.slice(0, -1).reverse().map((x) => ({ x, y: v.at(-1)! })), ...v.slice(1, -1).reverse().map((y) => ({ x: u[0]!, y })),
@@ -374,60 +357,5 @@ export function form(kit: FormKit, given: unknown): void {
     }
   } finally {
     m.smooth = smooth;
-  }
-}
-
-/** A square bar from one point to another, `wide` in the face it lies in and `deep` through it, run on a little at both ends into what it meets. */
-function bar(m: Model, p: V3, q: V3, normal: V3, wide: number, deep: number, colour: string): void {
-  const along = unit(sub(q, p)), across = unit(cross(normal, along)), out = cross(along, across);
-  const corners = (o: V3) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => add(add(o, across, (i! * wide) / 2), out, (j! * deep) / 2));
-  const a = corners(p), b = corners(q);
-  m.begin();
-  quad(m, [a[3]!, a[2]!, a[1]!, a[0]!], colour);
-  quad(m, b as unknown as Quad, colour);
-  for (let k = 0; k < 4; k++) quad(m, [a[k]!, a[(k + 1) % 4]!, b[(k + 1) % 4]!, b[k]!], colour);
-}
-
-/** `b.lattice`: a tower of bars, told by its legs, a ring at each section and a few large crosses between them. */
-export function lattice(kit: FormKit, given: unknown): void {
-  const { m, zoom } = kit;
-  const a = object(given, "lattice");
-  const rings = sectionRings(a, "lattice", kit.outline), colour = kit.colour(a["colour"], "lattice"), n = rings[0]!.length;
-  const width = number(a["width"], "lattice: width");
-  if (!(width >= 0.5)) throw new Error("lattice: width is the bars', 0.5 m and more: a few thick ones in place of hundreds");
-  const leg = number(a["leg"], "lattice: leg", width * 1.6), crosses = a["crosses"] === undefined ? 1 : number(a["crosses"], "lattice: crosses");
-  if (!Number.isInteger(crosses) || crosses < 0 || crosses > 4) throw new Error("lattice: crosses is 0 to 4 for each level between two sections");
-  // From the farthest zoom bars this thin are a flicker: the body they stand in, solid.
-  if (zoom === 13) return form(kit, { ...a, faces: [], top_colour: undefined });
-  const centres = rings.map((r) => r.reduce((c, p) => add(c, p, 1 / r.length), { x: 0, y: 0, z: 0 }));
-  for (let k = 0; k < n; k++) {
-    // A leg is one bar bent from section to section, its section level, so that its lengths meet whole.
-    m.begin();
-    const sections = rings.map((r, i) => {
-      const p = r[k]!, half = leg / 2, away = unit({ x: p.x - centres[i]!.x, y: p.y - centres[i]!.y, z: 0 }), side = { x: -away.y, y: away.x, z: 0 };
-      return [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([x, y]) => add(add(p, away, x! * half * Math.SQRT2), side, y! * half * Math.SQRT2));
-    });
-    quad(m, [...sections[0]!].reverse() as unknown as Quad, colour);
-    quad(m, sections.at(-1)! as unknown as Quad, colour);
-    for (let i = 0; i + 1 < sections.length; i++) {
-      for (let j = 0; j < 4; j++) quad(m, [sections[i]![j]!, sections[i]![(j + 1) % 4]!, sections[i + 1]![(j + 1) % 4]!, sections[i + 1]![j]!], colour);
-    }
-  }
-  const up = zoom === 14 ? Math.min(1, crosses) : crosses;
-  for (let i = 0; i < rings.length; i++) {
-    for (let k = 0; k < n; k++) {
-      const p = rings[i]![k]!, q = rings[i]![(k + 1) % n]!;
-      const other = rings[i + 1] ?? rings[i - 1]!;
-      const face: Quad = i + 1 < rings.length ? [p, q, other[(k + 1) % n]!, other[k]!] : [other[k]!, other[(k + 1) % n]!, q, p];
-      const out = normalOf(face);
-      if (i > 0 && a["rungs"] !== false && length(sub(q, p)) > leg) bar(m, p, q, out, width, width, colour);
-      if (i + 1 >= rings.length) continue;
-      for (let c = 0; c < up; c++) {
-        const [low, high] = [c / up, (c + 1) / up];
-        // The two of a cross are not of one thickness: faces in one plane would leave slivers where they meet.
-        bar(m, within(face, 0, low), within(face, 1, high), out, width, width * 0.8, colour);
-        bar(m, within(face, 1, low), within(face, 0, high), out, width, width * 0.7, colour);
-      }
-    }
   }
 }
